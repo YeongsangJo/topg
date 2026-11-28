@@ -10,10 +10,10 @@ REPO="${TOPG_REPO:-YeongsangJo/topg}"   # GitHub 저장소 (예: 이름/topg). �
 case "$REPO" in __*) REPO_ZIP="" ;; *) REPO_ZIP="https://github.com/$REPO/releases/latest/download/TOP-G-Mac-AppleSilicon.zip" ;; esac
 ZIP_URL="${TOPG_ZIP_URL:-${REPO_ZIP:-__TOPG_ZIP_URL__}}"
 BUILT=__TOPG_BUILT__   # 이 판을 만든 시각 (make-zips.sh가 숫자로 바꿔 넣음)
-[ "$(uname)" = Darwin ] || { echo "Mac 전용이에요. Windows는 TOP G Setup.bat을 쓰세요."; exit 1; }
-[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || { echo "macOS 14 이상이 필요해요."; exit 1; }
+[ "$(uname)" = Darwin ] || { echo "This installer is for Mac. On Windows, run TOP G Setup.bat."; exit 1; }
+[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || { echo "TOP G needs macOS 14 or later."; exit 1; }
 free=$(df -g "$HOME" | awk 'NR==2 {print $4}')
-[ "$free" -ge 5 ] || echo "디스크 여유가 ${free}GB예요. 5GB 이상이면 좋아요."
+[ "$free" -ge 5 ] || echo "Only ${free} GB of disk space is free. 5 GB or more is recommended."
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
 # 예전에 푼 폴더가 남아 있어도 가장 새로 만든 판으로 설치. 「TOP*G-Mac*」이 여러 폴더에 맞으면 글자 순서로 첫 폴더가 돌고 나머지는 인자로 들어옴
 built() { sed -n 's/^BUILT=\([0-9][0-9]*\).*/\1/p' "$1" 2>/dev/null | head -1; }
@@ -26,21 +26,21 @@ if [ -z "${TOPG_PICKED:-}" ] && [ -n "$HERE" ] && [ -f "$HERE/install.sh" ]; the
     fi
   done
   if [ "$best" != "$HERE/install.sh" ]; then
-    echo "더 새로 받은 판으로 설치해요: $(dirname "$best")"
+    echo "Installing the newer download instead: $(dirname "$best")"
     TOPG_PICKED=1 exec bash "$best"
   fi
 fi
 if [ -n "$HERE" ] && [ -d "$HERE/TOP G.app" ]; then
   APP="$HERE/TOP G.app"   # 받은 압축 파일을 푼 폴더
 else
-  case "$ZIP_URL" in __*) echo "TOP G.app을 찾지 못했어요. 압축 파일을 푼 폴더의 install.sh로 해 주세요."; exit 1 ;; esac
+  case "$ZIP_URL" in __*) echo "Could not find TOP G.app. Run install.sh from the unzipped folder."; exit 1 ;; esac
   T=$(mktemp -d)
   trap 'rm -rf "$T"' EXIT
-  printf '\n\033[1mTOP G 받는 중\033[0m\n'
+  printf '\n\033[1mDownloading TOP G\033[0m\n'
   curl -fL --progress-bar -o "$T/topg.zip" "$ZIP_URL"
   ditto -x -k "$T/topg.zip" "$T"
   APP=$(find "$T" -maxdepth 2 -name "TOP G.app" -type d | head -1)
-  [ -n "$APP" ] || { echo "받은 파일이 이상해요. 다시 해 주세요."; exit 1; }
+  [ -n "$APP" ] || { echo "The download looks damaged. Please run the install line again."; exit 1; }
 fi
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
 # 설치 본체 (앱을 더블클릭했을 때와 같은 스크립트). 이 창에서 바로 돌고, 비밀번호는 키보드로 받음
@@ -49,7 +49,7 @@ if [ -x "$APP/Contents/Resources/runtime/bin/brain" ]; then
   # Docker 없는 판: 필요한 것이 앱 안에 다 들어 있음. 앱을 응용 프로그램 폴더에 두고 열면 끝 (비밀번호·내려받기·기다림 없음)
   want=$(sed -n 's/^built .* mac-//p' "$APP/Contents/Resources/runtime/VERSIONS" | head -1)
   if [ -n "$want" ] && [ "$want" != "$(uname -m)" ]; then
-    [ "$want" = arm64 ] && echo "이 파일은 Apple 칩 Mac용이에요. 이 Mac은 Intel이라 Intel용 파일이 필요해요." || echo "이 파일은 Intel Mac용이에요. 이 Mac은 Apple 칩이라 Apple 칩용 파일이 필요해요."
+    [ "$want" = arm64 ] && echo "This TOP G is for Macs with an Apple chip, and this Mac has an Intel chip." || echo "This TOP G is for Intel Macs, and this Mac has an Apple chip. Use the Apple chip download."
     exit 1
   fi
   DEST="$HOME/Applications/TOP G.app"
@@ -58,7 +58,7 @@ if [ -x "$APP/Contents/Resources/runtime/bin/brain" ]; then
   if [ "$APP" != "$DEST" ]; then rm -rf "$DEST"; /bin/cp -Rc "$APP" "$DEST" 2>/dev/null || ditto "$APP" "$DEST"; fi
   xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
   open "$DEST"
-  echo "TOP G를 열었어요. 이 창은 닫아도 돼요."
+  echo "TOP G is open. You can close this window."
 else
   RISE_APP_SRC="$APP" bash "$APP/Contents/Resources/program/install/mac.command" < "$IN"
 fi
@@ -75,5 +75,5 @@ if [ -n "$HERE" ] && [ -f "$HERE/install.sh" ]; then
       fi
     fi
   done
-  if [ "$n" -gt 0 ]; then echo "예전에 푼 폴더 ${n}개를 휴지통으로 옮겼어요."; fi
+  if [ "$n" -gt 0 ]; then echo "Moved ${n} older unzipped folder(s) to the Trash."; fi
 fi

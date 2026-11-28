@@ -1,18 +1,23 @@
-TOP G 설치 (Windows)
+Installing TOP G (Windows)
 
-1. zip 파일을 오른쪽 클릭 › 「압축 풀기」로 먼저 푼 뒤, 풀린 폴더의 TOP G Setup.bat 을 더블클릭하세요.
-   - "Windows의 PC 보호" 창이 뜨면: 「추가 정보」 › 「실행」을 누르세요.
-   - 관리자 허락 창(사용자 계정 컨트롤)이 몇 번 떠요. [예]를 눌러 주세요 (WSL2·Docker 설치).
-   - WSL2를 처음 켜면 마지막에 다시 시작할지 물어요. Y를 누르면 다시 켜진 뒤 TOP G가 저절로 열려서 나머지를 마저 해요.
-2. 설치가 끝나면 TOP G 창이 열려요. 처음 안내를 따라가세요:
-   AI 구독 고르기 → 주 두뇌 → 각 구독에 로그인 → 내 정보·사진 → 비서 이름 → 도구 연결 → 전화(선택)
-3. 바탕화면과 시작 메뉴의 TOP G 바로가기로 언제든 열 수 있어요. 오른쪽 위 Obsidian 버튼은 기억 그래프를 열어요.
-4. 창을 닫으면 TOP G가 꺼지고 두뇌(Docker 안)도 같이 꺼져요. 다시 열면 자동으로 켜져요.
+1. Right-click the zip file > "Extract All" first, then double-click TOP G Setup.bat in the extracted folder.
+   - If a "Windows protected your PC" window appears: click "More info" > "Run anyway".
+   - Permission windows (User Account Control) appear a few times. Click [Yes] (they install WSL2 and Docker).
+   - If WSL2 is turned on for the first time, setup asks to restart at the end. Press Y; after the restart
+     TOP G opens by itself and finishes the rest.
+2. When setup is done, the TOP G window opens. Follow the first steps:
+   pick your AI subscriptions -> main brain -> sign in to each -> your name and photo -> your assistant's name
+   -> connect your tools -> phone (optional)
+3. Open TOP G any time from the shortcut on the Desktop or in the Start menu. The Obsidian button at the top right
+   opens the memory graph.
+4. Closing the window stops TOP G and its brain (inside Docker). Opening it starts them again.
 
-음성: Ctrl+Alt+Space를 누르고 말한 뒤 다시 누르거나 Enter로 보내요 (설정 › 음성에서 키를 바꿀 수 있어요).
-  처음 말할 때 받아쓰기 엔진(약 600MB)을 한 번 내려받아요.
-오른쪽 패널: Ctrl+J. 앱 안 브라우저와 터미널(PowerShell)이 있어요.
-PC 조작: 비서가 이 PC의 앱을 보고 누르고 입력해요. 누르거나 입력하기 전에는 매번 허락을 물어요.
+Voice: press Ctrl+Alt+Space, talk, then press it again or Enter to send (change the keys in Settings > Voice).
+  The first time, the speech-to-text engine (about 600 MB) downloads once.
+Side panel: Ctrl+J. It has a browser and a terminal (PowerShell) inside the app.
+PC control: the assistant can see, click and type in apps on this PC. It asks every time before it clicks or types.
 
-필요한 것: Windows 10(22H2) 또는 11, 가상화가 켜진 PC, 인터넷, Claude·ChatGPT·Gemini 중 하나 이상의 구독
-TOP G 파일은 %USERPROFILE%\TOP G, 앱은 %LOCALAPPDATA%\Programs\TOP G 에 있어요. 기억(vault)과 대화(data)는 이 컴퓨터에만 있어요.
+You need: Windows 10 (22H2) or 11, a PC with virtualization turned on, internet, and at least one Claude, ChatGPT
+or Gemini subscription.
+TOP G files live in %USERPROFILE%\TOP G and the app in %LOCALAPPDATA%\Programs\TOP G. Memory (vault) and chats (data)
+stay on this computer only.

@@ -1,24 +1,26 @@
-TOP G 설치 (Mac, Apple 칩)
+Installing TOP G (Mac with Apple chip)
 
-1. 받은 압축 파일을 더블클릭해서 푸세요. (받기 폴더에 「TOP G-Mac」 폴더가 생겨요)
-2. 터미널을 여세요. (⌘ + Space → 「터미널」 입력 → Enter)
-3. 아래 한 줄을 붙여 넣고 Enter를 누르세요.
+1. Double-click the downloaded zip file to unzip it. (A "TOP G-Mac" folder appears in Downloads.)
+2. Open Terminal. (Press Command + Space, type "Terminal", press Return.)
+3. Paste this line and press Return:
 
    bash ~/Downloads/TOP*G-Mac*/install.sh
 
-4. TOP G가 바로 열려요. 처음 안내를 따라가세요:
-   AI 구독 고르기 → 각 구독에 로그인 → 내 정보·사진 → 비서 이름 → 도구 연결
+4. TOP G opens right away. Follow the first steps:
+   pick your AI subscriptions -> sign in to each -> your name and photo -> your assistant's name -> connect your tools
 
-필요한 것은 앱 안에 다 들어 있어요. Docker도, 비밀번호도, 내려받기도 없어요.
-예전 판(Docker로 돌던 판)을 쓰고 있었다면 대화와 기억은 그대로 이어지고, AI 구독 로그인만 한 번 다시 해요.
+Everything TOP G needs is inside the app. No Docker, no password, no extra downloads.
+If you used the older Docker-based TOP G, your chats and memory carry over; you only sign in to each AI subscription once more.
 
-압축을 받기 폴더가 아닌 곳에 풀었다면: 터미널에 「bash 」(끝에 띄어쓰기)를 친 뒤, 그 폴더의 install.sh를 터미널 창으로 끌어다 놓고 Enter.
+If you unzipped somewhere other than Downloads: type "bash " (with a space at the end) in Terminal,
+drag that folder's install.sh into the Terminal window, then press Return.
 
-다음부터는 응용 프로그램 폴더(홈 › 응용 프로그램)의 TOP G로 열어요. 받은 폴더는 지워도 돼요.
-⌘Q로 끄면 두뇌도 같이 꺼지고, 다시 열면 바로 켜져요.
+From then on, open TOP G from the Applications folder in your home folder. You can delete the downloaded folder.
+Quitting with Command+Q also stops the brain; opening TOP G starts it again.
 
-음성: Control+Option+Space(⌃⌥Space)를 누르고 말한 뒤 다시 누르면 보내요 (설정 › 음성에서 키를 바꿀 수 있어요).
-  처음 누르면 받아쓰기 모델(약 600MB)을 한 번 내려받아요. 다 받으면 다시 눌러 말하세요.
-Mac 조작: 비서가 이 Mac의 앱을 보고 누르고 입력해요 (macOS 15 이상). 처음에 화면 기록·손쉬운 사용 허용을 물어요.
+Voice: press Control+Option+Space, talk, then press it again to send (change the keys in Settings > Voice).
+  The first time, the speech-to-text model (about 600 MB) downloads once. Press again and talk when it is done.
+Mac control: the assistant can see, click and type in apps on this Mac (macOS 15 or later). It asks for Screen Recording
+  and Accessibility permission the first time.
 
-필요한 것: Apple 칩 Mac, macOS 14 이상, 인터넷, Claude·ChatGPT·Gemini 중 하나 이상의 구독
+You need: a Mac with an Apple chip, macOS 14 or later, internet, and at least one Claude, ChatGPT or Gemini subscription.

@@ -33,25 +33,25 @@ if ($Proj -ne $Dest -and -not $env:TOPG_PICKED) {
     } catch { $Newer = '' }
 }
 if ($Newer) {
-    Write-Host "`n더 새로 받은 판으로 설치해요: $(Up $Newer)" -ForegroundColor Yellow
+    Write-Host "`nInstalling the newer download instead: $(Up $Newer)" -ForegroundColor Yellow
     $env:TOPG_PICKED = $Proj   # 넘겨받은 쪽이 다시 찾지 않게 + 이 폴더는 이 창이 쓰는 중이라 휴지통으로 못 옮긴다는 것을 알게
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Newer 'install\windows.ps1')
     exit $LASTEXITCODE
 }
 
-Say "1/8 TOP G 파일을 $Dest 에 두는 중"
+Say "1/8 Copying TOP G files to $Dest"
 Get-Process -Name 'TOP G' -ErrorAction SilentlyContinue | Stop-Process -Force   # 다시 설치할 때: 켜져 있는 앱은 닫고 새 판으로
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 if ($Proj -ne $Dest) { robocopy $Proj $Dest /E /XD vault data trash connect share windows-app /XF .env /NFL /NDL /NJH /NJS /NP | Out-Null }   # 앱의 [설치] 버튼은 이미 둔 곳에서 돌림
 foreach ($d in 'vault', 'data', 'trash', 'connect', 'share') { New-Item -ItemType Directory -Force -Path (Join-Path $Dest $d) | Out-Null }
 
-Say '2/8 Docker Desktop (TOP G의 두뇌가 도는 곳)'
+Say '2/8 Docker Desktop (where the TOP G brain runs)'
 $DockerExe = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
 $env:Path = (Join-Path $env:ProgramFiles 'Docker\Docker\resources\bin') + ';' + $env:Path
 $FreshWsl = $false   # 참이면 끝에서 컴퓨터를 다시 시작하자고 함
 function Admin($exe, $argList) {   # 관리자 허락 창에서 [아니요]를 누르거나 관리자가 아닌 계정이면 여기서 알려 주고 멈춤
     try { Start-Process $exe -ArgumentList $argList -Verb RunAs -Wait }
-    catch { Write-Host "`n관리자 허락이 있어야 Docker를 설치할 수 있어요. 'TOP G Setup.bat'을 다시 실행하고 허락 창에서 [예]를 눌러 주세요 (관리자 계정이 아니면 관리자 계정에서)." -ForegroundColor Yellow; exit 1 }
+    catch { Write-Host "`nInstalling Docker needs administrator permission. Run 'TOP G Setup.bat' again and click [Yes] in the permission window (use an administrator account if this one is not)." -ForegroundColor Yellow; exit 1 }
 }
 # Windows 기능 '가상 머신 플랫폼'이 꺼져 있으면 Docker가 "Virtual Machine Platform is not enabled"에서 멈춤 (wsl --install이 안 켜 주는 PC, Docker가 원래 깔려 있던 PC)
 # 관리자 없이 읽히는 곳에서 확인. 못 읽으면 켜진 것으로 봄
@@ -59,25 +59,25 @@ $VmpOff = try { $f = Get-CimInstance Win32_OptionalFeature -Filter "Name='Virtua
 $VmpOn = 'dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart'
 if ((Test-Path $DockerExe) -and $VmpOff) {
     $FreshWsl = $true
-    Write-Host 'Docker에 필요한 Windows 기능(가상 머신 플랫폼) 켜는 중. 관리자 허락 창이 뜨면 [예]를 눌러 주세요.'
+    Write-Host 'Turning on the Windows feature Docker needs (Virtual Machine Platform). Click [Yes] if a permission window appears.'
     Admin cmd.exe "/c $VmpOn"
 }
 if (-not (Test-Path $DockerExe)) {
     $FreshWsl = $true
-    Write-Host 'WSL2 켜는 중. 관리자 허락 창이 뜨면 [예]를 눌러 주세요.'
+    Write-Host 'Turning on WSL2. Click [Yes] if a permission window appears.'
     Admin cmd.exe "/c wsl.exe --install --no-distribution & $VmpOn"   # 허락 창 한 번에 둘 다
-    Write-Host 'Docker Desktop 내려받는 중 (약 600MB)…'
+    Write-Host 'Downloading Docker Desktop (about 600 MB)...'
     $inst = Join-Path $env:TEMP 'DockerDesktopInstaller.exe'
     $durl = "https://desktop.docker.com/win/main/$Arch/Docker%20Desktop%20Installer.exe"
     if (Get-Command curl.exe -ErrorAction SilentlyContinue) {   # Windows 10/11에 들어 있는 curl: 빠르고 진행률이 보임
         curl.exe -fL --retry 3 --retry-delay 3 -C - --progress-bar -o $inst $durl   # 끊겨도 이어 받음 (3번까지)
-        if ($LASTEXITCODE -ne 0) { Write-Host "`nDocker Desktop 내려받기 실패. 인터넷을 확인하고 'TOP G Setup.bat'을 다시 실행해 주세요." -ForegroundColor Yellow; exit 1 }
+        if ($LASTEXITCODE -ne 0) { Write-Host "`nDocker Desktop download failed. Check the internet connection and run 'TOP G Setup.bat' again." -ForegroundColor Yellow; exit 1 }
     } else { Invoke-WebRequest $durl -OutFile $inst -UseBasicParsing }
-    Write-Host '설치하는 중. 관리자 허락 창이 뜨면 [예]를 눌러 주세요.'
+    Write-Host 'Installing. Click [Yes] if a permission window appears.'
     Admin $inst @('install', '--quiet', '--accept-license', '--backend=wsl-2')
     Remove-Item $inst -ErrorAction SilentlyContinue
     if (-not (Test-Path $DockerExe)) {
-        Write-Host "`nDocker Desktop이 설치되지 않음. Windows 10(22H2) 또는 11인지 확인하고, https://www.docker.com/products/docker-desktop/ 에서 직접 설치한 뒤 'TOP G Setup.bat'을 다시 실행해 주세요." -ForegroundColor Yellow
+        Write-Host "`nDocker Desktop did not install. Check that this PC runs Windows 10 (22H2) or 11, install Docker Desktop from https://www.docker.com/products/docker-desktop/ yourself, then run 'TOP G Setup.bat' again." -ForegroundColor Yellow
         exit 1
     }
 }
@@ -87,14 +87,14 @@ if (-not (whoami /groups | Select-String 'S-1-5-32-544|docker-users' -Quiet)) {
 }
 $ok = $false
 $tries = if ($VmpOff) { 0 } else { 100 }   # 기능을 방금 켠 PC는 다시 시작해야 Docker가 켜지므로 열지도 기다리지도 않음
-if ($tries) { Start-Process $DockerExe; Write-Host -NoNewline 'Docker 켜지기를 기다리는 중' }
+if ($tries) { Start-Process $DockerExe; Write-Host -NoNewline 'Waiting for Docker to start' }
 $ErrorActionPreference = 'Continue'   # Windows PowerShell 5.1은 Docker가 아직 꺼져서 내는 오류 줄을 스크립트 오류로 보고 멈춤 → 이 동안만 멈추지 않게
-for ($i = 0; $i -lt $tries; $i++) { $global:LASTEXITCODE = 1; docker info *> $null; if ($LASTEXITCODE -eq 0) { $ok = $true; break }; if ($i -eq 30) { try { Start-Process $DockerExe } catch { }; Write-Host "`nDocker 창에서 확인을 눌러 주세요." }; Write-Host -NoNewline '.'; Start-Sleep 3 }
+for ($i = 0; $i -lt $tries; $i++) { $global:LASTEXITCODE = 1; docker info *> $null; if ($LASTEXITCODE -eq 0) { $ok = $true; break }; if ($i -eq 30) { try { Start-Process $DockerExe } catch { }; Write-Host "`nPlease click OK in the Docker window." }; Write-Host -NoNewline '.'; Start-Sleep 3 }
 $ErrorActionPreference = 'Stop'
 Write-Host ''
 # 안 켜져도 멈추지 않음: 나머지를 다 설치하고, 두뇌는 TOP G 앱이 열릴 때 Docker를 깨워서 마저 켬 (Docker가 뭔가 물으면 그 창을 앞으로 띄움)
 
-Say '3/8 Obsidian (기억을 점으로 이어진 그래프로 보는 앱)'
+Say '3/8 Obsidian (shows the memory as a graph of linked notes)'
 $ObsExe = Join-Path $env:LOCALAPPDATA 'Programs\Obsidian\Obsidian.exe'
 if (-not (Test-Path $ObsExe)) {
     if (Get-Command winget -ErrorAction SilentlyContinue) {
@@ -108,11 +108,11 @@ if (-not (Test-Path $ObsExe)) {
             Invoke-WebRequest $asset.browser_download_url -OutFile $oi -UseBasicParsing
             Start-Process $oi -ArgumentList '/S' -Wait
             Remove-Item $oi -ErrorAction SilentlyContinue
-        } catch { Write-Host 'Obsidian 건너뜀' }
+        } catch { Write-Host 'Skipped Obsidian' }
     }
 }
 
-Say '4/8 TOP G 기억을 Obsidian 보관함으로 등록'
+Say '4/8 Adding the TOP G memory to Obsidian as a vault'
 $Vault = Join-Path $Dest 'vault'
 $ObsCfg = Join-Path $env:APPDATA 'obsidian\obsidian.json'
 Get-Process Obsidian -ErrorAction SilentlyContinue | Stop-Process -Force   # 켜져 있으면 목록을 덮어써서 잠깐 끔
@@ -127,9 +127,9 @@ try {   # Obsidian 목록 파일이 비었거나 깨져 있어도 설치는 계�
         $cfg.vaults | Add-Member $VaultId ([pscustomobject]@{ path = $Vault; ts = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); open = $true })
         [IO.File]::WriteAllText($ObsCfg, ($cfg | ConvertTo-Json -Depth 10), $Utf8)
     }
-} catch { $VaultId = ''; Write-Host 'Obsidian 보관함 등록 건너뜀 (TOP G의 Obsidian 버튼을 처음 누를 때 해 줘요)' }
+} catch { $VaultId = ''; Write-Host 'Skipped adding the Obsidian vault (TOP G does it the first time you press its Obsidian button)' }
 
-Say '5/8 설정'
+Say '5/8 Settings'
 $EnvFile = Join-Path $Dest '.env'
 if (Test-Path $EnvFile) {   # 예전에 설치했으면: 그 뒤에 생긴 설정만 덧붙임
     $old = [IO.File]::ReadAllText($EnvFile)
@@ -166,7 +166,7 @@ $m = Select-String -Path $EnvFile -Pattern '^RISE_PORT=(\d+)' -ErrorAction Silen
 if ($m) { $Port = $m.Matches[0].Groups[1].Value }   # 다시 설치할 때는 처음 고른 포트 그대로
 $env:RISE_PORT = $Port
 
-Say '6/8 TOP G 두뇌를 켜는 중 (처음엔 10분쯤 걸림 · 이 창을 닫지 말 것)'
+Say '6/8 Starting the TOP G brain (about 10 minutes the first time; keep this window open)'
 Push-Location $Dest
 $ErrorActionPreference = 'Continue'   # Windows PowerShell은 숨긴 오류 줄도 오류로 보고 멈춤 → 이 두 줄만 멈추지 않게
 if ($ok) {
@@ -176,25 +176,25 @@ if ($ok) {
 $ErrorActionPreference = 'Stop'
 Pop-Location
 if ($ok) {
-    Write-Host -NoNewline 'TOP G 준비를 기다리는 중'
+    Write-Host -NoNewline 'Waiting for TOP G to be ready'
     for ($i = 0; $i -lt 60; $i++) {
         try { Invoke-WebRequest "http://127.0.0.1:$Port/api/settings" -UseBasicParsing -TimeoutSec 3 | Out-Null; break } catch { Write-Host -NoNewline '.'; Start-Sleep 2 }
     }
     Write-Host ''
-} else { Write-Host 'Docker가 아직 켜지지 않음. 두뇌는 TOP G 앱이 열릴 때 이어서 켜요.' }
+} else { Write-Host 'Docker is not running yet. The TOP G app will start the brain when it opens.' }
 
-Say '7/8 TOP G 앱에 필요한 것 (WebView2·Visual C++ 런타임)'
+Say '7/8 What the TOP G app needs (WebView2, Visual C++ runtime)'
 $WvKey = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'   # 화면을 그리는 Microsoft Edge WebView2 (Windows 10/11에 보통 있음)
 $wv = @("HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$WvKey", "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$WvKey",
         "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$WvKey") | Where-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv -match '^[1-9]' }
 if (-not $wv) {
-    Write-Host 'WebView2 런타임 설치 중…'
+    Write-Host 'Installing the WebView2 runtime...'
     try {
         $wi = Join-Path $env:TEMP 'MicrosoftEdgeWebview2Setup.exe'
         Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $wi -UseBasicParsing
         Start-Process $wi -ArgumentList '/silent', '/install' -Wait
         Remove-Item $wi -ErrorAction SilentlyContinue
-    } catch { Write-Host 'WebView2 내려받기 실패. TOP G를 열 때 설치 페이지가 열려요.' }
+    } catch { Write-Host 'WebView2 download failed. Its install page will open when you open TOP G.' }
 }
 # 음성 받아쓰기 엔진(whisper.cpp, x64)이 쓰는 Microsoft Visual C++ 런타임 (14.40 이상: 그 아래 판에서는 엔진이 멈춤). 엔진이 실제로 읽는 파일의 판을 봄
 $vcOk = $true
@@ -203,16 +203,16 @@ foreach ($f in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
     if (-not $v -or $v.FileMajorPart -lt 14 -or ($v.FileMajorPart -eq 14 -and $v.FileMinorPart -lt 40)) { $vcOk = $false }
 }
 if (-not $vcOk) {
-    Write-Host 'Visual C++ 런타임 설치 중. 관리자 허락 창이 뜨면 [예]를 눌러 주세요.'
+    Write-Host 'Installing the Visual C++ runtime. Click [Yes] if a permission window appears.'
     try {
         $vi = Join-Path $env:TEMP 'vc_redist.exe'
         Invoke-WebRequest 'https://aka.ms/vc14/vc_redist.x64.exe' -OutFile $vi -UseBasicParsing   # ARM PC도 x64 것 (TOP G와 엔진이 x64이고, x64 설치 파일에 ARM용도 들어 있음)
         Start-Process $vi -ArgumentList '/install', '/quiet', '/norestart' -Verb RunAs -Wait
         Remove-Item $vi -ErrorAction SilentlyContinue
-    } catch { Write-Host 'Visual C++ 런타임 내려받기 실패. 음성 받아쓰기만 안 되고 나머지는 돼요. 나중에 이 설치를 한 번 더 실행하세요.' }
+    } catch { Write-Host 'Visual C++ runtime download failed. Everything works except voice typing. Run this setup again later.' }
 }
 
-Say '8/8 TOP G 앱 (바탕화면·시작 메뉴 바로가기)'
+Say '8/8 TOP G app (Desktop and Start menu shortcuts)'
 $AppDir = Join-Path $env:LOCALAPPDATA 'Programs\TOP G'
 $AppExe = Join-Path $AppDir 'TOP G.exe'
 Get-Process -Name 'TOP G' -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -260,7 +260,7 @@ if ($Proj -ne $Dest) {
                 try { Recycle $d.FullName; $gone++ } catch { }
             }
         }
-        if ($gone) { Write-Host "예전에 푼 폴더 ${gone}개를 휴지통으로 옮겼어요." }
+        if ($gone) { Write-Host "Moved ${gone} older unzipped folder(s) to the Recycle Bin." }
     } catch { }
 }
 if (-not $ok -and $FreshWsl) {
@@ -268,9 +268,9 @@ if (-not $ok -and $FreshWsl) {
     $ro = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
     if (-not (Test-Path $ro)) { New-Item -Path $ro -Force | Out-Null }
     Set-ItemProperty -Path $ro -Name 'TOP G' -Value "`"$AppExe`""
-    Say '컴퓨터를 다시 시작해야 해요. 다시 켜지면 TOP G가 저절로 열려요.'
-    if ((Read-Host '지금 다시 시작할까요? (Y/N)') -match '^[yYㅛ]') { Restart-Computer }   # 열린 프로그램이 저장을 물을 수 있게 (-Force 없이)
+    Say 'This PC needs a restart. TOP G opens by itself after it starts again.'
+    if ((Read-Host 'Restart now? (Y/N)') -match '^[yYㅛ]') { Restart-Computer }   # 열린 프로그램이 저장을 물을 수 있게 (-Force 없이)
     exit 0
 }
 Start-Process $AppExe
-Say '설치가 끝났어요. TOP G 창이 열리면 처음 안내를 따라가세요. 이 창은 닫아도 돼요.'
+Say 'Setup is done. When the TOP G window opens, follow the first steps. You can close this window.'

@@ -33,7 +33,7 @@ fi
 cp install/windows.bat "$stage/win/TOP G Setup.bat" && cp install/README-windows.txt "$stage/win/README.txt"
 echo "$built" > "$stage/win/TOP G/install/BUILT"
 rm -f dist/*.zip
-cp install/README-mac.txt "$stage/mac/설치 방법.txt"
+cp install/README-mac.txt "$stage/mac/How to install.txt"
 sed "s#__TOPG_BUILT__#$built#" install/install.sh > "$stage/mac/install.sh" && chmod 755 "$stage/mac/install.sh"   # 압축을 풀고 터미널에서 이것 한 줄로 설치 (앱 옆에서 찾음)
 (cd "$stage" && mv mac "TOP G-Mac" && ditto -c -k --norsrc --noextattr --keepParent "TOP G-Mac" "../TOP G-Mac-AppleSilicon-$day.zip")   # 풀면 TOP G-Mac 폴더: 앱과 설치 방법
 # (Mac zip은 실행 환경이 들어가 600MB쯤이라 메일로 못 보냄: 메일이 막는 파일 검사는 하지 않음)
