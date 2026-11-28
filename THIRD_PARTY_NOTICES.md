@@ -1,0 +1,50 @@
+# Third-party notices
+
+TOP G itself is MIT licensed (see [LICENSE](LICENSE)). It ships or uses the software below, each under its own license.
+Each license text travels with the component (the path in the last column) unless noted.
+
+## Shipped in the Mac app (`runtime-mac-arm64`)
+
+| Component | License | Where the license is |
+|---|---|---|
+| Python 3.12 (python-build-standalone) | PSF-2.0 and the licenses of its bundled libraries | `python/lib/python3.12/LICENSE.txt` |
+| Node.js 22 | MIT and the licenses of its bundled libraries | `node/LICENSE` |
+| Codex CLI (OpenAI) | Apache-2.0 | https://github.com/openai/codex |
+| agent-browser (Vercel Labs) | Apache-2.0 | https://github.com/vercel-labs/agent-browser |
+| Python packages in `site/` (FastAPI, Claude Agent SDK, MuJoCo, markitdown and others) | MIT, BSD, Apache-2.0, PSF, MPL-2.0 (certifi), ZPL-2.1 (zope.interface) | each package's `*.dist-info/` folder |
+| whisper.cpp (speech to text) | MIT | `LICENSE-whisper.cpp.txt` in the app |
+| xterm.js | MIT | `app/term/LICENSE-xterm` |
+| noVNC | MPL-2.0 | `brain/rise/novnc/COPYRIGHT` |
+| React, StyleX, Astryx (Meta) in `brain/rise/ui-dist` | MIT | https://github.com/facebook/react, https://github.com/facebook/stylex, https://github.com/meta/astryx |
+| Anybody font (renamed `topg-display`) | SIL OFL 1.1 | `brain/rise/fonts/LICENSE-anybody-OFL.txt` |
+
+### FFmpeg (GPL)
+
+The app includes an unmodified FFmpeg 9.0 program, inside the `imageio-ffmpeg` package
+(`site/imageio_ffmpeg/binaries/`). That build is configured with `--enable-gpl`, so it is licensed under the
+GNU General Public License v3.0. TOP G only runs it as a separate program and does not link to it.
+
+- Source code: https://ffmpeg.org/releases/ffmpeg-9.0.tar.xz
+- Build used: the macOS build that `imageio-ffmpeg` 0.8.1 downloads (https://github.com/imageio/imageio-ffmpeg)
+- License: https://www.gnu.org/licenses/gpl-3.0.html
+
+## Downloaded at first use, not shipped
+
+Claude Code (Anthropic, all rights reserved) and Antigravity (Google, proprietary) are not redistributed. The first
+Claude or Gemini sign-in downloads them from Anthropic or Google and checks the official checksum
+(`brain/rise/clis.py`). Their use is governed by each company's own terms.
+
+The voice model (Qwen3-TTS, Apache-2.0) is downloaded from Hugging Face the first time the app speaks.
+
+## Bundled skills (`skills/`)
+
+- Skills by Anthropic: Apache-2.0, `LICENSE.txt` in each folder; notices in `skills/THIRD_PARTY_NOTICES-anthropics.md`.
+- Skills by Emil Kowalski (animation and design skills): MIT, `LICENSE.txt` in each folder.
+- The other skills were written for TOP G and fall under its MIT license.
+
+## Voices and logos
+
+- Voice samples (`app/voice-ref/`) are synthetic voices made with Qwen3-TTS VoiceDesign (Apache-2.0). They are not
+  recordings of a real person.
+- Service logos (`brain/rise/icons/`) belong to their companies and are shown only to say which service a plugin
+  connects to. Sources are listed in `brain/rise/icons/SOURCES.txt`. TOP G is not affiliated with or endorsed by them.

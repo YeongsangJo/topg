@@ -1,0 +1,37 @@
+vault/
+.env
+trash/
+__pycache__/
+.venv/
+# 로고 후보와 참고 이미지는 이 Mac에만 둠 (정한 로고만 커밋)
+app/logo/concept-*.png
+app/logo/contact-sheet*.png
+app/logo/ref-blurred.png
+app/build/
+# 목소리 후보 샘플은 이 Mac에만 (고른 기준 음성은 app/voice-ref에)
+app/voices/
+# 대화 기록 (이 Mac에만)
+data/
+# 두뇌 로그인 정보 (지인 컴퓨터에만)
+secrets.env
+# Google·Slack 앱 정보 파일 (RISE가 가져가고 trash로 옮김)
+connect/
+# 지인에게 줄 zip (make-zips.sh)
+dist/
+# Windows Edge 앱 창 프로필
+.edge/
+# 이 Mac에서 원본과 함께 시험할 때만 (1455 포트 겹침 피함)
+compose.override.yaml
+# macOS 폴더 정보 파일
+.DS_Store
+# Windows 앱 빌드 결과 (make-zips.sh가 zip에 넣고 지움)
+app-win/bin/
+app-win/obj/
+app-win/test/bin/
+app-win/test/obj/
+# 에이전트 컴퓨터와 오가는 파일 (지인 컴퓨터에만)
+share/
+
+# 주인의 로그인 앱 정보 (공개판에는 없음: 사용자마다 자기 Google·Slack 앱)
+brain/rise/apps.json
+.private-words

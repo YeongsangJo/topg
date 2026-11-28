@@ -1,0 +1,488 @@
+{
+ "academy-guide": [
+  "Claude 사용법 강의·자료 추천",
+  "Claude how-to courses and guides",
+  "Cursos y guías para usar Claude",
+  "Cursos e guias de uso do Claude",
+  "Claudeの使い方講座とガイド",
+  "Claude 使用课程与指南",
+  "Corsi e guide su Claude"
+ ],
+ "algorithmic-art": [
+  "코드로 그리는 그림 만들기",
+  "Art made with code",
+  "Arte hecho con código",
+  "Arte feita com código",
+  "コードで描くアート",
+  "用代码创作的艺术",
+  "Arte creata con il codice"
+ ],
+ "animate": [
+  "움직임 새로 만들기",
+  "Build an animation",
+  "Crear una animación",
+  "Criar uma animação",
+  "アニメーションを作る",
+  "制作动画",
+  "Crea un'animazione"
+ ],
+ "animate-expo": [
+  "아이폰 앱 화면에 움직임 넣기",
+  "Animation for Expo apps",
+  "Animación para apps de Expo",
+  "Animação para apps Expo",
+  "Expoアプリのアニメーション",
+  "Expo 应用动画",
+  "Animazioni per app Expo"
+ ],
+ "animation-performance": [
+  "버벅이는 움직임 부드럽게",
+  "Fix choppy animation",
+  "Arreglar animaciones entrecortadas",
+  "Corrigir animações travadas",
+  "カクつくアニメーションを直す",
+  "修复卡顿的动画",
+  "Correggi animazioni a scatti"
+ ],
+ "animation-vocabulary": [
+  "움직임 이름과 용어 찾기",
+  "Names for motion effects",
+  "Nombres de efectos de movimiento",
+  "Nomes de efeitos de movimento",
+  "動きの効果の名前",
+  "动效名称",
+  "Nomi degli effetti di movimento"
+ ],
+ "apple-design": [
+  "애플 느낌의 화면 만들기",
+  "Apple-style interface",
+  "Interfaz al estilo Apple",
+  "Interface no estilo Apple",
+  "Apple風のインターフェース",
+  "Apple 风格界面",
+  "Interfaccia in stile Apple"
+ ],
+ "ask-sonner": [
+  "알림창(Sonner) 쓰는 법",
+  "How to use Sonner toasts",
+  "Cómo usar los avisos de Sonner",
+  "Como usar avisos do Sonner",
+  "Sonnerのトーストの使い方",
+  "如何使用 Sonner 提示",
+  "Come usare i toast di Sonner"
+ ],
+ "brand-guidelines": [
+  "Anthropic 색·글꼴 입히기",
+  "Apply Anthropic brand style",
+  "Aplicar el estilo de marca de Anthropic",
+  "Aplicar o estilo da marca Anthropic",
+  "Anthropicのブランドスタイルを適用",
+  "应用 Anthropic 品牌风格",
+  "Applica lo stile del marchio Anthropic"
+ ],
+ "break-ui": [
+  "화면이 깨지는 곳 찾기",
+  "Stress-test a screen",
+  "Poner a prueba una pantalla",
+  "Testar uma tela ao limite",
+  "画面を負荷テストする",
+  "压力测试一个界面",
+  "Metti alla prova una schermata"
+ ],
+ "brief": [
+  "오늘 할 일·소식 한눈에",
+  "Today at a glance",
+  "El día de un vistazo",
+  "O dia em um relance",
+  "今日のまとめ",
+  "今日概览",
+  "La giornata in breve"
+ ],
+ "browse": [
+  "브라우저를 대신 조작",
+  "Operate the browser for you",
+  "Usar el navegador por ti",
+  "Usar o navegador por você",
+  "代わりにブラウザを操作",
+  "替你操作浏览器",
+  "Usa il browser al posto tuo"
+ ],
+ "canvas-design": [
+  "포스터·이미지 디자인",
+  "Posters and visuals",
+  "Pósteres y gráficos",
+  "Pôsteres e visuais",
+  "ポスターとビジュアル",
+  "海报和视觉设计",
+  "Poster e grafiche"
+ ],
+ "choreograph": [
+  "여러 요소가 함께 움직이게",
+  "Make elements move together",
+  "Mover elementos en conjunto",
+  "Mover elementos em conjunto",
+  "要素を連動して動かす",
+  "让元素协同运动",
+  "Fai muovere gli elementi insieme"
+ ],
+ "claude-api": [
+  "Claude로 프로그램 만들기",
+  "Build apps with Claude",
+  "Crear apps con Claude",
+  "Criar apps com Claude",
+  "Claudeでアプリを作る",
+  "用 Claude 构建应用",
+  "Crea app con Claude"
+ ],
+ "computer": [
+  "AI 전용 컴퓨터로 작업",
+  "Work on the AI's own computer",
+  "Trabajar en el ordenador propio de la IA",
+  "Trabalhar no computador da IA",
+  "AI専用のコンピューターで作業",
+  "在 AI 自己的电脑上工作",
+  "Lavora sul computer dell'IA"
+ ],
+ "connect-phone": [
+  "전화 걸고 받기 연결",
+  "Set up phone calls",
+  "Configurar llamadas",
+  "Configurar chamadas",
+  "電話を設定する",
+  "设置电话",
+  "Configura le chiamate"
+ ],
+ "discernment-nudge": [
+  "답을 믿기 전 확인할 점",
+  "What to check before trusting an answer",
+  "Qué revisar antes de fiarte de una respuesta",
+  "O que checar antes de confiar numa resposta",
+  "答えを信じる前に確認すること",
+  "相信答案前要检查什么",
+  "Cosa controllare prima di fidarsi di una risposta"
+ ],
+ "docx": [
+  "Word 문서 만들기·고치기",
+  "Word documents",
+  "Documentos de Word",
+  "Documentos do Word",
+  "Word文書",
+  "Word 文档",
+  "Documenti Word"
+ ],
+ "emil-design-eng": [
+  "화면 완성도 높이기",
+  "Polish the interface",
+  "Pulir la interfaz",
+  "Refinar a interface",
+  "インターフェースを磨く",
+  "打磨界面",
+  "Rifinisci l'interfaccia"
+ ],
+ "find": [
+  "아이디가 어느 사이트에 있는지 찾기",
+  "Find a username across sites",
+  "Buscar un nombre de usuario en varios sitios",
+  "Encontrar um nome de usuário em vários sites",
+  "複数サイトでユーザー名を探す",
+  "在多个网站查找用户名",
+  "Trova un nome utente su più siti"
+ ],
+ "find-animation-opportunities": [
+  "움직임 넣으면 좋은 곳 찾기",
+  "Where animation would help",
+  "Dónde ayudaría una animación",
+  "Onde uma animação ajudaria",
+  "アニメーションが役立つ場所",
+  "哪里适合加动画",
+  "Dove servirebbe un'animazione"
+ ],
+ "frontend-design": [
+  "보기 좋은 웹 화면 만들기",
+  "Good-looking web screens",
+  "Pantallas web atractivas",
+  "Telas web bonitas",
+  "見栄えのよいWeb画面",
+  "好看的网页界面",
+  "Schermate web curate"
+ ],
+ "gestures": [
+  "끌기·밀기 동작 만들기",
+  "Drag and swipe interactions",
+  "Interacciones de arrastrar y deslizar",
+  "Interações de arrastar e deslizar",
+  "ドラッグとスワイプの操作",
+  "拖拽和滑动交互",
+  "Interazioni di trascinamento e scorrimento"
+ ],
+ "humanize": [
+  "어색한 한국어 자연스럽게",
+  "Make Korean text read naturally",
+  "Que un texto en coreano suene natural",
+  "Deixar um texto em coreano natural",
+  "韓国語の文章を自然にする",
+  "让韩文读起来自然",
+  "Rendi naturale un testo in coreano"
+ ],
+ "improve-animations": [
+  "기존 움직임 다듬기",
+  "Improve existing animation",
+  "Mejorar animaciones existentes",
+  "Melhorar animações existentes",
+  "既存のアニメーションを改善",
+  "改进现有动画",
+  "Migliora le animazioni esistenti"
+ ],
+ "internal-comms": [
+  "사내 공지·보고 글쓰기",
+  "Internal updates and reports",
+  "Novedades e informes internos",
+  "Atualizações e relatórios internos",
+  "社内向けの報告と連絡",
+  "内部更新与报告",
+  "Aggiornamenti e report interni"
+ ],
+ "mac": [
+  "내 Mac 앱을 대신 조작",
+  "Operate your Mac apps",
+  "Usar tus apps del Mac",
+  "Usar seus apps do Mac",
+  "Macのアプリを操作",
+  "操作你的 Mac 应用",
+  "Usa le app del tuo Mac"
+ ],
+ "mcp-builder": [
+  "AI에 새 도구 연결하기",
+  "Build a tool connector (MCP)",
+  "Crear un conector de herramientas (MCP)",
+  "Criar um conector de ferramentas (MCP)",
+  "ツール接続(MCP)を作る",
+  "构建工具连接器（MCP）",
+  "Crea un connettore di strumenti (MCP)"
+ ],
+ "mobile-native": [
+  "휴대폰에서 앱처럼 느껴지게",
+  "Make a web app feel native on phones",
+  "Que una web app se sienta nativa en el móvil",
+  "Fazer um web app parecer nativo no celular",
+  "Webアプリをスマホでネイティブのように見せる",
+  "让网页应用在手机上像原生",
+  "Fai sembrare nativa una web app sul telefono"
+ ],
+ "organize": [
+  "파일·폴더 정리",
+  "Tidy files and folders",
+  "Ordenar archivos y carpetas",
+  "Organizar arquivos e pastas",
+  "ファイルとフォルダを整理",
+  "整理文件和文件夹",
+  "Riordina file e cartelle"
+ ],
+ "pdf": [
+  "PDF 읽기·만들기·합치기",
+  "Read, make and merge PDFs",
+  "Leer, crear y unir PDF",
+  "Ler, criar e juntar PDFs",
+  "PDFを読む・作る・結合する",
+  "读取、制作和合并 PDF",
+  "Leggi, crea e unisci PDF"
+ ],
+ "pick-ui-library": [
+  "화면 부품 라이브러리 고르기",
+  "Choose a UI library",
+  "Elegir una biblioteca de UI",
+  "Escolher uma biblioteca de UI",
+  "UIライブラリを選ぶ",
+  "选择 UI 库",
+  "Scegli una libreria UI"
+ ],
+ "pptx": [
+  "발표 자료 만들기·고치기",
+  "Slide decks",
+  "Presentaciones",
+  "Apresentações",
+  "スライド資料",
+  "幻灯片",
+  "Presentazioni"
+ ],
+ "prototype": [
+  "화면 시안 여러 개 비교",
+  "Compare several design options",
+  "Comparar varias opciones de diseño",
+  "Comparar várias opções de design",
+  "複数のデザイン案を比べる",
+  "比较多个设计方案",
+  "Confronta più opzioni di design"
+ ],
+ "reach": [
+  "유튜브·SNS·웹 글 읽어 오기",
+  "Read YouTube, social and web posts",
+  "Leer YouTube, redes y publicaciones web",
+  "Ler YouTube, redes e posts da web",
+  "YouTube・SNS・Web投稿を読む",
+  "阅读 YouTube、社交和网页帖子",
+  "Leggi YouTube, social e post web"
+ ],
+ "recall": [
+  "예전 대화·기억에서 찾기",
+  "Search past chats and memory",
+  "Buscar chats pasados y memoria",
+  "Buscar conversas antigas e memória",
+  "過去のチャットと記憶を探す",
+  "搜索过去的聊天和记忆",
+  "Cerca chat passate e memoria"
+ ],
+ "remember": [
+  "오래 기억할 내용 저장",
+  "Save something to memory",
+  "Guardar algo en la memoria",
+  "Guardar algo na memória",
+  "記憶に保存する",
+  "存入记忆",
+  "Salva qualcosa in memoria"
+ ],
+ "remove-animations": [
+  "불필요한 움직임 빼기",
+  "Remove needless animation",
+  "Quitar animaciones innecesarias",
+  "Remover animações desnecessárias",
+  "不要なアニメーションを消す",
+  "去掉多余的动画",
+  "Togli le animazioni inutili"
+ ],
+ "research": [
+  "웹에서 조사하고 출처와 함께 정리",
+  "Web research with sources",
+  "Investigación web con fuentes",
+  "Pesquisa na web com fontes",
+  "出典付きのWeb調査",
+  "带来源的网络调研",
+  "Ricerca web con fonti"
+ ],
+ "review-animations": [
+  "움직임 점검받기",
+  "Review animation",
+  "Revisar animaciones",
+  "Revisar animações",
+  "アニメーションをレビュー",
+  "审查动画",
+  "Rivedi le animazioni"
+ ],
+ "sim": [
+  "물리 시뮬레이션 돌리기",
+  "Run a physics simulation",
+  "Ejecutar una simulación física",
+  "Rodar uma simulação física",
+  "物理シミュレーションを実行",
+  "运行物理模拟",
+  "Esegui una simulazione fisica"
+ ],
+ "skill-creator": [
+  "새 스킬 만들기",
+  "Create a new skill",
+  "Crear una habilidad nueva",
+  "Criar uma nova habilidade",
+  "新しいスキルを作る",
+  "创建新技能",
+  "Crea una nuova skill"
+ ],
+ "slack-gif-creator": [
+  "Slack용 움직이는 그림 만들기",
+  "Animated GIFs for Slack",
+  "GIF animados para Slack",
+  "GIFs animados para o Slack",
+  "Slack用のアニメGIF",
+  "Slack 动图",
+  "GIF animate per Slack"
+ ],
+ "stocks": [
+  "주식 시세·분석 보기",
+  "Stock prices and analysis",
+  "Precios y análisis de acciones",
+  "Preços e análise de ações",
+  "株価と分析",
+  "股价与分析",
+  "Prezzi e analisi delle azioni"
+ ],
+ "summarize": [
+  "긴 글·파일 요약",
+  "Summarize text or files",
+  "Resumir texto o archivos",
+  "Resumir textos ou arquivos",
+  "文章やファイルを要約",
+  "总结文本或文件",
+  "Riassumi testi o file"
+ ],
+ "theme-factory": [
+  "문서·화면에 색 테마 입히기",
+  "Apply a colour theme",
+  "Aplicar un tema de color",
+  "Aplicar um tema de cores",
+  "カラーテーマを適用",
+  "应用配色主题",
+  "Applica un tema di colori"
+ ],
+ "translate": [
+  "번역",
+  "Translate",
+  "Traducir",
+  "Traduzir",
+  "翻訳",
+  "翻译",
+  "Traduci"
+ ],
+ "web-artifacts-builder": [
+  "작은 웹 앱 만들기",
+  "Build a small web app",
+  "Crear una pequeña web app",
+  "Criar um pequeno web app",
+  "小さなWebアプリを作る",
+  "构建小型网页应用",
+  "Crea una piccola web app"
+ ],
+ "webapp-testing": [
+  "웹 앱이 잘 되는지 시험",
+  "Test a web app",
+  "Probar una web app",
+  "Testar um web app",
+  "Webアプリをテスト",
+  "测试网页应用",
+  "Testa una web app"
+ ],
+ "write-swift": [
+  "Mac·아이폰 앱 코드 쓰기",
+  "Write Swift code",
+  "Escribir código Swift",
+  "Escrever código Swift",
+  "Swiftコードを書く",
+  "编写 Swift 代码",
+  "Scrivi codice Swift"
+ ],
+ "xlsx": [
+  "엑셀 파일 만들기·고치기",
+  "Spreadsheets",
+  "Hojas de cálculo",
+  "Planilhas",
+  "スプレッドシート",
+  "电子表格",
+  "Fogli di calcolo"
+ ],
+ "connect-google": [
+  "내 Google 앱 만들어 연결",
+  "Make your own Google app and connect",
+  "Crea tu app de Google y conéctala",
+  "Crie seu app do Google e conecte",
+  "自分の Google アプリを作って接続",
+  "创建自己的 Google 应用并连接",
+  "Crea la tua app Google e collegala"
+ ],
+ "connect-slack": [
+  "내 Slack 앱 만들어 연결",
+  "Make your own Slack app and connect",
+  "Crea tu app de Slack y conéctala",
+  "Crie seu app do Slack e conecte",
+  "自分の Slack アプリを作って接続",
+  "创建自己的 Slack 应用并连接",
+  "Crea la tua app Slack e collegala"
+ ]
+}

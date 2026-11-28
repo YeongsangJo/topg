@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="xterm.css">
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#ffffff; }
+  @media (prefers-color-scheme: dark) { html, body { background:#1e1e1e; } }
+  #t { position:absolute; inset:6px 2px 2px 10px; }
+</style>
+</head>
+<body>
+<div id="t"></div>
+<script src="xterm.js"></script>
+<script src="addon-fit.js"></script>
+<script>
+// TOP G 앱(Mac·Windows) 오른쪽 패널의 터미널. 글자는 앱이 연 로그인 셸(PTY)과 주고받음
+const LIGHT = { background:"#ffffff", foreground:"#1f2328", cursor:"#1f2328", selectionBackground:"#b6d6fd",
+  black:"#24292f", red:"#cf222e", green:"#116329", yellow:"#7d4e00", blue:"#0969da", magenta:"#8250df", cyan:"#1b7c83", white:"#6e7781",
+  brightBlack:"#57606a", brightRed:"#a40e26", brightGreen:"#1a7f37", brightYellow:"#633c01", brightBlue:"#218bff", brightMagenta:"#a475f9", brightCyan:"#3192aa", brightWhite:"#8c959f" };
+const DARK = { background:"#1e1e1e", foreground:"#e6e6e6", cursor:"#e6e6e6", selectionBackground:"#3a3d41" };
+const scheme = matchMedia("(prefers-color-scheme: dark)");
+const term = new Terminal({ fontFamily:'"Cascadia Mono", Consolas, "SF Mono", Menlo, monospace', fontSize:12.5, lineHeight:1.15, cursorBlink:true,
+                            scrollback:5000, macOptionIsMeta:true, theme:scheme.matches ? DARK : LIGHT });
+scheme.addEventListener("change", () => term.options.theme = scheme.matches ? DARK : LIGHT);
+const fit = new FitAddon.FitAddon();
+term.loadAddon(fit);
+term.open(document.getElementById("t"));
+const post = m => (window.chrome && window.chrome.webview) ? window.chrome.webview.postMessage(m) : window.webkit.messageHandlers.term.postMessage(m);   // Windows 앱 / Mac 앱
+term.onData(data => post({ kind:"input", data }));
+term.onResize(({ cols, rows }) => post({ kind:"resize", cols, rows }));
+const refit = () => { try { fit.fit(); } catch {} };
+new ResizeObserver(refit).observe(document.body);
+window.termWrite = b64 => {   // 앱 → 화면: 셸이 낸 바이트 (base64)
+  const bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  term.write(bytes);
+};
+window.termFocus = () => term.focus();
+if (window.chrome && window.chrome.webview) {   // Windows 터미널처럼: Ctrl+C는 고른 글이 있으면 복사(없으면 셸에 중단), Ctrl+V 붙여넣기, 오른쪽 클릭은 복사 또는 붙여넣기
+  const copy = () => { const s = term.getSelection(); if (s) navigator.clipboard.writeText(s).catch(() => {}); };
+  term.attachCustomKeyEventHandler(e => {
+    if (e.type !== "keydown" || !e.ctrlKey || e.altKey) return true;
+    const k = e.key.toLowerCase();
+    if (k === "c" && (e.shiftKey || term.hasSelection())) { copy(); return false; }
+    return k !== "v";   // 붙여넣기는 브라우저가 해 줌 (셸에 ^V를 보내지 않음)
+  });
+  document.addEventListener("contextmenu", e => {
+    e.preventDefault();
+    if (term.hasSelection()) { copy(); term.clearSelection(); }
+    else navigator.clipboard.readText().then(t => t && term.paste(t)).catch(() => {});
+  });
+}
+refit();
+post({ kind:"ready", cols:term.cols, rows:term.rows });
+term.focus();
+</script>
+</body>
+</html>

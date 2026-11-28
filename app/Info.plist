@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>RISE</string>
+  <key>CFBundleIdentifier</key><string>local.rise.friends</string>
+  <key>CFBundleName</key><string>TOP G</string>
+  <key>CFBundleDisplayName</key><string>TOP G</string>
+  <key>CFBundleIconFile</key><string>RISE</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>TOP G login</string><key>CFBundleURLSchemes</key><array><string>topg</string></array></dict></array>
+  <key>NSContactsUsageDescription</key><string>전화 설정에 내 휴대폰 번호를 자동으로 채우려고 연락처의 '내 카드'만 읽어요.</string>
+  <key>NSMicrophoneUsageDescription</key><string>음성으로 물어볼 때 목소리를 받아쓰려고 마이크를 씁니다. 받아쓰기는 이 Mac 안에서만 해요.</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
+</dict>
+</plist>

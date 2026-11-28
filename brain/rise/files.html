@@ -1,0 +1,379 @@
+<!doctype html>
+<!-- Files 패널: 오른쪽에 뜨는 파일 찾기·미리보기 (index.html 안의 iframe). 고른 파일·폴더는 parent.riseAttachPath 로 채팅창에 들어감 -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Files</title>
+<style>
+  @font-face { font-family:"RISE Porsche"; src:url(/fonts/display-bold.ttf) format("truetype"); font-weight:700; unicode-range:U+0000-001F, U+0021-003E, U+0040-009F, U+00A1-00FF; }
+  :root { --bg:#fff; --fg:#111; --line:#e5e5e5; --mute:#777; --hover:#f2f2f2; --bubble:#f4f4f4; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:var(--bg); color:var(--fg); font:14px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif; display:flex; flex-direction:column; -webkit-font-smoothing:antialiased; }
+  button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; padding:0; }
+  .bar { flex:none; height:56px; display:flex; align-items:center; gap:8px; padding:0 10px 0 14px; border-bottom:1px solid var(--line); }
+  .bar h2 { margin:0; font:700 15px "RISE Porsche", sans-serif; letter-spacing:.08em; text-transform:uppercase; flex:none; }
+  .bar input { flex:1; min-width:0; height:32px; border:1px solid var(--line); border-radius:3px; background:none; color:inherit; padding:0 10px; font:inherit; outline:none; }
+  .ib { width:32px; height:32px; border-radius:6px; display:flex; align-items:center; justify-content:center; flex:none; color:var(--mute); }
+  .ib:hover { background:var(--hover); color:var(--fg); } .ib svg { width:18px; height:18px; }
+  .crumbs { flex:none; display:flex; align-items:center; gap:2px; padding:8px 12px; overflow-x:auto; white-space:nowrap; font-size:13px; color:var(--mute); border-bottom:1px solid var(--line); }
+  .crumbs button { padding:2px 6px; border-radius:4px; } .crumbs button:hover { background:var(--hover); color:var(--fg); } .crumbs b { color:var(--fg); font-weight:600; padding:2px 6px; }
+  .list { flex:1; overflow:auto; padding:6px; }
+  .row { display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:6px; cursor:pointer; }
+  .row:hover { background:var(--hover); }
+  .row .ic { width:18px; height:18px; flex:none; color:var(--mute); } .row.dir .ic { color:var(--fg); }
+  .row .nm { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .row .sub { display:block; font-size:12px; color:var(--mute); }
+  .row .meta { flex:none; font-size:12px; color:var(--mute); white-space:nowrap; }
+  .row .add { opacity:0; } .row:hover .add, .row:focus-within .add { opacity:1; }
+  @media (hover:none) { .row .add { opacity:1; } }
+  .note { padding:28px 12px; text-align:center; color:var(--mute); font-size:13px; }
+  .view { flex:1; min-height:0; display:none; flex-direction:column; }
+  body.viewing .view { display:flex; } body.viewing .list, body.viewing .crumbs, body.viewing #find { display:none; }
+  body.embed .bar, body.embed #back, body.embed #vadd { display:none; }
+  .vhead { flex:none; display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid var(--line); }
+  .vhead .nm { flex:1; min-width:0; overflow-wrap:anywhere; font-weight:600; }
+  .pill { height:30px; padding:0 12px; border:1px solid var(--line); border-radius:3px; font:700 12px "RISE Porsche", sans-serif; letter-spacing:.08em; text-transform:uppercase; flex:none; }
+  .pill:hover { background:var(--hover); } .pill.primary { background:var(--fg); color:var(--bg); border-color:var(--fg); }
+  .vbody { flex:1; min-height:0; overflow:auto; display:flex; }
+  .vbody > img, .vbody > video { max-width:100%; max-height:100%; margin:auto; object-fit:contain; }
+  .vbody > audio { margin:auto; width:90%; }
+  .vbody > iframe, .vbody > canvas { flex:1; width:100%; height:100%; border:0; display:block; }
+  .vbody > pre { margin:0; padding:14px; flex:1; font:12.5px/1.55 ui-monospace, Menlo, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .doc { padding:16px 18px; flex:1; overflow-wrap:anywhere; } .doc h1, .doc h2, .doc h3 { margin:14px 0 6px; line-height:1.3; } .doc p { margin:6px 0; }
+  .tw { overflow:auto; margin:8px 0; } table { border-collapse:collapse; font-size:12.5px; } td, th { border:1px solid var(--line); padding:4px 8px; text-align:left; vertical-align:top; white-space:nowrap; } th { background:var(--bubble); }
+  .info { margin:auto; text-align:center; color:var(--mute); font-size:13px; } .info b { display:block; color:var(--fg); font-size:15px; margin-bottom:4px; overflow-wrap:anywhere; }
+  .sim { flex:1; min-width:0; min-height:0; width:100%; display:flex; flex-direction:column; }
+  .sim .stage { flex:1 1 auto; min-height:220px; position:relative; overflow:hidden; }
+  .sim .stage canvas { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  .sim .ctrl { flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 10px; border-top:1px solid var(--line); }
+  .sim .ctrl input[type=range] { flex:1 1 120px; min-width:0; accent-color:var(--fg); }
+  .sim .tm { font-size:12px; color:var(--mute); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .sel { height:30px; border:1px solid var(--line); border-radius:3px; background:none; color:inherit; font:inherit; font-size:12px; padding:0 6px; }
+  .sim .plot { flex:none; display:block; width:100%; height:110px; border-top:1px solid var(--line); }
+  .sim .legend { flex:none; display:flex; flex-wrap:wrap; gap:2px 12px; padding:6px 10px 8px; font-size:12px; color:var(--mute); font-variant-numeric:tabular-nums; }
+  .sim .legend i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; vertical-align:0; }
+  .sim .legend b { color:var(--fg); font-weight:600; }
+</style></head><body>
+<div class="bar"><h2>Files</h2><input id="find" type="search" placeholder="Search" autocomplete="off"><button class="ib" id="close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<div class="crumbs" id="crumbs"></div>
+<div class="list" id="list"></div>
+<div class="view"><div class="vhead"><button class="ib" id="back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><span class="nm" id="vname"></span><button class="pill primary" id="vadd"></button></div><div class="vbody" id="vbody"></div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script>
+const $ = id => document.getElementById(id);
+const P = window.parent !== window ? window.parent : null;
+const KO = (P?.document.documentElement.lang || "en") === "ko";
+const T = KO ? { add:"채팅에 넣기", search:"검색", empty:"비어 있음", none:"찾지 못함", loading:"불러오는 중…", nopreview:"미리보기 없음", top:"내 폴더", cut:"앞부분만 보임" }
+             : { add:"Add to chat", search:"Search", empty:"Nothing here.", none:"Nothing found.", loading:"Loading…", nopreview:"No preview", top:"My folders", cut:"Showing the first part" };
+document.documentElement.lang = KO ? "ko" : "en"; $("find").placeholder = T.search; $("vadd").textContent = T.add;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const api = (u) => fetch(u, { headers:{ "X-Rise":"1" } }).then(async r => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.status); return r.json(); });
+const raw = p => (p.startsWith("/home/agent/Share/") ? "/api/share/raw?path=" : "/api/fs/raw?path=") + encodeURIComponent(p);
+const size = n => n == null ? "" : n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : n < 1073741824 ? (n / 1048576).toFixed(1) + " MB" : (n / 1073741824).toFixed(1) + " GB";
+const ext = n => (n.includes(".") ? n.split(".").pop() : "").toLowerCase();
+const ICO = { dir:'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7Z"/></svg>',
+              file:'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6.5 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M13.5 3.5v4h4"/></svg>',
+              plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' };
+function theme() {   // 본 화면의 색을 그대로 씀 (라이트·다크)
+  if (!P) return;
+  const cs = P.getComputedStyle(P.document.documentElement), bs = P.getComputedStyle(P.document.body);
+  for (const v of ["--bg", "--fg", "--line", "--mute", "--hover", "--bubble"]) { const x = cs.getPropertyValue(v) || bs.getPropertyValue(v); if (x) document.documentElement.style.setProperty(v, x.trim()); }
+}
+window.riseFilesShown = () => { theme(); if (!cur) go(""); };
+const add = (name, path, dir) => P?.riseAttachPath?.({ name: name + (dir ? "/" : ""), path });
+
+let cur = null, seq = 0;
+async function go(path) {   // 폴더 열기 ("" = 맨 위: 내 폴더들)
+  document.body.classList.remove("viewing"); $("find").value = "";
+  const my = ++seq; $("list").innerHTML = `<div class="note">${T.loading}</div>`;
+  try { const d = await api("/api/fs/list?path=" + encodeURIComponent(path)); if (my !== seq) return; cur = d; draw(d.items, false); crumbs(d); }
+  catch (e) { if (my === seq) $("list").innerHTML = `<div class="note">${esc(e.message)}</div>`; }
+}
+function crumbs(d) {
+  const parts = d.crumbs || [];
+  $("crumbs").innerHTML = `<button data-p="">${T.top}</button>` + parts.map((c, i) => "›" + (i === parts.length - 1 ? `<b>${esc(c.name)}</b>` : `<button data-p="${esc(c.path)}">${esc(c.name)}</button>`)).join("");
+  $("crumbs").querySelectorAll("button").forEach(b => b.onclick = () => go(b.dataset.p));
+  $("crumbs").scrollLeft = 1e6;
+}
+function draw(items, found) {
+  $("list").innerHTML = items.length ? items.map((x, i) => `<div class="row${x.dir ? " dir" : ""}" data-i="${i}" tabindex="0">${x.dir ? ICO.dir : ICO.file}`
+    + `<span class="nm">${esc(x.name)}${found ? `<span class="sub">${esc(x.where)}</span>` : ""}</span><span class="meta">${x.dir ? "" : size(x.size)}</span>`
+    + `<button class="ib add" data-add="${i}" aria-label="${T.add}" title="${T.add}">${ICO.plus}</button></div>`).join("") : `<div class="note">${found ? T.none : T.empty}</div>`;
+  $("list").querySelectorAll(".row").forEach(r => {
+    const x = items[Number(r.dataset.i)];
+    r.onclick = e => { if (e.target.closest("[data-add]")) { add(x.name, x.path, x.dir); return; } x.dir ? go(x.path) : view(x); };
+    r.onkeydown = e => { if (e.key === "Enter") r.click(); };
+  });
+}
+let ft = 0;
+$("find").oninput = () => {   // 지금 보는 폴더 아래에서 이름으로 찾기 (맨 위에서는 내 폴더 전부)
+  clearTimeout(ft); const q = $("find").value.trim();
+  if (!q) { if (cur) draw(cur.items, false); return; }
+  ft = setTimeout(async () => {
+    const my = ++seq; $("list").innerHTML = `<div class="note">${T.loading}</div>`;
+    try { const d = await api(`/api/fs/find?path=${encodeURIComponent(cur?.path || "")}&q=${encodeURIComponent(q)}`); if (my === seq && $("find").value.trim() === q) draw(d.items, true); }
+    catch (e) { if (my === seq) $("list").innerHTML = `<div class="note">${esc(e.message)}</div>`; }
+  }, 250);
+};
+$("close").onclick = () => P?.riseFiles?.(false);
+document.addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") { e.preventDefault(); $("find").focus(); $("find").select(); } });   // ⌘F · Ctrl+F: 이 패널 안에서는 파일 찾기 칸으로
+$("back").onclick = () => { document.body.classList.remove("viewing"); $("vbody").innerHTML = ""; stop3d?.(); stop3d = null; };
+
+// ---------- 미리보기: 종류마다 맞는 방식으로. 모르는 형식은 이름·크기만 ----------
+const IMG = "png jpg jpeg gif webp bmp svg ico avif heic heif tif tiff".split(" "), VID = "mp4 mov m4v webm ogv mkv".split(" "), AUD = "mp3 wav m4a aac ogg oga flac opus".split(" ");
+const DOC = "docx xlsx xls pptx doc ppt rtf epub ipynb msg eml zip html htm".split(" "), M3D = "glb gltf obj stl ply fbx 3mf dae".split(" ");
+let stop3d = null;
+async function view(x) {
+  document.body.classList.add("viewing"); $("vname").textContent = x.name; $("vadd").onclick = () => add(x.name, x.path, false);
+  const b = $("vbody"), e = ext(x.name), my = ++seq; b.innerHTML = ""; stop3d?.(); stop3d = null;
+  const info = msg => { b.innerHTML = `<div class="info"><b>${esc(x.name)}</b>${size(x.size)}${msg ? " · " + esc(msg) : ""}</div>`; };
+  try {
+    if (isSim(x.name)) await replay(x, b);
+    else if (e === "xml" && await liveModel(x, b, my)) { /* live MuJoCo model */ }
+    else if (IMG.includes(e)) { const i = new Image(); i.onerror = () => info(T.nopreview); i.src = raw(x.path); i.alt = ""; b.append(i); }
+    else if (VID.includes(e)) { const v = document.createElement("video"); v.controls = true; v.src = raw(x.path); v.onerror = () => info(T.nopreview); b.append(v); }
+    else if (AUD.includes(e)) { const a = document.createElement("audio"); a.controls = true; a.src = raw(x.path); b.append(a); }
+    else if (e === "pdf") { const f = document.createElement("iframe"); f.src = raw(x.path); b.append(f); }
+    else if (M3D.includes(e)) await model(x, e, b);
+    else {   // 글·코드·표·문서: 두뇌가 글로 바꿔 줌 (Word·Excel·PowerPoint 등은 markitdown)
+      b.innerHTML = `<div class="info">${T.loading}</div>`;
+      const d = await api("/api/fs/text?path=" + encodeURIComponent(x.path)); if (my !== seq) return;
+      if (d.kind === "none") return info(T.nopreview);
+      const cut = d.cut ? `<div class="note">${T.cut}</div>` : "";
+      if (d.kind === "md" || e === "md" || e === "markdown") b.innerHTML = `<div class="doc">${md(d.text)}${cut}</div>`;
+      else if (e === "csv" || e === "tsv") b.innerHTML = `<div class="doc">${table(d.text.split(/\r?\n/).filter(Boolean).slice(0, 2000).map(l => split(l, e === "tsv" ? "\t" : ",")))}${cut}</div>`;
+      else { const p = document.createElement("pre"); p.textContent = d.text; b.innerHTML = ""; b.append(p); if (d.cut) p.after(Object.assign(document.createElement("div"), { className:"note", textContent:T.cut })); }
+    }
+  } catch (err) { if (my === seq) info(err.message); }
+}
+const split = (l, sep) => { const out = []; let c = "", q = false; for (let i = 0; i < l.length; i++) { const ch = l[i]; if (ch === '"') { if (q && l[i + 1] === '"') { c += '"'; i++; } else q = !q; } else if (ch === sep && !q) { out.push(c); c = ""; } else c += ch; } out.push(c); return out; };
+const table = rows => rows.length ? `<div class="tw"><table>${rows.map((r, i) => "<tr>" + r.map(c => i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join("") + "</tr>").join("")}</table></div>` : "";
+function md(t) {   // 문서 미리보기용 아주 작은 마크다운: 제목, 표, 문단
+  const out = [], lines = t.split(/\r?\n/); let tbl = [], para = [];
+  const flushP = () => { if (para.length) { out.push("<p>" + para.map(esc).join("<br>") + "</p>"); para = []; } };
+  const flushT = () => { if (tbl.length) { out.push(table(tbl.filter(r => !r.every(c => /^:?-{2,}:?$/.test(c.trim()))))); tbl = []; } };
+  for (const l of lines) {
+    if (/^\s*\|.*\|\s*$/.test(l)) { flushP(); tbl.push(l.trim().slice(1, -1).split("|").map(c => c.trim())); continue; }
+    flushT();
+    const h = l.match(/^(#{1,6})\s+(.*)$/);
+    if (h) { flushP(); out.push(`<h${Math.min(3, h[1].length)}>${esc(h[2])}</h${Math.min(3, h[1].length)}>`); }
+    else if (!l.trim()) flushP(); else para.push(l);
+  }
+  flushP(); flushT(); return out.join("");
+}
+async function model(x, e, b) {   // 3D: three.js 로 돌려 볼 수 있게 (glb·gltf·obj·stl·ply·fbx·3mf·dae)
+  b.innerHTML = `<div class="info">${T.loading}</div>`;
+  const THREE = await import("three"), { OrbitControls } = await import("three/addons/controls/OrbitControls.js");
+  const L = { glb:["GLTFLoader"], gltf:["GLTFLoader"], obj:["OBJLoader"], stl:["STLLoader"], ply:["PLYLoader"], fbx:["FBXLoader"], "3mf":["3MFLoader", "ThreeMFLoader"], dae:["ColladaLoader"] }[e];
+  const mod = await import(`three/addons/loaders/${L[0]}.js`), loader = new mod[L[1] || L[0]]();
+  const res = await new Promise((ok, no) => loader.load(raw(x.path), ok, undefined, no));
+  let obj = res.scene || res;
+  if (obj.isBufferGeometry) { if (!obj.attributes.normal) obj.computeVertexNormals(); obj = new THREE.Mesh(obj, new THREE.MeshStandardMaterial({ color:0x9aa4b2, metalness:.1, roughness:.7, vertexColors: !!obj.attributes.color })); }
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 1, .01, 1e6), ren = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+  scene.add(obj, new THREE.HemisphereLight(0xffffff, 0x444444, 2.2)); const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(3, 5, 4); scene.add(d);
+  const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2 || 1;
+  cam.position.copy(c).add(new THREE.Vector3(r * 1.4, r * 1.0, r * 1.8)); cam.near = r / 100; cam.far = r * 100;
+  const ctl = new OrbitControls(cam, ren.domElement); ctl.target.copy(c); ctl.update();
+  b.innerHTML = ""; b.append(ren.domElement);
+  let on = true; const fit = () => { const w = b.clientWidth, h = b.clientHeight; ren.setPixelRatio(devicePixelRatio); ren.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+  const ro = new ResizeObserver(fit); ro.observe(b); fit();
+  (function loop() { if (!on) return; ren.render(scene, cam); requestAnimationFrame(loop); })();
+  stop3d = () => { on = false; ro.disconnect(); ren.dispose(); };
+}
+// ---------- 물리 실험: *.sim.json 다시 틀기 (rise_sim.py가 씀) + 살아 있는 MuJoCo 모델(.xml, WASM) ----------
+const SIMT = KO ? { play:"재생", pause:"멈춤", reset:"처음", speed:"속도", err:"시뮬 기록이 아님", ver:"지원하지 않는 버전" }
+                : { play:"Play", pause:"Pause", reset:"Reset", speed:"Speed", err:"Not a simulation recording", ver:"Unsupported version" };
+const isSim = name => /\.sim\.json$/i.test(name);
+const SIMCOL = ["#e4572e", "#17a2b8", "#76b041", "#f4a300", "#8e6bbf", "#d6336c"];
+const MJ_CDN = "https://cdn.jsdelivr.net/npm/mujoco-js@0.0.7/dist/mujoco_wasm.js";   // 공식 MuJoCo WASM (google-deepmind/mujoco, Apache-2.0)
+let mjP = null;
+const loadMj = () => mjP ??= import(MJ_CDN).then(m => m.default()).catch(e => { mjP = null; throw e; });
+const GEOM_TYPE = { 0:"plane", 2:"sphere", 3:"capsule", 4:"ellipsoid", 5:"cylinder", 6:"box", 7:"mesh" };   // mjtGeom
+function simGeom(THREE, g, big) {   // MuJoCo 모양 하나를 three.js 모양 하나로 (캡슐·실린더: 반지름 + 반높이)
+  const s = g.size || [0, 0, 0]; let geo, sc = null;
+  switch (g.type) {
+    case "sphere": geo = new THREE.SphereGeometry(s[0], 32, 20); break;
+    case "capsule": geo = new THREE.CapsuleGeometry(s[0], 2 * s[1], 12, 24).rotateX(Math.PI / 2); break;
+    case "cylinder": geo = new THREE.CylinderGeometry(s[0], s[0], 2 * s[1], 40).rotateX(Math.PI / 2); break;
+    case "box": geo = new THREE.BoxGeometry(2 * s[0], 2 * s[1], 2 * s[2]); break;
+    case "ellipsoid": geo = new THREE.SphereGeometry(1, 32, 20); sc = s; break;
+    case "plane": geo = new THREE.PlaneGeometry(s[0] > 0 ? 2 * s[0] : big, s[1] > 0 ? 2 * s[1] : big); break;
+    default: geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(g.vertices, 3)); geo.setIndex(g.faces); geo.computeVertexNormals();
+  }
+  const [r, gg, bb, a] = g.rgba;
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(r, gg, bb, THREE.SRGBColorSpace), opacity: a, transparent: a < 1, roughness: .55, metalness: .05, side: THREE.DoubleSide, flatShading: g.type === "mesh" }));
+  if (sc) m.scale.set(sc[0], sc[1], sc[2]);
+  return m;
+}
+// 3D 무대 하나: 빛·바닥 격자·카메라·궤도 조작. 다시 틀기와 살아 있는 모델이 같이 씀.
+function stage3d(THREE, OrbitControls, host, geoms, lo, hi, floorZ, onChange) {
+  const ctr = lo.map((v, c) => (v + hi[c]) / 2), R = Math.max(.2, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2);
+  const big = R * 12, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, R / 200, R * 200);
+  cam.up.set(0, 0, 1);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x667080, 1.5));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(R * 2, -R * 3, R * 4); scene.add(sun);
+  const objs = geoms.map(g => { const m = simGeom(THREE, g, big); scene.add(m); return m; });
+  const grid = new THREE.GridHelper(R * 4, 20, 0x667080, 0xb8bec8); grid.rotation.x = Math.PI / 2;
+  grid.position.set(ctr[0], ctr[1], floorZ + R * .002); scene.add(grid);
+  const ren = new THREE.WebGLRenderer({ antialias: true, alpha: true }); ren.setClearColor(0x000000, 0);
+  host.append(ren.domElement);
+  const ctl = new OrbitControls(cam, ren.domElement);
+  ctl.target.set(ctr[0], ctr[1], ctr[2]); ctl.enableDamping = true; ctl.minDistance = R * .2; ctl.maxDistance = R * 40;
+  cam.position.set(ctr[0] + R * 2.2, ctr[1] - R * 2.6, ctr[2] + R * 1.3); ctl.update();
+  ctl.addEventListener("change", () => onChange());
+  const fit = () => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; ren.setPixelRatio(Math.min(devicePixelRatio, 2)); ren.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); onChange(); };
+  const ro = new ResizeObserver(fit); ro.observe(host); fit();
+  return { objs, ctl, ren, cam, scene, render: () => ren.render(scene, cam), update: () => ctl.update(),
+           dispose() { ro.disconnect(); ctl.dispose(); ren.dispose(); } };
+}
+const simShell = (controls, extra) => `<div class="sim"><div class="stage" id="sst"></div><div class="ctrl">${controls}</div>${extra}</div>`;
+async function replay(x, b) {
+  b.innerHTML = `<div class="info">${T.loading}</div>`;
+  const THREE = await import("three"), { OrbitControls } = await import("three/addons/controls/OrbitControls.js");
+  const meta = await fetch(raw(x.path)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  if (meta.format !== "rise-sim") throw new Error(SIMT.err);
+  if (meta.version !== 1) throw new Error(SIMT.ver);
+  const n = meta.geoms.length, N = meta.frames, D = Math.max(meta.duration, 1e-6), P_ = meta.pos, Q_ = meta.quat, TT = meta.t;
+  const isPlane = meta.geoms.map(g => g.type === "plane");
+  let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];   // 움직이는 몸체들의 범위 (바닥 평면 제외)
+  for (let f = 0; f < N; f++) for (let k = 0; k < n; k++) if (!isPlane[k]) for (let c = 0; c < 3; c++) { const v = P_[(f * n + k) * 3 + c]; if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v; }
+  if (!isFinite(lo[0])) { lo = meta.center.map(c => c - 1); hi = meta.center.map(c => c + 1); }
+  const pk = isPlane.indexOf(true), floorZ = pk >= 0 ? P_[pk * 3 + 2] : lo[2];
+  const names = Object.keys(meta.series || {});
+  b.innerHTML = simShell(`<button class="pill primary" id="splay">${SIMT.play}</button><button class="pill" id="sreset">${SIMT.reset}</button>`
+    + `<input type="range" id="sscrub" min="0" max="${D}" step="0.001" value="0" aria-label="time">`
+    + `<span class="tm" id="stime"></span><select class="sel" id="sspeed" aria-label="${SIMT.speed}">${[.25, .5, 1, 2].map(v => `<option value="${v}"${v === 1 ? " selected" : ""}>${v}x</option>`).join("")}</select>`,
+    names.length ? `<canvas class="plot" id="splot"></canvas><div class="legend" id="sleg">${names.map((nm, j) => `<span><i style="background:${SIMCOL[j % SIMCOL.length]}"></i>${esc(nm)} <b id="sv${j}"></b></span>`).join("")}</div>` : "");
+  let dirty = true, on = true;
+  const S = stage3d(THREE, OrbitControls, $("sst"), meta.geoms, lo, hi, floorZ, () => { dirty = true; });
+  const plot = $("splot"), pg = plot ? plot.getContext("2d") : null;
+  let t = 0, playing = false, rate = 1, last = 0, shown = -1;
+  const locate = time => {   // 시간 → 앞뒤 기록 번호와 그 사이 비율
+    if (time <= TT[0]) return [0, 0, 0]; if (time >= TT[N - 1]) return [N - 1, N - 1, 0];
+    let lo2 = 0, hi2 = N - 1; while (hi2 - lo2 > 1) { const m = (lo2 + hi2) >> 1; if (TT[m] <= time) lo2 = m; else hi2 = m; }
+    return [lo2, hi2, (time - TT[lo2]) / ((TT[hi2] - TT[lo2]) || 1)];
+  };
+  const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion();
+  function apply() {
+    const [i0, i1, a] = locate(t);
+    for (let k = 0; k < n; k++) {
+      const o = S.objs[k], p0 = (i0 * n + k) * 3, p1 = (i1 * n + k) * 3, u0 = (i0 * n + k) * 4, u1 = (i1 * n + k) * 4;
+      o.position.set(P_[p0] + (P_[p1] - P_[p0]) * a, P_[p0 + 1] + (P_[p1 + 1] - P_[p0 + 1]) * a, P_[p0 + 2] + (P_[p1 + 2] - P_[p0 + 2]) * a);
+      q0.set(Q_[u0 + 1], Q_[u0 + 2], Q_[u0 + 3], Q_[u0]); q1.set(Q_[u1 + 1], Q_[u1 + 2], Q_[u1 + 3], Q_[u1]);
+      o.quaternion.copy(q0).slerp(q1, a);
+    }
+    if (names.length) {
+      if (i0 !== shown) { shown = i0; names.forEach((nm, j) => { const el = $("sv" + j); if (el) el.textContent = Number(meta.series[nm][i0] ?? NaN).toPrecision(4); }); }
+      drawPlot();
+    }
+    $("stime").textContent = `${t.toFixed(2)} / ${D.toFixed(2)} s`;
+    $("sscrub").value = t;
+  }
+  function drawPlot() {
+    const w = plot.clientWidth, h = plot.clientHeight, dpr = Math.min(devicePixelRatio, 2);
+    if (!w || !h) return;
+    plot.width = w * dpr; plot.height = h * dpr; pg.setTransform(dpr, 0, 0, dpr, 0, 0); pg.clearRect(0, 0, w, h);
+    names.forEach((nm, j) => {
+      const v = meta.series[nm]; let mn = Infinity, mx = -Infinity;
+      for (const y of v) if (y != null) { if (y < mn) mn = y; if (y > mx) mx = y; }
+      const span = (mx - mn) || 1; pg.strokeStyle = SIMCOL[j % SIMCOL.length]; pg.lineWidth = 1.5; pg.beginPath();
+      let pen = false;
+      for (let i = 0; i < N; i++) { const y = v[i]; if (y == null) { pen = false; continue; }
+        const px = 4 + TT[i] / D * (w - 8), py = h - 6 - (y - mn) / span * (h - 12);
+        pen ? pg.lineTo(px, py) : pg.moveTo(px, py); pen = true; }
+      pg.stroke();
+    });
+    const cx = 4 + t / D * (w - 8); pg.strokeStyle = "rgba(128,128,128,.8)"; pg.lineWidth = 1; pg.beginPath(); pg.moveTo(cx, 0); pg.lineTo(cx, h); pg.stroke();
+  }
+  const setPlay = () => { $("splay").textContent = playing ? SIMT.pause : SIMT.play; };
+  $("splay").onclick = () => { if (!playing && t >= D) t = 0; playing = !playing; setPlay(); };
+  $("sreset").onclick = () => { t = 0; playing = false; setPlay(); dirty = true; };
+  $("sscrub").oninput = e => { t = +e.target.value; playing = false; setPlay(); dirty = true; };
+  $("sspeed").onchange = e => { rate = +e.target.value; };
+  const ro2 = plot ? new ResizeObserver(() => { dirty = true; }) : null; ro2?.observe(plot);
+  function frame(now) {
+    if (!on) return;
+    const dt = last ? Math.min(.1, (now - last) / 1000) : 0; last = now;
+    if (playing) { t += dt * rate; if (t >= D) { t = D; playing = false; setPlay(); } dirty = true; }
+    S.update();
+    if (dirty) { dirty = false; apply(); S.render(); }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  stop3d = () => { if (!on) return; on = false; S.dispose(); ro2?.disconnect(); };
+}
+// 살아 있는 모델: <mujoco> 루트이고 바깥 파일을 안 쓰는 .xml 만. 아니면 글 미리보기로.
+const isLiveXml = txt => /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<mujoco[\s>]/.test(txt) && !/\bfile\s*=|<include\b|meshdir|texturedir|assetdir/.test(txt);
+async function liveModel(x, b, my) {
+  const txt = await fetch(raw(x.path)).then(r => (r.ok ? r.text() : "")).catch(() => "");
+  if (my !== seq || !isLiveXml(txt)) return false;
+  b.innerHTML = `<div class="info">${T.loading}</div>`;
+  let mj;
+  try { mj = await loadMj(); } catch (e) { return false; }   // WASM 을 못 받으면 글로 보여 줌
+  mj.FS.writeFile("/rise-live.xml", txt);
+  let model, data;
+  try { model = mj.MjModel.loadFromXML("/rise-live.xml"); data = new mj.MjData(model); mj.mj_forward(model, data); }
+  catch (e) { return false; }
+  if (my !== seq) { model.delete(); data.delete(); return true; }
+  const THREE = await import("three"), { OrbitControls } = await import("three/addons/controls/OrbitControls.js");
+  const ids = [], geoms = [];
+  for (let k = 0; k < model.ngeom; k++) {   // 보이는 모양만 (그룹 0~2, 투명하지 않음) — 실험 기록과 같은 규칙
+    const type = GEOM_TYPE[model.geom_type[k]], grp = model.geom_group[k], a = model.geom_rgba[k * 4 + 3];
+    if (!type || grp < 0 || grp > 2 || !(a > 0)) continue;
+    const mid = model.geom_matid[k], rgba = mid >= 0 ? model.mat_rgba : model.geom_rgba, o = mid >= 0 ? mid * 4 : k * 4;
+    const g = { type, size: Array.from(model.geom_size.subarray(k * 3, k * 3 + 3)), rgba: Array.from(rgba.subarray(o, o + 4)) };
+    if (type === "mesh") { const d = model.geom_dataid[k], v0 = model.mesh_vertadr[d], nv = model.mesh_vertnum[d], f0 = model.mesh_faceadr[d], nf = model.mesh_facenum[d];
+      g.vertices = Array.from(model.mesh_vert.subarray(v0 * 3, (v0 + nv) * 3)); g.faces = Array.from(model.mesh_face.subarray(f0 * 3, (f0 + nf) * 3)); }
+    ids.push(k); geoms.push(g);
+  }
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; let floorZ = null;
+  ids.forEach((id, j) => { const z = data.geom_xpos[id * 3 + 2]; if (geoms[j].type === "plane") { if (floorZ === null) floorZ = z; return; }
+    for (let c = 0; c < 3; c++) { const v = data.geom_xpos[id * 3 + c]; lo[c] = Math.min(lo[c], v); hi[c] = Math.max(hi[c], v); } });
+  if (!isFinite(lo[0])) { lo.fill(-1); hi.fill(1); }
+  b.innerHTML = simShell(`<button class="pill primary" id="splay">${SIMT.play}</button><button class="pill" id="sreset">${SIMT.reset}</button>`
+    + `<span class="tm" id="stime"></span><select class="sel" id="sspeed" aria-label="${SIMT.speed}">${[.25, .5, 1, 2].map(v => `<option value="${v}"${v === 1 ? " selected" : ""}>${v}x</option>`).join("")}</select>`, "");
+  let dirty = true, on = true;
+  const S = stage3d(THREE, OrbitControls, $("sst"), geoms, lo, hi, floorZ ?? lo[2], () => { dirty = true; });
+  let playing = false, rate = 1, acc = 0, last = 0, follow = true, cen = null;   // 카메라는 움직이는 몸체를 따라가다가, 사용자가 돌리면 멈춤
+  S.ctl.addEventListener("start", () => { follow = false; });
+  const H = model.opt.timestep, M4 = new THREE.Matrix4();
+  function apply() {
+    const xp = data.geom_xpos, xm = data.geom_xmat, c = [0, 0, 0]; let cn = 0;
+    ids.forEach((id, j) => { const o = S.objs[j], m = xm;
+      if (geoms[j].type !== "plane") { c[0] += xp[id * 3]; c[1] += xp[id * 3 + 1]; c[2] += xp[id * 3 + 2]; cn++; }
+      o.position.set(xp[id * 3], xp[id * 3 + 1], xp[id * 3 + 2]);
+      M4.set(m[id * 9], m[id * 9 + 1], m[id * 9 + 2], 0, m[id * 9 + 3], m[id * 9 + 4], m[id * 9 + 5], 0, m[id * 9 + 6], m[id * 9 + 7], m[id * 9 + 8], 0, 0, 0, 0, 1);
+      o.quaternion.setFromRotationMatrix(M4); });
+    cen = cn ? c.map(v => v / cn) : null;
+    $("stime").textContent = `${data.time.toFixed(2)} s`;
+  }
+  const setPlay = () => { $("splay").textContent = playing ? SIMT.pause : SIMT.play; };
+  $("splay").onclick = () => { playing = !playing; setPlay(); };
+  $("sreset").onclick = () => { mj.mj_resetData(model, data); mj.mj_forward(model, data); acc = 0; playing = false; setPlay(); dirty = true; };
+  $("sspeed").onchange = e => { rate = +e.target.value; };
+  function frame(now) {
+    if (!on) return;
+    const dt = last ? Math.min(.1, (now - last) / 1000) : 0; last = now;
+    if (playing) { acc += dt * rate; let k = 0; while (acc >= H && k < 5000) { mj.mj_step(model, data); acc -= H; k++; } if (k >= 5000) acc = 0; dirty = true; }
+    if (follow && cen) { const d = S.ctl.target, dx = (cen[0] - d.x) * .08, dy = (cen[1] - d.y) * .08, dz = (cen[2] - d.z) * .08;
+      S.cam.position.add({ x: dx, y: dy, z: dz }); d.add({ x: dx, y: dy, z: dz }); dirty = true; }
+    S.update();
+    if (dirty) { dirty = false; apply(); S.render(); }
+    requestAnimationFrame(frame);
+  }
+  apply(); requestAnimationFrame(frame);
+  stop3d = () => { if (!on) return; on = false; S.dispose(); model.delete(); data.delete(); };
+  return true;
+}
+theme();
+// ?embed=<path>: 채팅 답 안에 들어간 3D·물리 보기. 목록 없이 그 파일만 (같은 보기 프로그램을 그대로 씀)
+const EMBED = new URLSearchParams(location.search).get("embed");
+if (EMBED) { document.body.classList.add("embed"); view({ name: EMBED.split("/").pop(), path: EMBED, size: null }); }
+else if (!P) go("");
+</script><style>.rise-vol{display:block;width:160px;max-width:60%;margin:6px 0;accent-color:currentColor}</style>
+<script>/* RISE: 영상·음성마다 볼륨 막대 (Mac 앱의 기본 재생 막대는 소리 끄기만 되고 크기 조절이 안 됨). 크기는 이 브라우저에 기억 */
+(() => { const K = "rise-volume", get = () => { try { const v = localStorage.getItem(K); return v === null ? 1 : +v; } catch { return 1; } };
+  const add = m => { if (m.dataset.vol) return; m.dataset.vol = "1"; m.volume = get();
+    const r = Object.assign(document.createElement("input"), { type:"range", min:0, max:1, step:0.05, value:m.volume, className:"rise-vol" });
+    r.setAttribute("aria-label", "Volume"); r.oninput = () => { m.volume = +r.value; try { localStorage.setItem(K, r.value); } catch {} }; m.after(r); };
+  new MutationObserver(() => document.querySelectorAll("audio,video").forEach(add)).observe(document.documentElement, { childList:true, subtree:true }); })();</script>
+</body></html>

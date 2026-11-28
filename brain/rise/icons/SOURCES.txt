@@ -1,0 +1,9 @@
+공식 로고 SVG (상표는 각 회사 것이며 연결 대상을 알려 주는 데만 씀). 2026-11-08 받음.
+slack.svg   https://svgl.app/library/slack.svg
+notion.svg  https://svgl.app/library/notion.svg
+google.svg  https://svgl.app/library/google.svg
+bland.svg   Bland 공식 앱 아이콘 모양: 빨간 바탕(app.bland.ai/webclip.png의 색)에 공식 글자 로고(www.bland.ai 머리글 SVG)의 b
+오른쪽 위 Obsidian 버튼  Simple Icons의 공식 단색 마크 (https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/obsidian.svg, CC0)
+github.svg  Simple Icons의 공식 마크 (https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/github.svg, CC0). 어두운 화면에서도 보이게 흰 원 위에 올림
+x.svg · reddit.svg · instagram.svg · facebook.svg · home.svg(Home Assistant)  Simple Icons의 공식 단색 마크 (https://cdn.jsdelivr.net/npm/simple-icons@15.22.0/icons/<이름>.svg, CC0). 2026-11-11 받음. 각 회사의 공식 색을 채움 (X는 검정이라 흰 원 위에)
+linkedin.svg  Simple Icons v11.0.0의 공식 마크 (https://cdn.jsdelivr.net/npm/simple-icons@11.0.0/icons/linkedin.svg, CC0). 단색 #0A66C2 (파란 네모 안의 "in"은 뚫린 모양). 이후 Simple Icons에서 빠져 v11 것을 받음. 2026-11-11 받음

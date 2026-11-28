@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows 앱의 단축키 표(Keymap.cs)를 Mac에서 돌려 보는 검사. 실행: dotnet run (이 폴더에서) -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Keymap.cs" />
+  </ItemGroup>
+</Project>

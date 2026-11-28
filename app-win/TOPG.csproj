@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- TOP G Windows 앱: Docker 안의 두뇌 화면(WebView2)을 띄우고, Mac 앱처럼 패널(브라우저·터미널)·PC 조작·음성·알림을 맡음.
+       Windows 10/11에 기본으로 있는 .NET Framework 4.8 + WebView2 런타임을 씀 (따로 설치할 것 없음). 만들기: ./build.sh (Mac에서도 됨) -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>TOP G</AssemblyName>
+    <RootNamespace>TopG</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationIcon>rise.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0.0</Version>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AssemblyTitle>TOP G</AssemblyTitle>
+    <Product>TOP G</Product>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="UIAutomationClient" />
+    <Reference Include="UIAutomationTypes" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="System.Speech" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="test\**" />
+    <None Remove="test\**" />
+    <None Include="pagetools.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="term\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,18 @@
+[
+ {
+  "id": "klutch",
+  "name": "Klutch",
+  "desc": "콘텐츠 요청·확인 카드·게시 달력",
+  "url": "https://content.k1utch.com/mcp",
+  "localhost": true,
+  "upload": {
+   "tool": "upload_file",
+   "data": "file_base64",
+   "name": "file_name",
+   "type": "content_type",
+   "title": "title"
+  },
+  "note": "Klutch (a content agent) is connected as the klutch plugin: send_content_request runs in the background and returns at once; then call get_conversation every few seconds until run.status is no longer queued or running, and read the answer there. Content urls and slide_urls open with plugin_file (plugin klutch); show what you fetched inline. To upload a file use plugin_upload, never upload_file with base64. Before approve_request, show the user that approval card's summary and settings from get_conversation in your reply (approving spends credits and really posts, schedules or deletes). If Klutch says it is temporarily unavailable (503), wait a few seconds and try again; never ask the user to reconnect for that. Its error messages are plain Korean you can show as they are. ",
+  "logo": true
+ }
+]
