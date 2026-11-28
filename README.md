@@ -28,7 +28,14 @@ No Docker and no password. It opens by itself and walks you through choosing you
 your assistant. Claude Code and Antigravity are not redistributed with TOP G: the first time you sign in to Claude or
 Gemini, TOP G downloads the official program from Anthropic or Google and checks it against their published checksum.
 
-**Windows 10 (22H2) or 11.** Download `TOP-G-Windows.zip` from
+**Windows 10 (22H2) or 11.** Paste one line in PowerShell (Start menu › type "PowerShell" › Enter):
+
+```powershell
+irm https://raw.githubusercontent.com/YeongsangJo/topg/main/install/install.ps1 | iex
+```
+
+Click **Yes** on the administrator prompts (it sets up WSL2 and Docker, where the brain runs). It may ask to restart once;
+TOP G opens by itself afterwards. Or download `TOP-G-Windows.zip` from
 [Releases](https://github.com/YeongsangJo/topg/releases/latest), unzip it, and double-click `TOP G Setup.bat`.
 
 ## Connecting Google and Slack

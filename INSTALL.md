@@ -25,9 +25,16 @@ Trash (this deletes their chats and memory), then run step 2.
 
 ## Windows
 
-1. Download `TOP-G-Windows.zip` from https://github.com/YeongsangJo/topg/releases/latest and unzip it.
-2. Ask the user to double-click `TOP G Setup.bat` and accept the administrator prompts (it installs WSL2 and Docker).
-   It may ask to restart once; TOP G opens by itself afterwards.
+1. Run, in the user's PowerShell (not as administrator):
+
+   ```powershell
+   irm https://raw.githubusercontent.com/YeongsangJo/topg/main/install/install.ps1 | iex
+   ```
+
+   It downloads `TOP-G-Windows.zip` from this repository's latest GitHub Release into a temporary folder, runs the setup
+   inside it, and deletes the temporary folder afterwards.
+2. Ask the user to accept the administrator prompts (it installs WSL2 and Docker). It may ask to restart once; TOP G
+   opens by itself afterwards.
 
 ## After installing
 

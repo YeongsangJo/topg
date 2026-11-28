@@ -10,7 +10,7 @@ REPO="${TOPG_REPO:-YeongsangJo/topg}"   # GitHub 저장소 (예: 이름/topg). �
 case "$REPO" in __*) REPO_ZIP="" ;; *) REPO_ZIP="https://github.com/$REPO/releases/latest/download/TOP-G-Mac-AppleSilicon.zip" ;; esac
 ZIP_URL="${TOPG_ZIP_URL:-${REPO_ZIP:-__TOPG_ZIP_URL__}}"
 BUILT=__TOPG_BUILT__   # 이 판을 만든 시각 (make-zips.sh가 숫자로 바꿔 넣음)
-[ "$(uname)" = Darwin ] || { echo "This installer is for Mac. On Windows, run TOP G Setup.bat."; exit 1; }
+[ "$(uname)" = Darwin ] || { echo "This installer is for Mac. On Windows, paste the PowerShell line from the README."; exit 1; }
 [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || { echo "TOP G needs macOS 14 or later."; exit 1; }
 free=$(df -g "$HOME" | awk 'NR==2 {print $4}')
 [ "$free" -ge 5 ] || echo "Only ${free} GB of disk space is free. 5 GB or more is recommended."
