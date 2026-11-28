@@ -33,7 +33,7 @@ Trash (this deletes their chats and memory), then run step 2.
 
    It downloads `TOP-G-Windows.zip` from this repository's latest GitHub Release into a temporary folder, runs the setup
    inside it, and deletes the temporary folder afterwards.
-2. Ask the user to accept the administrator prompts (it installs WSL2 and Docker). It may ask to restart once; TOP G
+2. Ask the user to click Yes on the one administrator prompt (it installs WSL2 and Docker). It may ask to restart once; TOP G
    opens by itself afterwards.
 
 ## After installing

@@ -34,7 +34,7 @@ Gemini, TOP G downloads the official program from Anthropic or Google and checks
 irm https://raw.githubusercontent.com/YeongsangJo/topg/main/install/install.ps1 | iex
 ```
 
-Click **Yes** on the administrator prompts (it sets up WSL2 and Docker, where the brain runs). It may ask to restart once;
+Click **Yes** once on the administrator prompt (it sets up WSL2 and Docker, where the brain runs). It may ask to restart once;
 TOP G opens by itself afterwards. Or download `TOP-G-Windows.zip` from
 [Releases](https://github.com/YeongsangJo/topg/releases/latest), unzip it, and double-click `TOP G Setup.bat`.
 

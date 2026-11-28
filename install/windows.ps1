@@ -49,41 +49,63 @@ Say '2/8 Docker Desktop (where the TOP G brain runs)'
 $DockerExe = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
 $env:Path = (Join-Path $env:ProgramFiles 'Docker\Docker\resources\bin') + ';' + $env:Path
 $FreshWsl = $false   # 참이면 끝에서 컴퓨터를 다시 시작하자고 함
-function Admin($exe, $argList) {   # 관리자 허락 창에서 [아니요]를 누르거나 관리자가 아닌 계정이면 여기서 알려 주고 멈춤
-    try { Start-Process $exe -ArgumentList $argList -Verb RunAs -Wait }
-    catch { Write-Host "`nInstalling Docker needs administrator permission. Run 'TOP G Setup.bat' again and click [Yes] in the permission window (use an administrator account if this one is not)." -ForegroundColor Yellow; exit 1 }
-}
+# 관리자 허락 창은 한 번만: 관리자가 필요한 일(WSL2·가상 머신 플랫폼·Docker 설치·docker-users 그룹·Visual C++ 런타임)을 먼저 모두 정하고,
+# 내려받기는 지금 계정으로 먼저 끝낸 뒤, 관리자 PowerShell 하나에서 차례로 돌림. 그 창에서 [아니요]를 누르거나 관리자가 아닌 계정이면 알려 주고 멈춤
+function Q($t) { "'" + ($t -replace "'", "''") + "'" }   # 관리자 스크립트에 넣을 글 (작은따옴표 안)
+$AdminSteps = @(); $AdminWhat = @()
 # Windows 기능 '가상 머신 플랫폼'이 꺼져 있으면 Docker가 "Virtual Machine Platform is not enabled"에서 멈춤 (wsl --install이 안 켜 주는 PC, Docker가 원래 깔려 있던 PC)
 # 관리자 없이 읽히는 곳에서 확인. 못 읽으면 켜진 것으로 봄
 $VmpOff = try { $f = Get-CimInstance Win32_OptionalFeature -Filter "Name='VirtualMachinePlatform'" -ErrorAction Stop; [bool]($f -and $f.InstallState -ne 1) } catch { $false }
-$VmpOn = 'dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart'
-if ((Test-Path $DockerExe) -and $VmpOff) {
+$VmpOn = "Start-Process dism.exe -ArgumentList '/online','/enable-feature','/featurename:VirtualMachinePlatform','/all','/norestart' -Wait -NoNewWindow"
+$NeedDocker = -not (Test-Path $DockerExe)
+$inst = Join-Path $env:TEMP 'DockerDesktopInstaller.exe'
+if ($NeedDocker) {
     $FreshWsl = $true
-    Write-Host 'Turning on the Windows feature Docker needs (Virtual Machine Platform). Click [Yes] if a permission window appears.'
-    Admin cmd.exe "/c $VmpOn"
-}
-if (-not (Test-Path $DockerExe)) {
-    $FreshWsl = $true
-    Write-Host 'Turning on WSL2. Click [Yes] if a permission window appears.'
-    Admin cmd.exe "/c wsl.exe --install --no-distribution & $VmpOn"   # 허락 창 한 번에 둘 다
     Write-Host 'Downloading Docker Desktop (about 600 MB)...'
-    $inst = Join-Path $env:TEMP 'DockerDesktopInstaller.exe'
     $durl = "https://desktop.docker.com/win/main/$Arch/Docker%20Desktop%20Installer.exe"
     if (Get-Command curl.exe -ErrorAction SilentlyContinue) {   # Windows 10/11에 들어 있는 curl: 빠르고 진행률이 보임
         curl.exe -fL --retry 3 --retry-delay 3 -C - --progress-bar -o $inst $durl   # 끊겨도 이어 받음 (3번까지)
-        if ($LASTEXITCODE -ne 0) { Write-Host "`nDocker Desktop download failed. Check the internet connection and run 'TOP G Setup.bat' again." -ForegroundColor Yellow; exit 1 }
+        if ($LASTEXITCODE -ne 0) { Write-Host "`nDocker Desktop download failed. Check the internet connection and run setup again." -ForegroundColor Yellow; exit 1 }
     } else { Invoke-WebRequest $durl -OutFile $inst -UseBasicParsing }
-    Write-Host 'Installing. Click [Yes] if a permission window appears.'
-    Admin $inst @('install', '--quiet', '--accept-license', '--backend=wsl-2')
-    Remove-Item $inst -ErrorAction SilentlyContinue
-    if (-not (Test-Path $DockerExe)) {
-        Write-Host "`nDocker Desktop did not install. Check that this PC runs Windows 10 (22H2) or 11, install Docker Desktop from https://www.docker.com/products/docker-desktop/ yourself, then run 'TOP G Setup.bat' again." -ForegroundColor Yellow
-        exit 1
-    }
+    $AdminSteps += "Start-Process wsl.exe -ArgumentList '--install','--no-distribution' -Wait -NoNewWindow", $VmpOn,
+                   "Start-Process $(Q $inst) -ArgumentList 'install','--quiet','--accept-license','--backend=wsl-2' -Wait"
+    $AdminWhat += 'WSL2', 'Docker Desktop'
+} elseif ($VmpOff) {
+    $FreshWsl = $true
+    $AdminSteps += $VmpOn
+    $AdminWhat += 'the Virtual Machine Platform feature'
 }
 # 관리자가 아닌 계정: Docker는 설치한 계정만 쓰게 해 두므로 지금 계정도 넣어 줌 (다시 로그인하면 적용). Docker가 원래 깔려 있던 PC도 마찬가지
 if (-not (whoami /groups | Select-String 'S-1-5-32-544|docker-users' -Quiet)) {
-    try { Start-Process net.exe -ArgumentList 'localgroup', 'docker-users', "`"$env:USERDOMAIN\$env:USERNAME`"", '/add' -Verb RunAs -Wait } catch { }
+    $AdminSteps += "Start-Process net.exe -ArgumentList 'localgroup','docker-users',$(Q ('"' + "$env:USERDOMAIN\$env:USERNAME" + '"')),'/add' -Wait -NoNewWindow"
+    if ($AdminWhat -notcontains 'Docker Desktop') { $AdminWhat += 'Docker access for this account' }
+}
+# 음성 받아쓰기 엔진(whisper.cpp, x64)이 쓰는 Microsoft Visual C++ 런타임 (14.40 이상: 그 아래 판에서는 엔진이 멈춤). 엔진이 실제로 읽는 파일의 판을 봄
+$vcOk = $true
+foreach ($f in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+    $v = (Get-Item (Join-Path $env:WINDIR "System32\$f") -ErrorAction SilentlyContinue).VersionInfo
+    if (-not $v -or $v.FileMajorPart -lt 14 -or ($v.FileMajorPart -eq 14 -and $v.FileMinorPart -lt 40)) { $vcOk = $false }
+}
+$vi = Join-Path $env:TEMP 'vc_redist.exe'
+$vcFailed = $false
+if (-not $vcOk) {
+    try {
+        Invoke-WebRequest 'https://aka.ms/vc14/vc_redist.x64.exe' -OutFile $vi -UseBasicParsing   # ARM PC도 x64 것 (TOP G와 엔진이 x64이고, x64 설치 파일에 ARM용도 들어 있음)
+        $AdminSteps += "Start-Process $(Q $vi) -ArgumentList '/install','/quiet','/norestart' -Wait"
+        $AdminWhat += 'the Visual C++ runtime'
+    } catch { $vcFailed = $true }
+}
+if ($AdminSteps) {
+    Write-Host "`nSetup needs administrator permission once, for: $($AdminWhat -join ', ')." -ForegroundColor Cyan
+    Write-Host 'Click [Yes] in the permission window. Everything else runs by itself.'
+    $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("`$ErrorActionPreference = 'Continue'`n" + ($AdminSteps -join "`n")))
+    try { Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $enc -Verb RunAs -Wait }
+    catch { Write-Host "`nSetup needs administrator permission. Run setup again and click [Yes] in the permission window (use an administrator account if this one is not)." -ForegroundColor Yellow; exit 1 }
+    Remove-Item $inst, $vi -ErrorAction SilentlyContinue
+    if ($NeedDocker -and -not (Test-Path $DockerExe)) {
+        Write-Host "`nDocker Desktop did not install. Check that this PC runs Windows 10 (22H2) or 11, install Docker Desktop from https://www.docker.com/products/docker-desktop/ yourself, then run setup again." -ForegroundColor Yellow
+        exit 1
+    }
 }
 $ok = $false
 $tries = if ($VmpOff) { 0 } else { 100 }   # 기능을 방금 켠 PC는 다시 시작해야 Docker가 켜지므로 열지도 기다리지도 않음
@@ -196,21 +218,7 @@ if (-not $wv) {
         Remove-Item $wi -ErrorAction SilentlyContinue
     } catch { Write-Host 'WebView2 download failed. Its install page will open when you open TOP G.' }
 }
-# 음성 받아쓰기 엔진(whisper.cpp, x64)이 쓰는 Microsoft Visual C++ 런타임 (14.40 이상: 그 아래 판에서는 엔진이 멈춤). 엔진이 실제로 읽는 파일의 판을 봄
-$vcOk = $true
-foreach ($f in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
-    $v = (Get-Item (Join-Path $env:WINDIR "System32\$f") -ErrorAction SilentlyContinue).VersionInfo
-    if (-not $v -or $v.FileMajorPart -lt 14 -or ($v.FileMajorPart -eq 14 -and $v.FileMinorPart -lt 40)) { $vcOk = $false }
-}
-if (-not $vcOk) {
-    Write-Host 'Installing the Visual C++ runtime. Click [Yes] if a permission window appears.'
-    try {
-        $vi = Join-Path $env:TEMP 'vc_redist.exe'
-        Invoke-WebRequest 'https://aka.ms/vc14/vc_redist.x64.exe' -OutFile $vi -UseBasicParsing   # ARM PC도 x64 것 (TOP G와 엔진이 x64이고, x64 설치 파일에 ARM용도 들어 있음)
-        Start-Process $vi -ArgumentList '/install', '/quiet', '/norestart' -Verb RunAs -Wait
-        Remove-Item $vi -ErrorAction SilentlyContinue
-    } catch { Write-Host 'Visual C++ runtime download failed. Everything works except voice typing. Run this setup again later.' }
-}
+if ($vcFailed) { Write-Host 'Visual C++ runtime download failed. Everything works except voice typing. Run this setup again later.' }   # 설치는 2단계에서 관리자 일과 함께 함
 
 Say '8/8 TOP G app (Desktop and Start menu shortcuts)'
 $AppDir = Join-Path $env:LOCALAPPDATA 'Programs\TOP G'

@@ -2,7 +2,7 @@ Installing TOP G (Windows)
 
 1. Right-click the zip file > "Extract All" first, then double-click TOP G Setup.bat in the extracted folder.
    - If a "Windows protected your PC" window appears: click "More info" > "Run anyway".
-   - Permission windows (User Account Control) appear a few times. Click [Yes] (they install WSL2 and Docker).
+   - One permission window (User Account Control) appears. Click [Yes] once (it installs WSL2 and Docker).
    - If WSL2 is turned on for the first time, setup asks to restart at the end. Press Y; after the restart
      TOP G opens by itself and finishes the rest.
 2. When setup is done, the TOP G window opens. Follow the first steps:
