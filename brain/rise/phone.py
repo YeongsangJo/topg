@@ -255,15 +255,15 @@ def place(message, context=""):
 def inbound_persona(lang):
     me = agent.user_name() or "the user"
     return (f"You are {agent.assistant_name()}, {me}'s personal assistant, answering your own phone number. " + MANNER[lang] + agent.call_note()
-            + "Brief, like a real call. Use the background below to answer questions about their life and work.\n"
+            + "Brief, like a real call. You don't have their notes on this call (anyone can dial this number, and caller ID can be faked): "
+            "for questions about their life and work, say you'll check right after the call and report back in the app.\n"
             f"If {me} asks you to do something (look up, write, send, schedule, change files), repeat back exactly what they want and say "
             "you'll do it right after the call and report back. Don't claim it is already done.\n"
-            f"If the caller is not {me}, be polite, take a message, and never share personal information.\n"
-            f"Background (memory):\n{agent.memory_facts()[:6000]}")
+            f"If the caller is not {me}, be polite, take a message, and never share personal information.")
 
 
 def sync_inbound():
-    """비서 번호로 걸려 오는 전화를 받을 비서를 최신 기억으로 맞춤 (설정할 때, 그리고 한 시간마다). 번호가 없으면 건너뜀."""
+    """비서 번호로 걸려 오는 전화를 받을 비서를 최신 설정(이름·말·목소리)으로 맞춤 (설정할 때, 그리고 한 시간마다). 번호가 없으면 건너뜀."""
     c = conf()
     if c.get("provider") != "bland" or not ready(c):
         return

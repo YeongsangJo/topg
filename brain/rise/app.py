@@ -1,6 +1,6 @@
 """RISE 웹: 화면 한 장 + 대화 API."""
 import urllib.parse, platform, sys
-import asyncio, uuid, fcntl, json, os, pty, re, shlex, shutil, signal, socket, struct, termios, time, subprocess, unicodedata
+import asyncio, uuid, fcntl, json, mimetypes, os, pty, re, shlex, shutil, signal, socket, struct, termios, time, subprocess, unicodedata
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -1271,7 +1271,8 @@ def upload_file(cid: str, name: str):
     f = chats.DATA.parent / "uploads" / cid / Path(name).name
     if not (chats.ID.match(cid) or cid == "etc") or not f.is_file():
         raise HTTPException(404, "파일이 없음")
-    return FileResponse(f)
+    # HTML·SVG·XML은 글자와 그림만 보이게 (스크립트가 두뇌 주소에서 돌지 않음). 다른 파일을 HTML로 잘못 읽지도 않게
+    return FileResponse(f, headers=NOSNIFF | ({"Content-Security-Policy": "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"} if scripted(f) else {}))
 
 
 # ---------- 프로젝트: 이름 · 지침 · 참고 파일 · 대화 (projects.py). 대화 목록은 chats.CHATS 에서 ----------
@@ -1387,7 +1388,7 @@ def fs_path(path: str, req: Request, page=True) -> Path:
     if req.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none") or (page and req.headers.get("x-rise") != "1"):
         raise HTTPException(403, f"{plugins.BRAND} 화면에서만 볼 수 있음")
     p = Path(path).resolve()
-    if not any(p == r or r in p.parents for r in FS_ROOTS) or agent.SECRET.search(str(p)):  # 로그인 정보가 있는 곳은 안 줌
+    if not any(p == r or r in p.parents for r in FS_ROOTS) or agent.RULES.secret(p):  # 로그인 정보가 있는 곳은 안 줌
         raise HTTPException(404, "내 폴더 밖")
     return p
 
@@ -1657,16 +1658,25 @@ def fs_find(req: Request, q: str, path: str = ""):
 # 샌드박스 틀(iframe sandbox="allow-scripts") 안에서 불리는 것만 허용: 맨 창으로 열면 두뇌 주소에서 돌기 때문에 막음 (/api/fs/page 로 엶)
 SANDBOX_CSP = "sandbox allow-scripts; connect-src https: blob: data:; frame-src 'none'; object-src 'none'; base-uri 'none'"
 SCRIPTED = {".html", ".htm", ".xhtml", ".svg", ".xml"}
+NOSNIFF = {"X-Content-Type-Options": "nosniff"}
+
+
+def scripted(p: Path) -> bool:
+    """브라우저가 스크립트를 돌릴 수 있는 파일인가 (이름 끝과, 그 이름으로 정해지는 종류 둘 다)."""
+    kind = (mimetypes.guess_type(p.name)[0] or "").lower()
+    return p.suffix.lower() in SCRIPTED or "html" in kind or kind.endswith(("/xml", "+xml"))
+
+
 SHARE_AT = "/home/agent/Share/"  # 에이전트 컴퓨터에서 본 Share 폴더 (두뇌의 share 폴더와 같음)
 
 
 def send_file(p: Path, req: Request):
     """파일 보내기: 그림·영상·소리는 범위 요청(건너뛰기)도 됨 (FileResponse)."""
-    if p.suffix.lower() not in SCRIPTED:
-        return FileResponse(p)
+    if not scripted(p):
+        return FileResponse(p, headers=NOSNIFF)
     if req.headers.get("sec-fetch-dest") == "document":  # 맨 창(주소창·새 탭)으로 여는 것은 안 줌
         raise HTTPException(403, "샌드박스 틀 안에서만 열림")
-    return FileResponse(p, headers={"Content-Security-Policy": SANDBOX_CSP})
+    return FileResponse(p, headers=NOSNIFF | {"Content-Security-Policy": SANDBOX_CSP})
 
 
 def local_src(path: str) -> str:
@@ -1702,7 +1712,7 @@ def share_raw(req: Request, path: str):
         raise HTTPException(403, "다른 사이트에서는 안 줌")
     root = agent.SHARE.resolve()
     p = (root / path.removeprefix(SHARE_AT)).resolve()
-    if root not in p.parents or agent.SECRET.search(str(p)) or not p.is_file():
+    if root not in p.parents or agent.RULES.secret(p) or not p.is_file():
         raise HTTPException(404, "파일이 없음")
     return send_file(p, req)
 

@@ -1,9 +1,9 @@
 """RISE 두뇌: 사용자의 Claude 구독으로 도는 Opus(Claude Agent SDK), 그리고 기억(vault)."""
-import asyncio, json, os, re, shlex, socket, subprocess, time, urllib.parse, uuid
+import asyncio, json, os, re, socket, subprocess, time, urllib.parse, uuid
 from datetime import datetime
 from pathlib import Path
 
-from rise import plugins, seat
+from rise import plugins, readguard, seat
 from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, HookMatcher, PermissionResultAllow, RateLimitEvent,
                               PermissionResultDeny, ResultMessage, StreamEvent, ToolResultBlock, ToolUseBlock, UserMessage,
                               create_sdk_mcp_server, query, tool)
@@ -21,13 +21,6 @@ RAW, WIKI = VAULT / "raw", VAULT / "wiki"  # 기억 = LLM Wiki: raw/ 원본(고�
 TRASH = Path(os.environ.get("RISE_HOME") or DESKTOP / "RISE") / "trash"  # 지운 것은 여기로 (RISE 폴더 안)
 TOOLS = ["Read", "Glob", "Grep", "Bash", "Write", "Edit", "TodoWrite", "WebSearch", "WebFetch"]
 AUTO = ["Read", "Glob", "Grep", "TodoWrite", "WebSearch", "WebFetch"]  # 승인 없이 쓰는 도구. 명령(Bash)은 readonly()가 판단
-# 읽기만 하는 명령. 이 밖의 명령(python3, mv, curl 등)은 사용자 승인
-READ = {"ls", "find", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "file", "stat", "du", "df", "tree", "sort",
-        "uniq", "cut", "tr", "pwd", "echo", "printf", "cd", "basename", "dirname", "realpath", "readlink", "date", "which",
-        "markitdown", "pdftotext", "pdfinfo", "column", "nl", "diff", "cmp", "md5sum", "sha256sum", "strings", "xxd", "od",
-        "test", "[", "true", "rise-changes", "rise-recall", "rise-stocks"}
-WRITES = {"find": {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"},
-          "sort": {"-o", "--output"}, "tree": {"-o"}, "markitdown": {"-o", "--output"}}  # 읽기 명령이지만 파일을 쓰는 옵션
 SECRET = re.compile(r"/proc/|\.config/rise|secrets\.env|rise-plugins|/home/rise|~/\.|\$\{?HOME|\.codex|\.antigravity|/\.ssh/|/\.aws/|/\.gnupg/|\.netrc|\.credentials|\"/(home/?)?\"")  # 두뇌 로그인·플러그인 토큰이 있는 곳
 # 명령에서만: 홈 폴더(~), 환경 변수에 든 키, 전체(/)·/home 뒤지기
 # ponytail: 막을 글자 목록이라 새 우회가 나올 수 있음. 제대로 하려면 두뇌 프로세스 환경에서 키를 빼야 함
@@ -41,7 +34,7 @@ if NATIVE:
     SECRET = re.compile(SECRET.pattern + "|" + re.escape(str(OWN_HOME)) + rf"|{_h}/Library(/|\b)|{_h}/\.[^/\s\"']")
     SKILL_PATH = re.compile("(?:" + "|".join(re.escape(p) for p in sorted(_skills)) + r")(?:/(?!\.\.(?:[/\s\"']|$))[\w.\-]+)*/?(?![\w.\-])")
 DELETE = re.compile(r"(^|[\s;&|(])(rm|rmdir|unlink|shred)\s|\s-delete\b")
-GIT_READ = {"log", "shortlog"}  # git 은 기록 읽기만 (status·diff는 저장소 설정이 외부 명령을 돌릴 수 있어서 뺌)
+RULES = readguard.Rules(HOME, OWN_HOME, sorted(_skills) if NATIVE else ["/home/rise/.claude/skills"], SECRET, NATIVE)   # 글자가 아니라 실제 경로로 판단
 MAC_TOOL = "mcp__mac__peekaboo"
 # 지인 Windows PC (설치 프로그램이 RISE_HOST_OS=windows): 화면 조작은 TOP G Windows 앱이 Peekaboo 모양 명령을 받아 Windows에서 실행
 WINDOWS = os.environ.get("RISE_HOST_OS", "").lower() == "windows"
@@ -98,6 +91,7 @@ SHARE = Path(os.environ.get("RISE_HOME") or DESKTOP / "RISE") / "share"   # 에�
 BROWSER_TOOL = "mcp__mac__browser"
 BROWSER_FREE = {"open", "read", "screenshot", "scroll", "back"}  # 인앱 브라우저: 보기는 승인 없이, 클릭·입력·키는 승인
 MAC_FREE = {"see", "learn", "permissions", "list", "verify", "screen"}  # 화면 보기·목록·사용법은 승인 없이
+MAC_LISTS = {"app", "window", "space", "menu", "menubar", "dock", "dialog"}  # 뒤에 list 가 오면 목록 보기 (type·click 뒤의 list 는 글자라 물음)
 MAC_DENY = {"agent", "mcp", "config", "daemon", "bridge", "clean", "browser", "completions"}
 VOICE = ("\n\n(Voice mode: the user is listening, not reading. Reply in one to three short spoken sentences, "
          "with no markdown, lists, links or file paths unless asked. Sound warm and relaxed, like a charming gentleman "
@@ -544,6 +538,21 @@ def has_session(sid):
 
 # ---------- 승인 ----------
 
+def touches_secret(tool, args, cwd):
+    """변수·별표·cd·바로가기를 다 풀었을 때 로그인 정보가 있는 곳에 닿는가."""
+    if tool == "Bash":
+        return readguard.check(args.get("command", ""), cwd or VAULT, RULES) == "secret"
+    if tool in ("Read", "Write", "Edit"):
+        return RULES.secret(args.get("file_path", ""), cwd or VAULT)
+    if tool in ("Glob", "Grep"):
+        at = args.get("path") or cwd or VAULT
+        if tool == "Grep":
+            return RULES.secret(at, cwd or VAULT) or RULES.holds(at, cwd or VAULT)
+        head = re.split(r"[*?\[{]", args.get("pattern", ""))[0]
+        return RULES.secret(RULES.real(at, cwd or VAULT)) or RULES.secret(head or ".", RULES.real(at, cwd or VAULT))
+    return False
+
+
 async def guard(inp, tool_use_id, ctx):
     """모든 도구 호출 전에(자동 허용된 것 포함): 토큰이 있는 곳은 막고, 지우기는 trash로 옮기게 함."""
     reason = None
@@ -556,68 +565,16 @@ async def guard(inp, tool_use_id, ctx):
         reason = "Blocked: that location holds RISE's login secret."
     elif inp.get("tool_name") == "Bash" and DELETE.search(inp["tool_input"].get("command", "")):
         reason = f"Don't delete. Move it into {TRASH}/<YYYY-MM-DD>/ with mv instead."
+    if not reason and touches_secret(inp.get("tool_name"), inp.get("tool_input", {}), inp.get("cwd")):
+        reason = "Blocked: that location holds login secrets. For a wide search, pick a narrower folder (for example Desktop or Documents)."
     if reason:
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                        "permissionDecisionReason": reason}}
     return {}
 
 
-def segments(cmd):
-    """명령을 ; && || | 로 나눈 조각들. 읽을 수 없거나 명령 안에 명령을 끼운 것은 None."""
-    if "\n" in cmd or "`" in cmd or "$(" in cmd:
-        return None
-    try:
-        lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
-        lex.whitespace_split, lex.commenters = True, ""
-        toks = list(lex)
-    except ValueError:
-        return None
-    segs, cur = [], []
-    for i, t in enumerate(toks):
-        if t in (";", "&&", "||", "|"):
-            segs.append(cur)
-            cur = []
-        elif t in ("<(", ">(", "&"):
-            return None
-        elif t in (">", ">>", "&>", ">|") and toks[i + 1:i + 2] != ["/dev/null"]:
-            return None  # 파일로 출력 = 쓰기
-        elif t == ">&" and not toks[i + 1:i + 2] in (["1"], ["2"]):
-            return None
-        else:
-            cur.append(t)
-    return segs + [cur]
-
-
-def readonly(cmd):
-    segs = segments(cmd)
-    if segs is None:
-        return False
-    for seg in segs:
-        words = [w for w in seg if w not in (">", ">>", "&>", ">&", "/dev/null", "1", "2")]
-        if words[:1] == ["do"]:
-            words = words[1:]  # for … ; do <명령> ; done 의 몸통
-        if not words or words == ["done"] or (words[0] == "for" and words[2:3] == ["in"]):
-            continue  # 반복문 틀은 아무것도 실행하지 않음 ($(…)는 위에서 이미 막음)
-        if all(re.match(r"^\w+=", w) for w in words):
-            continue  # f="파일" 처럼 변수만 정하는 조각
-        name = words[0]
-        if name == "git":
-            rest = words[1:]
-            if rest[:1] == ["-C"]:
-                rest = rest[2:]  # git -C <저장소>
-            if not rest or rest[0] not in GIT_READ or any(
-                    w in ("-p", "-u", "--patch", "--ext-diff") or w.startswith(("--output", "--exec", "-c")) for w in rest):
-                return False
-            continue
-        if name not in READ or WRITES.get(name, set()) & set(words):
-            return False
-        if name in ("sort", "tree", "markitdown") and any(re.match(r"-[A-Za-z]*o|--output", w) for w in words[1:]):
-            return False  # sort -ofile, --output=file 도 쓰기
-        if name in ("uniq", "xxd") and len([w for w in words[1:] if not w.startswith("-")]) > 1:
-            return False  # 둘째 파일 이름은 쓰는 곳
-        if name == "pdftotext" and "-" not in words:
-            return False  # pdftotext a.pdf b.txt 는 파일을 씀
-    return True
+def readonly(cmd, cwd=None):
+    return readguard.check(cmd, cwd or VAULT, RULES) == "read"
 
 
 # ---------- 에이전트 ----------
@@ -634,7 +591,13 @@ def foreground(args):
 
 
 def mac_free(args):
-    return bool(args) and (args[0] in MAC_FREE or "--help" in args or args[1:2] == ["list"])
+    if not args:
+        return False
+    if args[-1] == "--help":   # 사용법: 낱말 하나나 둘 뒤에 --help 만
+        return len(args) <= 3 and all(re.fullmatch(r"[a-z][a-z-]*", a) for a in args[:-1])
+    if any(a.startswith(("--path", "-o", "--output", "--analyze")) for a in args):   # 파일로 저장·다른 AI로 보내기는 물음
+        return False
+    return args[0] in MAC_FREE or (args[0] in MAC_LISTS and args[1:2] == ["list"])
 
 
 def note_usage(m):
@@ -699,6 +662,12 @@ async def run(history, session=None, conv="", voice=False, model=MODEL, who=None
     resume = session if has_session(session) else None
     events = asyncio.Queue()  # Opus 메시지와 승인 요청을 한 줄로 모음
 
+    at = {"cwd": folder or str(VAULT)}   # 명령이 지금 도는 자리 (앞 명령의 cd가 이어짐)
+
+    async def guarded(inp, tool_use_id, ctx):
+        at["cwd"] = inp.get("cwd") or at["cwd"]
+        return await guard(inp, tool_use_id, ctx)
+
     async def approve(tool, inp, ctx):
         if conv in FULL or await asyncio.to_thread(plugins.read_only, tool) or tool in ("mcp__mac__connect_plugin", "mcp__mac__schedule_task", "mcp__mac__plugin_file", "mcp__mac__hand_to_user", "mcp__mac__call_user", "mcp__mac__schedule_call", "mcp__mac__connect_phone"):
             return PermissionResultAllow()  # 계속 허용한 대화, 플러그인의 읽기 전용 도구, 연결 카드
@@ -708,7 +677,7 @@ async def run(history, session=None, conv="", voice=False, model=MODEL, who=None
             return PermissionResultAllow()  # Slack 읽기 (목록·기록·검색)
         if tool in ("Write", "Edit") and Path(inp.get("file_path", "/")).resolve().is_relative_to(VAULT):
             return PermissionResultAllow()  # 기억(vault)은 자유롭게
-        if tool == "Bash" and readonly(inp.get("command", "")):
+        if tool == "Bash" and readonly(inp.get("command", ""), at["cwd"]):
             return PermissionResultAllow()  # 읽기만 하는 명령
         if tool == MAC_TOOL and mac_free([str(a) for a in inp.get("args", [])]):
             return PermissionResultAllow()  # 화면 보기
@@ -861,7 +830,7 @@ async def run(history, session=None, conv="", voice=False, model=MODEL, who=None
           {"type": "object", "properties": {"plugin": {"type": "string", "enum": [p["id"] for p in plugins.CATALOG if p.get("upload")] or ["none"]}, "path": {"type": "string"},
                                             "title": {"type": "string"}}, "required": ["plugin", "path"]})
     async def plugin_upload(a):
-        if SECRET.search(str(Path(str(a.get("path", ""))).resolve())):   # 로그인 정보·설정 같은 비밀 파일은 밖으로 보내지 않음
+        if RULES.secret(str(a.get("path", "")), "/"):   # 로그인 정보·설정 같은 비밀 파일은 밖으로 보내지 않음
             return {"content": [{"type": "text", "text": "실패: 이 파일은 보낼 수 없음"}], "is_error": True}
         try:
             text = await asyncio.to_thread(plugins.upload, a["plugin"], str(a["path"]), str(a.get("title") or ""))
@@ -1001,7 +970,7 @@ async def run(history, session=None, conv="", voice=False, model=MODEL, who=None
         mcp_servers={"mac": create_sdk_mcp_server("mac", tools=[peekaboo, browser, computer, connect_plugin, schedule_task, google, plugin_file, plugin_upload, hand_to_user, call_user, schedule_call, connect_phone]
                                                   + ([slack] if plugins.SLACK_DIRECT else [])), **connected},
         permission_mode="default", can_use_tool=approve,
-        hooks={"PreToolUse": [HookMatcher(hooks=[guard])], **({"PostToolUse": [HookMatcher(hooks=[queued])]} if take else {})},
+        hooks={"PreToolUse": [HookMatcher(hooks=[guarded])], **({"PostToolUse": [HookMatcher(hooks=[queued])]} if take else {})},
         # 프로젝트 폴더가 있으면 거기가 작업 폴더 (Claude 앱 Code 탭의 cwd처럼: 만드는 파일이 거기 저장되고 그 폴더의 CLAUDE.md를 읽음).
         # 기억 폴더는 추가 폴더로 계속 열려 있고, 그 밖도 막지 않음 (읽기는 자유, 바꾸기는 승인)
         cwd=folder or str(VAULT), add_dirs=[str(VAULT)] if folder else [],
@@ -1087,9 +1056,9 @@ async def ask(prompt, model=MODEL, effort="low", timeout=120):
 
 
 if __name__ == "__main__":  # 컨테이너 안에서: python -m rise.agent
-    ok = ["ls -la ~/Desktop", 'f="a b.pdf"; ls "$f" | wc -l', "find /d ( -name x -o -name y ) -prune -o -print 2>/dev/null",
+    ok = ["ls -la /d/Desktop", 'f="a b.pdf"; ls "$f" | wc -l', "find /d \\( -name x -o -name y \\) -prune -o -print 2>/dev/null",
           "markitdown x.docx | head -c 6000", "pdftotext a.pdf - | grep -c x", "cd /tmp && cat a 2>&1",
-          "git -C ~/Desktop/proj log --since=yesterday --oneline", "git shortlog -sn",
+          "git -C /d/proj log --since=yesterday --oneline", "git shortlog -sn",
           'for r in a "b c"; do echo "== $r"; git -C "$r" log --oneline; done']
     ask = ["rm a", "ls; rm a", "cat a > b", "find . -delete", "find . -exec mv {} /x \\;", "echo $(rm a)", "ls `rm a`",
            "python3 -c 'print(1)'", "ls\nrm a", "sort -o out a", "pdftotext a.pdf b.txt", "LD_PRELOAD=x ls", "diff <(ls) b",
@@ -1098,6 +1067,6 @@ if __name__ == "__main__":  # 컨테이너 안에서: python -m rise.agent
            "for r in a b; do rm $r; done", "for r in $(ls); do cat $r; done"]
     assert all(readonly(c) for c in ok), [c for c in ok if not readonly(c)]
     assert not any(readonly(c) for c in ask), [c for c in ask if readonly(c)]
-    assert mac_free(["see", "--app", "Mail"]) and mac_free(["app", "list"]) and mac_free(["list", "apps"]) and mac_free(["click", "--help"])
+    assert mac_free(["see", "--app", "Mail"]) and mac_free(["app", "list"]) and mac_free(["list", "apps"]) and mac_free(["click", "--help"]) and not mac_free(["type", "list"])
     assert not mac_free(["click", "--on", "B1"]) and not mac_free(["type", "hi"])
     print("readonly 점검 통과")

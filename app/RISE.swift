@@ -1839,6 +1839,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     // 화면(index.html) → 앱: Mac 조작, 소리로 읽기, 승인 알림
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        // 두뇌 화면의 맨 바깥 틀이 보낸 것만. 미리보기 HTML(샌드박스 틀)과 다른 주소의 글도 이 통로를 부를 수 있어서 막음
+        let o = m.frameInfo.securityOrigin
+        guard m.frameInfo.isMainFrame, o.protocol == riseURL.scheme, o.host == riseURL.host,
+              (o.port == 0 ? (o.protocol == "https" ? 443 : 80) : o.port) == (riseURL.port ?? (riseURL.scheme == "https" ? 443 : 80)) else { return }
         guard let d = m.body as? [String: Any] else { return }
         switch d["kind"] as? String {
         case "mac": runPeekaboo(id: d["id"] as? String ?? "", args: d["args"] as? [String] ?? [])

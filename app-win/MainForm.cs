@@ -36,6 +36,9 @@ namespace TopG
         Keys lastKey; int lastKeyAt;
         bool PanelOpen => !split.Panel2Collapsed;
         static string RiseURL => Config.RiseURL;
+        /// 두뇌 화면의 주소인가: 앞 글자가 아니라 프로토콜·컴퓨터·포트가 모두 같아야 함 (http://127.0.0.1:8765.evil.com 같은 흉내를 막음)
+        static bool IsBrain(string u) => Uri.TryCreate(u, UriKind.Absolute, out var a) && Uri.TryCreate(RiseURL, UriKind.Absolute, out var b)
+            && a.UserInfo == "" && Uri.Compare(a, b, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0;
 
         public MainForm(EventWaitHandle showSignal)
         {
@@ -193,14 +196,14 @@ namespace TopG
             c.NavigationStarting += (s, e) =>
             {   // 두뇌 화면 밖의 주소는 기본 브라우저로 (로그인·답 속 링크)
                 var u = e.Uri ?? "";
-                if (u.StartsWith(RiseURL, StringComparison.OrdinalIgnoreCase) || u.StartsWith("data:") || u.StartsWith("about:")) return;
+                if (IsBrain(u) || u.StartsWith("data:") || u.StartsWith("about:")) return;
                 e.Cancel = true;
                 Shell.Open(u);
             };
             c.NewWindowRequested += (s, e) => { e.Handled = true; Shell.Open(e.Uri); };
             c.NavigationCompleted += (s, e) =>
             {
-                if (e.IsSuccess) { if (web.Source != null && web.Source.ToString().StartsWith(RiseURL, StringComparison.OrdinalIgnoreCase)) waking = false; return; }
+                if (e.IsSuccess) { if (web.Source != null && IsBrain(web.Source.ToString())) waking = false; return; }
                 if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) Wake();
             };
             HookKeys(web, "main");
@@ -415,7 +418,7 @@ namespace TopG
         void OnMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
             var d = Json.Obj(e.WebMessageAsJson);
-            if (!(e.Source ?? "").StartsWith(RiseURL, StringComparison.OrdinalIgnoreCase))
+            if (!IsBrain(e.Source))
             {   // 두뇌 화면이 보낸 것만. 예외: 앱이 직접 그린 깨우기 화면의 버튼
                 if (d.Get("kind") == "wake" && !(e.Source ?? "").StartsWith("http", StringComparison.OrdinalIgnoreCase)) WakeAction(d.Get("act"));
                 return;
