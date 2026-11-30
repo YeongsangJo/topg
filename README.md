@@ -3,7 +3,7 @@
 A personal AI assistant for your own computer. It runs on the AI subscriptions you already pay for (Claude, ChatGPT,
 Gemini), keeps its memory as plain Markdown on your disk, and works with your apps, files and accounts.
 
-![TOP G: a chat that plans the week from Google Calendar](docs/screenshot.png)
+![TOP G: Claude, ChatGPT and Gemini argue in the War Room and give one answer](docs/screenshot.png)
 
 - **Your subscriptions, your logins.** TOP G calls the official Claude Code, Codex and Antigravity programs; you sign in
   to each one yourself. Nothing is sent to a TOP G server (there is none).
