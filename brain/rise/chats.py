@@ -503,6 +503,11 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
     fd, out = tempfile.mkstemp(prefix="rise-", suffix=".txt")
     os.close(fd)
     out = Path(out)
+    # Gemini는 쓸 수 있는 도구를 미리 적어 줘야 함: rise 도구 서버의 도구 + 연결된 플러그인 도구 (바꾸는 것은 RISE 승인 카드가 막음)
+    allow = (["computer", "hand_to_user", "connect_plugin", "schedule_task"]
+             + [t["name"] for t in await asyncio.to_thread(agent.plugins.proxy_tools)]) if provider != "gpt" and (agent.VM_URL or chat_id) else []
+    if any("__" in n for n in allow):
+        allow += ["plugin_file", "plugin_upload"]
     if provider == "gpt":
         # 전체 허용 대화: Codex 자체 샌드박스(bubblewrap)는 Docker 안에서 못 뜨므로 끄고 컨테이너를 경계로 삼음 (Codex 문서의 "바깥에서
         # 이미 가둔 환경" 방식. Claude의 전체 허용과 같은 범위). 그래야 셸 도구(에이전트 컴퓨터·웹 도구·주식·기억 검색)를 쓸 수 있음
@@ -521,7 +526,7 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
                prompt]
     else:
         cmd = ["agy", "-p", prompt, "--output-format", "text",
-               *(["--settings", '{"permissions":{"allow":["mcp(rise/computer)","mcp(rise/hand_to_user)","mcp(rise/connect_plugin)","mcp(rise/schedule_task)"]}}'] if agent.VM_URL or chat_id else []), *(["--add-dir", str(agent.DESKTOP)] if full else []), *(["--add-dir", folder] if folder else []),
+               *(["--settings", json.dumps({"permissions": {"allow": [f"mcp(rise/{n})" for n in allow]}})] if allow else []), *(["--add-dir", str(agent.DESKTOP)] if full else []), *(["--add-dir", folder] if folder else []),
                *(["--mode", "accept-edits"] if write or full else []), *(["--dangerously-skip-permissions"] if full else []),  # 전체 허용: 셸 도구도 묻지 않고
                *(["--model", model] if model != "gemini" else [])]   # Gemini 생각 단계는 모델 이름에 들어 있음 (…-high)
     gemini, late = provider == "gemini", False

@@ -42,6 +42,27 @@ SCHEDULE = ("Set up a scheduled task: RISE starts a chat with this prompt on a s
             "Use it when the user asks for something recurring.")
 
 
+FILE = ("Download a file (image, video, card-news slide, audio, PDF) that a connected plugin's tools point to, such as a content url "
+        "or slide url from its tools (relative paths are fine). RISE fetches it with that plugin's login and saves it in the Share "
+        "folder; then show it with ![caption](path).")
+UPLOAD = ("Upload a file from this computer (a path in the user's folders or the Share folder) to a connected plugin whose upload "
+          "tool takes the file as base64; use this instead of passing base64 yourself.")
+
+
+def plugin_tools():
+    """연결된 플러그인(Notion 등)의 도구: 두뇌가 서비스에서 받아 둔 목록 (이름은 <플러그인>__<도구>), 연결된 Google·Slack."""
+    try:
+        tools = brain("/api/plugins/mcp-tools", timeout=60).get("tools", [])
+    except Exception:
+        return []
+    if not any("__" in t.get("name", "") for t in tools):
+        return tools
+    return tools + [{"name": "plugin_file", "description": FILE, "inputSchema": {"type": "object", "properties": {
+                        "plugin": {"type": "string"}, "url": {"type": "string"}}, "required": ["plugin", "url"]}},
+                    {"name": "plugin_upload", "description": UPLOAD, "inputSchema": {"type": "object", "properties": {
+                        "plugin": {"type": "string"}, "path": {"type": "string"}, "title": {"type": "string"}}, "required": ["plugin", "path"]}}]
+
+
 def brain(path, body=None, timeout=900):
     req = urllib.request.Request(BRAIN + path, json.dumps(body).encode() if body is not None else None,
                                  {"X-Rise": "1", "Content-Type": "application/json"})
@@ -120,7 +141,8 @@ def main():
                                    "name": {"type": "string"}, "prompt": {"type": "string"},
                                    "freq": {"type": "string", "enum": ["hourly", "daily", "weekdays", "weekly"]}, "time": {"type": "string"},
                                    "days": {"type": "array", "items": {"type": "integer"}}, "mode": {"type": "string", "enum": ["new", "same"]}},
-                                   "required": ["name", "prompt", "freq"]}}]})
+                                   "required": ["name", "prompt", "freq"]}}]
+                               + plugin_tools()})
         elif method == "tools/call":
             p = m.get("params", {})
             try:
@@ -137,6 +159,16 @@ def main():
                 if p.get("name") == "schedule_task":   # 예약된 작업 만들기 (두뇌가 저장하고 때가 되면 대화를 시작)
                     t = brain("/api/tasks", {k: a[k] for k in ("name", "prompt", "freq", "time", "days", "mode") if k in a})
                     reply(i, {"content": [{"type": "text", "text": f"Scheduled '{t.get('name')}' ({t.get('freq')} {t.get('time')})."}]})
+                    continue
+                if p.get("name") in ("plugin_file", "plugin_upload"):   # 플러그인 결과물 받기·파일 올리기 (올리기는 승인 카드 뒤)
+                    reply(i, brain(f"/api/chats/{CHAT}/{p['name'].replace('_', '-')}", a))
+                    continue
+                if p.get("name") in ("google", "slack"):   # 연결된 Google·Slack (읽기는 바로, 보내기·바꾸기는 승인 카드 뒤)
+                    reply(i, brain(f"/api/chats/{CHAT}/direct", {"tool": p["name"], "arguments": a}))
+                    continue
+                if "__" in str(p.get("name")):   # 연결된 플러그인의 도구 (읽기는 바로, 바꾸는 것은 승인 카드 뒤)
+                    pid, _, tool = p["name"].partition("__")
+                    reply(i, brain(f"/api/chats/{CHAT}/plugin-call", {"plugin": pid, "tool": tool, "arguments": a}))
                     continue
                 if p.get("name") != "computer":
                     raise ValueError(f"unknown tool {p.get('name')}")

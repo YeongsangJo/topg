@@ -744,14 +744,14 @@ def detail(pid):
     return out
 
 
-def rpc(url, token, method, params, session=None, rid=1):
+def rpc(url, token, method, params, session=None, rid=1, timeout=20):
     """MCP 요청 하나 (Streamable HTTP: JSON이나 SSE로 답이 옴)."""
     h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-         "Authorization": "Bearer " + token, "MCP-Protocol-Version": "2025-06-18", "User-Agent": "RISE/0.1"}
+         "MCP-Protocol-Version": "2025-06-18", "User-Agent": "RISE/0.1"} | ({"Authorization": "Bearer " + token} if token else {})
     if session:
         h["Mcp-Session-Id"] = session
     msg = {"jsonrpc": "2.0", "method": method, "params": params} | ({"id": rid} if rid else {})
-    with urllib.request.urlopen(urllib.request.Request(url, json.dumps(msg).encode(), h), timeout=20) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, json.dumps(msg).encode(), h), timeout=timeout) as r:
         session = r.headers.get("Mcp-Session-Id") or session
         raw = r.read().decode()
     if not rid:
@@ -840,6 +840,93 @@ def upload(pid, path, title=""):
     if r.get("isError") or res.get("error"):
         raise RuntimeError(text[:500])
     return text[:2000]
+
+
+TOOLS_CACHE: dict = {}   # 플러그인 → (받은 시각, 도구 목록): GPT·Gemini가 답할 때마다 서비스에 도구 목록을 다시 묻지 않음 (5분)
+
+
+def _open(pid):
+    """연결된 원격 MCP 플러그인 하나와 세션을 엶: (주소, 토큰, 세션)."""
+    srv = servers().get(pid)
+    if not srv or srv.get("type") != "http":
+        raise RuntimeError(f"{BY_ID[pid]['name']} 연결 안 됨" if pid in BY_ID else f"{pid}: 그런 플러그인 없음")
+    tok = srv.get("headers", {}).get("Authorization", "").partition(" ")[2]
+    _, sid = rpc(srv["url"], tok, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                                  "clientInfo": {"name": "RISE", "version": "0.1"}})
+    rpc(srv["url"], tok, "notifications/initialized", {}, sid, rid=0)
+    return srv["url"], tok, sid
+
+
+def mcp_tools():
+    """연결된 원격 MCP 플러그인(Notion 등)의 도구 전부. Claude는 이 서버들을 직접 받지만, GPT·Gemini는 RISE 도구 서버
+    (mcp_computer.py)가 대신 보여 주고 부름 (승인 카드도 RISE가). 이름은 <플러그인>__<도구>. 답하지 않는 서비스는 건너뜀."""
+    out = []
+    for pid in servers():
+        if pid not in BY_ID:
+            continue
+        at, tools = TOOLS_CACHE.get(pid, (0.0, None))
+        if tools is None or time.time() - at > 300:
+            try:
+                url, tok, sid = _open(pid)
+                res, _ = rpc(url, tok, "tools/list", {}, sid, rid=2)
+                tools = (res.get("result") or {}).get("tools", [])
+                TOOLS_CACHE[pid] = (time.time(), tools)
+            except Exception:
+                tools = tools or []
+        for t in tools:
+            out.append({"name": f"{pid}__{t['name']}", "description": f"[{BY_ID[pid]['name']} plugin] {t.get('description') or ''}".strip(),
+                        "inputSchema": t.get("inputSchema") or {"type": "object", "properties": {}}})
+    return out
+
+
+# Google·Slack 도구 설명: Claude(agent.py의 mac 도구)와 GPT·Gemini(mcp_computer.py가 대신 보여 줌)가 같은 것을 씀
+GOOGLE_TOOL = {"name": "google", "description":
+    "Call a Google REST API (Gmail, Drive, Calendar, Docs, Sheets, Slides, People/Contacts, Tasks) as one of "
+    "the user's connected Google accounts. GET reads run right away; POST/PATCH/PUT ask the user first; DELETE (permanent) "
+    "is not allowed, use trash endpoints instead. url must start with one of: https://gmail.googleapis.com/, "
+    "https://www.googleapis.com/drive/ (uploads: https://www.googleapis.com/upload/drive/), https://www.googleapis.com/calendar/, "
+    "https://docs.googleapis.com/, https://sheets.googleapis.com/, https://slides.googleapis.com/, "
+    "https://people.googleapis.com/, https://tasks.googleapis.com/. Gmail message bodies come back decoded as text. "
+    "For Docs/Sheets/Slides content you can also use Drive files/{id}/export with mimeType text/plain or text/csv.",
+    "inputSchema": {"type": "object", "properties": {
+        "account": {"type": "string", "description": "email of the connected Google account"},
+        "method": {"type": "string", "enum": ["GET", "POST", "PATCH", "PUT"]},
+        "url": {"type": "string"}, "params": {"type": "object"}, "body": {"type": "object"}},
+        "required": ["account", "url"]}}
+SLACK_TOOL = {"name": "slack", "description":
+    "Call the Slack Web API as the user (their own account in their connected Slack workspace). method is a Slack "
+    "API method name such as search.messages, conversations.list, conversations.history, conversations.replies, users.info, "
+    "users.lookupByEmail, chat.postMessage, reactions.add. params are that method's arguments (channel, query, text, ts, limit…). "
+    "Reads (search.*, *.list, *.info, *.history, *.replies) run right away; posting or changing asks the user first; deleting "
+    "messages or files and admin methods are not allowed.",
+    "inputSchema": {"type": "object", "properties": {"method": {"type": "string"}, "params": {"type": "object"},
+        "account": {"type": "string", "description": "which connected Slack account (part of its name); required when several are connected"}},
+        "required": ["method"]}}
+
+
+def proxy_tools():
+    """GPT·Gemini에게 RISE 도구 서버가 대신 보여 줄 플러그인 도구: 원격 MCP 플러그인 도구 + 연결된 Google·Slack."""
+    out = mcp_tools()
+    d = load()
+    g = d.get("google", {})
+    if g.get("access") or g.get("accounts"):
+        acc = sorted(g.get("accounts", {}))
+        out.append(GOOGLE_TOOL | {"description": GOOGLE_TOOL["description"] + (" Connected accounts: " + ", ".join(acc) + "." if acc else "")})
+    if SLACK_DIRECT and slack_accounts(d.get("slack", {})):
+        out.append(SLACK_TOOL | {"description": SLACK_TOOL["description"] + " Connected: " + ", ".join(sorted(slack_accounts(d.get("slack", {})))) + "."})
+    return out
+
+
+def call_tool(pid, name, args):
+    """연결된 원격 MCP 플러그인의 도구 하나를 부름. 결과(content, isError)를 그대로 돌려줌."""
+    url, tok, sid = _open(pid)
+    try:
+        res, _ = rpc(url, tok, "tools/call", {"name": name, "arguments": args if isinstance(args, dict) else {}}, sid, rid=3, timeout=300)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"{BY_ID[pid]['name']}: 잠시 장애, 몇 초 뒤 다시" if e.code == 503 else f"{BY_ID[pid]['name']}: HTTP {e.code}")
+    if res.get("error"):
+        return {"content": [{"type": "text", "text": json.dumps(res["error"], ensure_ascii=False)[:2000]}], "isError": True}
+    return res.get("result") or {"content": []}
 
 
 def read_tools(url, token, every=False):

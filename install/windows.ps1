@@ -6,6 +6,13 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Windows PowerShell의 진행 막대는 내려받기를 몇 배 느리게 함 (큰 파일은 curl이 진행을 보여 줌)
 $Proj = Split-Path -Parent $PSScriptRoot                     # 압축을 푼 곳의 TOP G 폴더
 $Dest = if ($env:RISE_DIR) { $env:RISE_DIR } else { Join-Path $env:USERPROFILE 'TOP G' }
+# 처음 안내에서 TOP G 폴더를 다른 곳으로 옮겼으면 그 자리 (앱 설정의 riseDir): 다시 설치해도 대화·설정을 새 빈 폴더로 바꾸지 않게
+if (-not $env:RISE_DIR) {
+    try {
+        $moved = (Get-Content (Join-Path $env:APPDATA 'TOP G\app.json') -Raw -Encoding UTF8 | ConvertFrom-Json).riseDir
+        if ($moved -and (Test-Path -LiteralPath (Join-Path $moved '.env'))) { $Dest = $moved }
+    } catch { }
+}
 $Port = if ($env:RISE_PORT) { $env:RISE_PORT } else { '8765' }
 $Utf8 = New-Object System.Text.UTF8Encoding $false            # BOM 없이 (Docker가 .env 첫 줄을 못 읽음)
 function Say($t) { Write-Host "`n$t" -ForegroundColor Cyan }
@@ -136,6 +143,8 @@ if (-not (Test-Path $ObsExe)) {
 
 Say '4/8 Adding the TOP G memory to Obsidian as a vault'
 $Vault = Join-Path $Dest 'vault'
+$m = Select-String -LiteralPath (Join-Path $Dest '.env') -Pattern '^RISE_VAULT_DIR=(.+)$' -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($m) { $Vault = $m.Matches[0].Groups[1].Value.Trim() }   # 처음 안내에서 고른 Obsidian vault
 $ObsCfg = Join-Path $env:APPDATA 'obsidian\obsidian.json'
 Get-Process Obsidian -ErrorAction SilentlyContinue | Stop-Process -Force   # 켜져 있으면 목록을 덮어써서 잠깐 끔
 New-Item -ItemType Directory -Force -Path (Split-Path $ObsCfg) | Out-Null
@@ -157,7 +166,7 @@ if (Test-Path $EnvFile) {   # 예전에 설치했으면: 그 뒤에 생긴 설�
     $old = [IO.File]::ReadAllText($EnvFile)
     $add = ''
     if ($old -notmatch '(?m)^RISE_HOST_OS=') { $add += "RISE_HOST_OS=windows`n" }
-    if ($old -notmatch '(?m)^RISE_HOST_VAULT=') { $add += "RISE_HOST_VAULT=$(Join-Path $Dest vault)`n" }
+    if ($old -notmatch '(?m)^RISE_HOST_VAULT=') { $add += "RISE_HOST_VAULT=$Vault`n" }
     if ($add) { if ($old.Length -gt 0 -and -not $old.EndsWith("`n")) { $add = "`n" + $add }; [IO.File]::AppendAllText($EnvFile, $add, $Utf8) }
 } else {
     function Busy($p) { [bool](Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue) }

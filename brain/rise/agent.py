@@ -913,18 +913,7 @@ async def run(history, session=None, conv="", voice=False, model=MODEL, who=None
         when = datetime.fromtimestamp(t["next"]).strftime("%Y-%m-%d %H:%M") if t.get("next") else "-"
         return {"content": [{"type": "text", "text": f"Scheduled '{t['name']}' ({t['freq']} {t['time']}). Next run: {when}."}]}
 
-    @tool("google", "Call a Google REST API (Gmail, Drive, Calendar, Docs, Sheets, Slides, People/Contacts, Tasks) as one of "
-          "the user's connected Google accounts. GET reads run right away; POST/PATCH/PUT ask the user first; DELETE (permanent) "
-          "is not allowed, use trash endpoints instead. url must start with one of: https://gmail.googleapis.com/, "
-          "https://www.googleapis.com/drive/ (uploads: https://www.googleapis.com/upload/drive/), https://www.googleapis.com/calendar/, "
-          "https://docs.googleapis.com/, https://sheets.googleapis.com/, https://slides.googleapis.com/, "
-          "https://people.googleapis.com/, https://tasks.googleapis.com/. Gmail message bodies come back decoded as text. "
-          "For Docs/Sheets/Slides content you can also use Drive files/{id}/export with mimeType text/plain or text/csv.",
-          {"type": "object", "properties": {
-              "account": {"type": "string", "description": "email of the connected Google account"},
-              "method": {"type": "string", "enum": ["GET", "POST", "PATCH", "PUT"]},
-              "url": {"type": "string"}, "params": {"type": "object"}, "body": {"type": "object"}},
-           "required": ["account", "url"]})
+    @tool("google", plugins.GOOGLE_TOOL["description"], plugins.GOOGLE_TOOL["inputSchema"])
     async def google(a):
         try:
             out = await asyncio.to_thread(plugins.google_call, a["account"], a.get("method", "GET"), a["url"], a.get("params"), a.get("body"))
@@ -932,14 +921,7 @@ async def run(history, session=None, conv="", voice=False, model=MODEL, who=None
             return {"content": [{"type": "text", "text": f"실패: {e}"}], "is_error": True}
         return {"content": [{"type": "text", "text": out}]}
 
-    @tool("slack", "Call the Slack Web API as the user (their own account in their connected Slack workspace). method is a Slack "
-          "API method name such as search.messages, conversations.list, conversations.history, conversations.replies, users.info, "
-          "users.lookupByEmail, chat.postMessage, reactions.add. params are that method's arguments (channel, query, text, ts, limit…). "
-          "Reads (search.*, *.list, *.info, *.history, *.replies) run right away; posting or changing asks the user first; deleting "
-          "messages or files and admin methods are not allowed.",
-          {"type": "object", "properties": {"method": {"type": "string"}, "params": {"type": "object"},
-                                            "account": {"type": "string", "description": "which connected Slack account (part of its name); required when several are connected"}},
-           "required": ["method"]})
+    @tool("slack", plugins.SLACK_TOOL["description"], plugins.SLACK_TOOL["inputSchema"])
     async def slack(a):
         try:
             out = await asyncio.to_thread(plugins.slack_call, a["method"], a.get("params"), str(a.get("account") or ""))

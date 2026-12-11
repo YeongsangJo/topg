@@ -31,6 +31,7 @@ let enUI: [String: String] = [
     "음성 엔진 받기 실패 · 인터넷 확인": "Couldn't get the voice engine · check the internet",
     "음성 준비 완료 · 다시 눌러 말하기": "Voice ready · press again to talk", "뒤로": "Back", "앞으로": "Forward",
     "기본 브라우저에서 열기": "Open in Default Browser", "주소 또는 검색어": "Address or search", "패널 닫기": "Close Panel", "새 탭": "New Tab", "탭 닫기": "Close Tab", "새 브라우저 탭": "New Browser Tab", "새 터미널": "New Terminal",
+    "옮기지 못함: ": "Couldn't move: ", "같은 이름의 폴더가 이미 있음": "A folder with that name already exists", "이 폴더는 고를 수 없음": "This folder can't be used", "여기에 쓸 수 없음": "Can't write here",
     "RISE 시작 중…": "Starting RISE…", "첨부": "Attach", "선택": "Choose", "홈 폴더 안의 폴더를 골라 주세요": "Choose a folder inside your home folder", "Obsidian 기억 그래프": "Obsidian Memory Graph", "RISE 시작 중… Docker가 켜지면 자동으로 열림": "Waking RISE… it opens once Docker is up.", "Docker를 찾을 수 없음": "Docker not found",
     "[셸 종료됨. 아무 키나 누르면 새로 열기]": "[Shell exited. Press any key to start a new one]",
 ]
@@ -49,11 +50,14 @@ font:15px -apple-system;background:#0c0a09;color:#a8a29e"><div>\(tr(bundledRunti
 }
 
 // 지인 Mac에는 Homebrew가 없음: 받아쓰기 엔진(whisper-server)은 앱에 넣어 두고, 모델과 화면 조작 도구(Peekaboo)는 TOP G 폴더로 받음
-let riseHome = UserDefaults.standard.string(forKey: "riseDir") ?? NSHomeDirectory() + "/" + APP
+var riseHome = UserDefaults.standard.string(forKey: "riseDir") ?? NSHomeDirectory() + "/" + APP   // 처음 안내에서 옮길 수 있음 (place)
+/// 기억(Obsidian vault): 처음 안내에서 고른 곳, 아니면 TOP G 폴더 안의 vault
+var vaultHome: String { UserDefaults.standard.string(forKey: "vaultDir") ?? riseHome + "/vault" }
+var placeMoving = ""   // 옮기는 중인 것 (home·vault): 그동안 두뇌를 다시 켜지 않음 (옛 자리에서 켜지면 옮기던 파일을 씀)
 let whisperBin = Bundle.main.path(forResource: "whisper-server", ofType: nil)
     ?? ["/opt/homebrew/bin/whisper-server", "/usr/local/bin/whisper-server"].first { FileManager.default.isExecutableFile(atPath: $0) } ?? ""
-let whisperModel = riseHome + "/whisper/ggml-large-v3-turbo-q5_0.bin"   // 처음 말할 때 받음 (약 600MB)
-let vadModel = riseHome + "/whisper/ggml-silero-v5.1.2.bin"  // 말소리 구간만 받아쓰게 (조용한 곳에서 말을 지어내지 않게)
+var whisperModel: String { riseHome + "/whisper/ggml-large-v3-turbo-q5_0.bin" }   // 처음 말할 때 받음 (약 600MB)
+var vadModel: String { riseHome + "/whisper/ggml-silero-v5.1.2.bin" }  // 말소리 구간만 받아쓰게 (조용한 곳에서 말을 지어내지 않게)
 let whisperModelURL = URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin")!
 let vadModelURL = URL(string: "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin")!
 // Peekaboo: 명령이 판마다 달라서 확인한 판으로 고정 (공식 배포 파일, 받은 뒤 지문 확인)
@@ -1877,6 +1881,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
                 run("/bin/bash", [dir + "/mounts.sh"])
                 run(docker, ["compose", "--project-directory", dir, "up", "-d"])
             }
+        case "place": place(d["action"] as? String ?? "status")   // 처음 안내: TOP G 폴더·Obsidian vault 위치 보기·바꾸기
         case "panelClose": if panel != nil && panelOpen { closePanel() }   // 화면이 파일·컴퓨터 패널을 열 때: 오른쪽 패널은 하나씩
         case "obsidian": openObsidian(d["path"] as? String ?? "")
         case "reveal":  // 설정 › 데이터의 저장 위치: 폴더만 파인더로 엶 (앱·파일은 실행하지 않음)
@@ -2012,7 +2017,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     /// 예전 Docker 판이 같은 포트에 떠 있으면 그 컨테이너를 멈추고, 다른 프로그램이 쓰는 포트면 다음 빈 포트를 고름
     func prepareNative() {
         let fm = FileManager.default
-        for d in ["data", "vault", "trash", "connect", "share", "home/.claude"] { try? fm.createDirectory(atPath: riseHome + "/" + d, withIntermediateDirectories: true) }
+        for d in ["data", "trash", "connect", "share", "home/.claude"] { try? fm.createDirectory(atPath: riseHome + "/" + d, withIntermediateDirectories: true) }
+        try? fm.createDirectory(atPath: vaultHome, withIntermediateDirectories: true)
         UserDefaults.standard.set(riseHome, forKey: "riseDir")
         var port = riseURL.port ?? 8765
         func mine(_ p: Int) -> Bool {   // 이미 떠 있는 내 두뇌인가 (앱이 죽고 두뇌만 남은 경우: 그대로 씀)
@@ -2032,14 +2038,17 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     /// 두뇌 켜기 (Docker 없는 판): 앱 안의 실행 환경으로 바로 켬. 로그인·세션은 설치 폴더의 전용 홈(home)에만 둠:
     /// 사용자가 따로 쓰는 Claude Code·Codex와 섞이지 않고, 사용자의 API 키 같은 환경 변수도 넘기지 않음
     func startNativeBrain() {
-        guard let rt = bundledRuntime, brainProc?.isRunning != true else { return }
+        guard let rt = bundledRuntime, brainProc?.isRunning != true, placeMoving.isEmpty else { return }
         let fm = FileManager.default, home = riseHome, port = String(riseURL.port ?? 8765)
         // 스킬: 앱 안의 skills 를 전용 홈의 ~/.claude/skills 로 이어 둠 (Claude Code가 거기서 읽음. 앱을 새 판으로 바꾸면 따라감)
-        let link = home + "/home/.claude/skills", skills = bundledProgram + "/skills"
-        if (try? fm.destinationOfSymbolicLink(atPath: link)) != skills {
+        // ~/.agents/skills: ChatGPT(Codex)와 Gemini(Antigravity)는 Claude와 달리 여기서 스킬을 읽음 (2026-12-10: GPT·Gemini에게 스킬이 안 보였음)
+        let skills = bundledProgram + "/skills"
+        try? fm.createDirectory(atPath: home + "/home/.agents", withIntermediateDirectories: true)
+        for link in [home + "/home/.claude/skills", home + "/home/.agents/skills"] where (try? fm.destinationOfSymbolicLink(atPath: link)) != skills {
             if (try? fm.destinationOfSymbolicLink(atPath: link)) != nil { try? fm.removeItem(atPath: link) }   // 예전 판을 가리키는 연결만 지움
             try? fm.createSymbolicLink(atPath: link, withDestinationPath: skills)
         }
+        prepareKeychain(home + "/home")
         let log = home + "/brain.log"   // 두뇌가 찍는 글 (문제가 생기면 여기를 봄). 5MB를 넘으면 새로 시작
         if ((try? fm.attributesOfItem(atPath: log))?[.size] as? Int ?? 0) > 5_000_000 { try? fm.removeItem(atPath: log) }
         if !fm.fileExists(atPath: log) { fm.createFile(atPath: log, contents: nil) }
@@ -2048,13 +2057,182 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         p.currentDirectoryURL = URL(fileURLWithPath: home)
         p.environment = [
             "HOME": home + "/home", "HOST_HOME": NSHomeDirectory(), "HOST_DESKTOP": NSHomeDirectory() + "/Desktop", "USER": NSUserName(),
-            "RISE_HOME": home, "RISE_DATA": home + "/data", "RISE_VAULT": home + "/vault", "RISE_PROG": bundledProgram, "RISE_SKILLS": skills,
+            "RISE_HOME": home, "RISE_DATA": home + "/data", "RISE_VAULT": vaultHome, "RISE_PROG": bundledProgram, "RISE_SKILLS": skills,
             "RISE_NATIVE": "1", "RISE_BRAND": APP, "RISE_LANG": "en", "RISE_PORT": port, "RISE_BRAIN_PORT": port,
             "PATH": rt + "/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": NSTemporaryDirectory(), "LANG": "en_US.UTF-8", "TERM": "dumb",
         ]
         p.standardInput = FileHandle.nullDevice
         if let h = FileHandle(forWritingAtPath: log) { h.seekToEndOfFile(); p.standardOutput = h; p.standardError = h }
         do { try p.run(); brainProc = p; wakeProblem = "" } catch { wakeProblem = String(error.localizedDescription.prefix(160)) }
+    }
+
+    /// 전용 홈의 키체인. Claude Code 같은 프로그램은 로그인을 macOS 키체인에 둠 (/usr/bin/security). 두뇌는 전용 홈(HOME)으로
+    /// 돌아서, 그 홈에 키체인이 없으면 macOS가 "키체인을 찾을 수 없음" 창을 띄웠음 (2026-12-10 사용자: 설치할 때 키체인 경고).
+    /// 전용 홈에 TOP G만 쓰는 키체인(topg.keychain-db)을 두고 켤 때마다 창 없이 풀어 둠. login.keychain-db는 그것을 가리키는 바로가기:
+    /// macOS는 그 이름을 이 홈의 기본 키체인으로 읽지만, 진짜 login 이름의 키체인은 Mac 계정 암호로만 풀려서 (재부팅 뒤 암호 창) 바로가기로 둠.
+    /// 암호는 고정 (이 키체인은 TOP G 폴더 안에만 있고, 없으면 Claude Code가 같은 내용을 평문 파일에 둠).
+    /// 사용자의 로그인 키체인과 검색 목록은 건드리지 않음. 풀기 → 설정 순서 (잠긴 채로 설정을 바꾸면 macOS가 암호를 물음)
+    func prepareKeychain(_ h: String) {
+        let fm = FileManager.default, dir = h + "/Library/Keychains", kc = dir + "/topg.keychain-db", login = dir + "/login.keychain-db", pw = "topg"
+        let env = ["HOME": h, "PATH": "/usr/bin:/bin"]
+        try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        if !fm.fileExists(atPath: kc) { _ = capture("/usr/bin/security", ["create-keychain", "-p", pw, kc], env: env, timeout: 10) }
+        if (try? fm.destinationOfSymbolicLink(atPath: login)) != "topg.keychain-db" {
+            if fm.fileExists(atPath: login) { try? fm.trashItem(at: URL(fileURLWithPath: login), resultingItemURL: nil) }   // 예전 시험판이 만든 진짜 login 키체인
+            try? fm.createSymbolicLink(atPath: login, withDestinationPath: "topg.keychain-db")
+        }
+        _ = capture("/usr/bin/security", ["unlock-keychain", "-p", pw, kc], env: env, timeout: 10)   // 컴퓨터를 다시 켜면 잠겨 있음
+        _ = capture("/usr/bin/security", ["set-keychain-settings", kc], env: env, timeout: 10)   // 시간·잠자기로 잠기지 않게
+    }
+
+    // ---------- 저장 위치 (처음 안내의 place 단계) ----------
+    // 화면이 묻고(status) 바꾸라고(home·vault) 하면 Finder 창으로 폴더를 고르게 하고, 두뇌를 끄고 옮긴 뒤 다시 켬.
+    // 답은 늘 risePlace({home, vault, user, moving?, error?}). Docker 판(원본 RISE)은 답하지 않음 → 화면에 이 단계가 없음
+    func placeReply(_ extra: [String: Any] = [:]) {
+        let d = (["home": riseHome, "vault": vaultHome, "user": NSHomeDirectory()] as [String: Any]).merging(extra) { $1 }
+        let json = String(decoding: (try? JSONSerialization.data(withJSONObject: d)) ?? Data("{}".utf8), as: UTF8.self)
+        DispatchQueue.main.async { self.web.evaluateJavaScript("window.risePlace && risePlace(\(json))") }
+    }
+
+    func place(_ action: String) {
+        guard bundledRuntime != nil else { return }
+        guard action == "home" || action == "vault", placeMoving.isEmpty else { placeReply(placeMoving.isEmpty ? [:] : ["moving": placeMoving]); return }
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.canCreateDirectories = true
+        p.allowsMultipleSelection = false
+        p.prompt = tr("선택")
+        p.message = action == "home" ? APP : "Obsidian vault"
+        p.directoryURL = URL(fileURLWithPath: ((action == "home" ? riseHome : vaultHome) as NSString).deletingLastPathComponent)
+        p.beginSheetModal(for: window) { r in
+            guard r == .OK, let u = p.url else { self.placeReply(); return }
+            if action == "home" { self.moveHome(into: u.path) } else { self.moveVault(to: u.path) }
+        }
+    }
+
+    /// 고른 폴더가 쓸 수 있는 곳인지. 안 되면 화면에 보일 까닭
+    func placeProblem(_ dest: String, from: String) -> String? {
+        let fm = FileManager.default, parent = (dest as NSString).deletingLastPathComponent
+        if dest == "/" || dest == NSHomeDirectory() || dest.hasPrefix(from + "/") || from.hasPrefix(dest + "/") { return tr("이 폴더는 고를 수 없음") }
+        if !fm.isWritableFile(atPath: fm.fileExists(atPath: dest) ? dest : parent) { return tr("여기에 쓸 수 없음") }
+        return nil
+    }
+
+    /// TOP G 폴더 옮기기: 고른 폴더 안에 'TOP G' 폴더로 (이미 이름이 TOP G인 빈 폴더를 골랐으면 거기로). 로그인·대화·설정·기억이 같이 감
+    func moveHome(into picked: String) {
+        let fm = FileManager.default, old = (riseHome as NSString).standardizingPath
+        var dest = (picked as NSString).standardizingPath
+        let empty = ((try? fm.contentsOfDirectory(atPath: dest)) ?? ["x"]).filter { $0 != ".DS_Store" }.isEmpty
+        if !((dest as NSString).lastPathComponent == APP && empty) { dest = (dest as NSString).appendingPathComponent(APP) }
+        if dest == old { placeReply(); return }
+        if let why = placeProblem(dest, from: old) { placeReply(["error": why]); return }
+        if fm.fileExists(atPath: dest) && !(((try? fm.contentsOfDirectory(atPath: dest)) ?? ["x"]).filter { $0 != ".DS_Store" }.isEmpty) {
+            placeReply(["error": tr("같은 이름의 폴더가 이미 있음")]); return
+        }
+        let oldVault = vaultHome
+        placeMoving = "home"
+        placeReply(["moving": "home"])
+        DispatchQueue.global().async {
+            self.stopBrainAndWait()
+            var err = ""
+            do { try self.relocate(old, dest) } catch { err = error.localizedDescription }
+            DispatchQueue.main.async {
+                if err.isEmpty {
+                    riseHome = dest
+                    UserDefaults.standard.set(dest, forKey: "riseDir")
+                    if let v = UserDefaults.standard.string(forKey: "vaultDir"), v.hasPrefix(old + "/") { UserDefaults.standard.set(dest + v.dropFirst(old.count), forKey: "vaultDir") }
+                    if oldVault != vaultHome { self.forgetObsidianVault(oldVault) }
+                }
+                self.restartAfterPlace(err)
+            }
+        }
+    }
+
+    /// Obsidian vault 옮기기: 지금 기억을 고른 폴더에 합침 (같은 이름의 파일은 고른 폴더 것을 둠). 기본 자리(TOP G/vault)였으면 옛 것은 휴지통으로
+    func moveVault(to picked: String) {
+        let fm = FileManager.default, old = (vaultHome as NSString).standardizingPath, dest = (picked as NSString).standardizingPath
+        let home = (riseHome as NSString).standardizingPath, inside = home + "/vault"
+        if dest == old { placeReply(); return }
+        if let why = placeProblem(dest, from: old) { placeReply(["error": why]); return }
+        if dest == home || (dest.hasPrefix(home + "/") && dest != inside) { placeReply(["error": tr("이 폴더는 고를 수 없음")]); return }   // 로그인·설정이 있는 곳
+        placeMoving = "vault"
+        placeReply(["moving": "vault"])
+        DispatchQueue.global().async {
+            self.stopBrainAndWait()
+            var err = ""
+            do {
+                try self.merge(old, into: dest)
+                if old == inside { try fm.trashItem(at: URL(fileURLWithPath: old), resultingItemURL: nil) }   // 사용자가 고른 다른 vault였으면 그대로 둠
+            } catch { err = error.localizedDescription }
+            DispatchQueue.main.async {
+                if err.isEmpty {
+                    if dest == inside { UserDefaults.standard.removeObject(forKey: "vaultDir") } else { UserDefaults.standard.set(dest, forKey: "vaultDir") }
+                    if old == inside { self.forgetObsidianVault(old) }
+                }
+                self.restartAfterPlace(err)
+            }
+        }
+    }
+
+    /// 같은 디스크면 이름만 바꿈 (바로 끝남). 다른 디스크면 복사한 뒤 옛 것을 휴지통으로 (복사가 실패하면 복사본을 휴지통으로, 옛 것은 그대로)
+    func relocate(_ old: String, _ dest: String) throws {
+        let fm = FileManager.default, parent = (dest as NSString).deletingLastPathComponent
+        try fm.createDirectory(atPath: parent, withIntermediateDirectories: true)
+        if fm.fileExists(atPath: dest) { try fm.removeItem(atPath: dest) }   // 위에서 비어 있는 것만 통과시킴
+        let vol = { (p: String) in (try? URL(fileURLWithPath: p).resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject }
+        if let a = vol(old), let b = vol(parent), a.isEqual(b) { try fm.moveItem(atPath: old, toPath: dest); return }
+        do { try fm.copyItem(atPath: old, toPath: dest) } catch {
+            try? fm.trashItem(at: URL(fileURLWithPath: dest), resultingItemURL: nil)
+            throw error
+        }
+        try fm.trashItem(at: URL(fileURLWithPath: old), resultingItemURL: nil)
+    }
+
+    /// 폴더 합치기: 없는 것만 복사 (같은 이름의 파일은 받는 쪽 것을 둠, 폴더는 안으로 들어가 합침)
+    func merge(_ src: String, into dst: String) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(atPath: dst, withIntermediateDirectories: true)
+        for name in try fm.contentsOfDirectory(atPath: src) {
+            let s = src + "/" + name, d = dst + "/" + name
+            var sd: ObjCBool = false, dd: ObjCBool = false
+            let srcDir = fm.fileExists(atPath: s, isDirectory: &sd) && sd.boolValue && (try? fm.destinationOfSymbolicLink(atPath: s)) == nil
+            let there = fm.fileExists(atPath: d, isDirectory: &dd) || (try? fm.destinationOfSymbolicLink(atPath: d)) != nil
+            if !there { try fm.copyItem(atPath: s, toPath: d) } else if srcDir && dd.boolValue { try merge(s, into: d) }
+        }
+    }
+
+    /// 두뇌를 끄고 끝날 때까지 기다림 (5초 넘으면 강제로)
+    func stopBrainAndWait() {
+        guard let p = brainProc, p.isRunning else { return }
+        p.terminate()
+        for _ in 0..<50 where p.isRunning { usleep(100_000) }
+        if p.isRunning { kill(p.processIdentifier, SIGKILL); p.waitUntilExit() }
+    }
+
+    /// 옮긴 뒤(또는 실패한 뒤) 두뇌를 새 자리에서 다시 켜고, 답할 때 화면에 알림
+    func restartAfterPlace(_ err: String) {
+        placeMoving = ""
+        let port = riseURL.port
+        prepareNative()
+        if riseURL.port != port { web.load(URLRequest(url: riseURL)); return }   // 다른 포트로 켜짐: 새 주소로 다시 엶 (화면이 이어서 보여 줌)
+        DispatchQueue.global().async {
+            for _ in 0..<60 where !capture("/usr/bin/curl", ["-s", "-m", "1", riseURL.absoluteString + "/api/info"]).0.contains("\"native\":true") { usleep(500_000) }
+            self.placeReply(err.isEmpty ? [:] : ["error": tr("옮기지 못함: ") + err])
+        }
+    }
+
+    /// Obsidian 목록에서 옛 vault 자리를 지움 (Obsidian이 켜져 있으면 건드리지 않음: 켜진 Obsidian이 자기 목록으로 다시 씀)
+    func forgetObsidianVault(_ path: String) {
+        guard NSRunningApplication.runningApplications(withBundleIdentifier: "md.obsidian").isEmpty else { return }
+        let conf = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/obsidian/obsidian.json")
+        guard var root = (try? JSONSerialization.jsonObject(with: Data(contentsOf: conf))) as? [String: Any],
+              var v = root["vaults"] as? [String: Any] else { return }
+        let gone = v.filter { (($0.value as? [String: Any])?["path"] as? String).map { ($0 as NSString).standardizingPath } == (path as NSString).standardizingPath }.map(\.key)
+        guard !gone.isEmpty else { return }
+        gone.forEach { v.removeValue(forKey: $0) }
+        root["vaults"] = v
+        try? JSONSerialization.data(withJSONObject: root).write(to: conf, options: .atomic)
     }
 
     func selfInstall() -> Bool {

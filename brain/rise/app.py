@@ -270,9 +270,9 @@ def logo():
     return FileResponse(Path(__file__).parent / "logo.png", headers={"Cache-Control": "max-age=86400"})
 
 
-# 화면 제목 글꼴: display(-bold).ttf. 주인의 RISE에는 911 Porscha(비상업 라이선스)가 있어 그것을, 공개판 TOP G에는 무료 글꼴
-# Anybody(OFL, 폭 140으로 고정한 사본 topg-display*.ttf)를 줌. 화면은 한 이름만 부름
-DISPLAY = {"display.ttf": ("911porschav3-tall.ttf", "topg-display.ttf"), "display-bold.ttf": ("911porschav3bold-tall.ttf", "topg-display-bold.ttf")}
+# 영어 글꼴 (제목·메뉴·로고): Audiowide(OFL)를 가로 1.3배로 늘리고 소문자를 대문자 모양으로 그린 사본 topg-display.ttf 하나.
+# 2026-12-10 사용자 결정: 앱·영상의 영어 글꼴은 모두 이것 (옛 911 Porscha·Anybody는 지움). 예전 화면이 부르는 이름도 같은 파일로
+DISPLAY = {"display.ttf": ("topg-display.ttf",), "display-bold.ttf": ("topg-display.ttf",), "mark.ttf": ("topg-display.ttf",)}
 
 
 @app.get("/fonts/{name}")
@@ -284,7 +284,7 @@ def font(name: str):
     f = fonts / name
     if f.suffix not in (".woff", ".woff2", ".ttf", ".otf") or not f.is_file():
         raise HTTPException(404)
-    return FileResponse(f, headers={"Cache-Control": "max-age=86400"})
+    return FileResponse(f, headers={"Cache-Control": "no-cache"})  # 글꼴을 바꾸면 바로 보이게 (하루 기억하게 했더니 옛 글꼴이 계속 보였음)
 
 
 @app.get("/icons/{name}")  # 플러그인 공식 로고
@@ -1548,13 +1548,18 @@ async def vm_ask(req: Request):
     전체 허용 대화는 묻지 않음."""
     need_json(req)
     body = await req.json()
-    cid, inp = str(body.get("chat") or ""), body.get("input") or {}
+    return await ask_card(str(body.get("chat") or ""), agent.VM_TOOL, body.get("input") or {})
+
+
+async def ask_card(cid, tool, inp):
+    """GPT·Gemini 도구(mcp_computer.py)를 쓰기 전 승인 카드: Claude의 승인과 같은 카드를 이 대화에 띄우고 답을 기다림.
+    전체 허용 대화는 묻지 않음. 대화가 없으면(물어볼 곳이 없음) 거절."""
     chat = chats.CHATS.get(cid)
     if cid in agent.FULL or not chat:
         return {"ok": cid in agent.FULL}
     rid = uuid.uuid4().hex
     agent.PENDING[rid] = asyncio.get_running_loop().create_future()
-    chat.publish({"type": "approve", "id": rid, "tool": agent.VM_TOOL, "input": inp, "always": True})
+    chat.publish({"type": "approve", "id": rid, "tool": tool, "input": inp, "always": True})
     try:
         answer = await asyncio.wait_for(agent.PENDING[rid], 600)
     except asyncio.TimeoutError:
@@ -1565,6 +1570,95 @@ async def vm_ask(req: Request):
     if answer == "always":
         agent.FULL.add(cid)
     return {"ok": answer in ("allow", "always"), "answer": answer}
+
+
+def tool_text(text, error=True):
+    return {"content": [{"type": "text", "text": text}], "isError": error}
+
+
+REFUSED = {"deny": "the user declined this action; do not retry it, ask them what to do",
+           "timeout": "no approval for this action (no answer in 10 minutes)"}
+
+
+# ---------- GPT·Gemini에게 연결된 플러그인 (Claude는 플러그인 MCP 서버를 직접 받음) ----------
+@app.get("/api/plugins/mcp-tools")
+async def plugin_mcp_tools():
+    """연결된 원격 MCP 플러그인(Notion 등)의 도구: mcp_computer.py가 GPT·Gemini에게 대신 보여 줌."""
+    return {"tools": await asyncio.to_thread(plugins.proxy_tools)}
+
+
+@app.post("/api/chats/{cid}/direct")
+async def chat_direct_call(cid: str, req: Request):
+    """GPT·Gemini의 google·slack 도구: Claude와 같은 규칙 (Google GET·Slack 읽기는 바로, 그 밖은 승인 카드 뒤)."""
+    need_json(req)
+    b = await req.json()
+    name, a = str(b.get("tool") or ""), b.get("arguments") or {}
+    if name == "google":
+        read = str(a.get("method", "GET")).upper() == "GET"
+    elif name == "slack" and plugins.SLACK_DIRECT:
+        read = plugins.slack_read(str(a.get("method", "")))
+    else:
+        return tool_text(f"unknown tool {name}")
+    if not read:
+        r = await ask_card(cid, f"mcp__mac__{name}", a)
+        if not r.get("ok"):
+            return tool_text(REFUSED.get(r.get("answer"), "this action needs the user's approval, which this chat cannot ask for"))
+    try:
+        if name == "google":
+            out = await asyncio.to_thread(plugins.google_call, str(a.get("account") or ""), str(a.get("method") or "GET"), str(a.get("url") or ""), a.get("params"), a.get("body"))
+        else:
+            out = await asyncio.to_thread(plugins.slack_call, str(a.get("method") or ""), a.get("params"), str(a.get("account") or ""))
+    except Exception as e:
+        return tool_text(f"실패: {e}")
+    return tool_text(out, False)
+
+
+@app.post("/api/chats/{cid}/plugin-call")
+async def chat_plugin_call(cid: str, req: Request):
+    """GPT·Gemini가 플러그인 도구를 부름. 읽기 도구는 바로, 바꾸는 도구(게시·승인·삭제 등)는 Claude처럼 승인 카드 뒤에."""
+    need_json(req)
+    b = await req.json()
+    pid, name, args = str(b.get("plugin") or ""), str(b.get("tool") or ""), b.get("arguments") or {}
+    if pid not in plugins.BY_ID:
+        return tool_text(f"unknown plugin {pid}")
+    full = f"mcp__{pid}__{name}"
+    if not await asyncio.to_thread(plugins.read_only, full):
+        r = await ask_card(cid, full, args)
+        if not r.get("ok"):
+            return tool_text(REFUSED.get(r.get("answer"), "this action needs the user's approval, which this chat cannot ask for"))
+    try:
+        return await asyncio.to_thread(plugins.call_tool, pid, name, args)
+    except Exception as e:
+        return tool_text(f"failed: {e}")
+
+
+@app.post("/api/chats/{cid}/plugin-file")
+async def chat_plugin_file(cid: str, req: Request):
+    """GPT·Gemini의 plugin_file: 플러그인 결과물(콘텐츠·슬라이드 주소)을 그 플러그인 로그인으로 받아 Share 폴더에 둠."""
+    need_json(req)
+    b = await req.json()
+    try:
+        path, kind, size = await asyncio.to_thread(plugins.download, str(b.get("plugin") or ""), str(b.get("url") or ""), agent.SHARE)
+    except Exception as e:
+        return tool_text(f"failed: {e}")
+    return tool_text(f"saved {path} ({kind}, {size // 1024} KB). Show it with ![caption]({path})", False)
+
+
+@app.post("/api/chats/{cid}/plugin-upload")
+async def chat_plugin_upload(cid: str, req: Request):
+    """GPT·Gemini의 plugin_upload: 이 컴퓨터의 파일을 플러그인에 올림 (Claude처럼 승인 뒤, 비밀 파일은 보내지 않음)."""
+    need_json(req)
+    b = await req.json()
+    path = str(b.get("path") or "")
+    if agent.RULES.secret(path, "/"):
+        return tool_text("failed: this file cannot be sent")
+    r = await ask_card(cid, "mcp__mac__plugin_upload", b)
+    if not r.get("ok"):
+        return tool_text(REFUSED.get(r.get("answer"), "this action needs the user's approval, which this chat cannot ask for"))
+    try:
+        return tool_text(await asyncio.to_thread(plugins.upload, str(b.get("plugin") or ""), path, str(b.get("title") or "")), False)
+    except Exception as e:
+        return tool_text(f"failed: {e}")
 
 
 @app.post("/api/vm/mac/first-run")

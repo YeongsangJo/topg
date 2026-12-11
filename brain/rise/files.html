@@ -3,14 +3,14 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Files</title>
 <style>
-  @font-face { font-family:"RISE Porsche"; src:url(/fonts/display-bold.ttf) format("truetype"); font-weight:700; unicode-range:U+0000-001F, U+0021-003E, U+0040-009F, U+00A1-00FF; }
+  @font-face { font-family:"TopG Display"; src:url(/fonts/topg-display.ttf) format("truetype"); font-weight:700; unicode-range:U+0000-001F, U+0021-009F, U+00A1-00FF; }
   :root { --bg:#fff; --fg:#111; --line:#e5e5e5; --mute:#777; --hover:#f2f2f2; --bubble:#f4f4f4; }
   * { box-sizing:border-box; }
   html, body { height:100%; margin:0; }
   body { background:var(--bg); color:var(--fg); font:14px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif; display:flex; flex-direction:column; -webkit-font-smoothing:antialiased; }
   button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; padding:0; }
   .bar { flex:none; height:56px; display:flex; align-items:center; gap:8px; padding:0 10px 0 14px; border-bottom:1px solid var(--line); }
-  .bar h2 { margin:0; font:700 15px "RISE Porsche", sans-serif; letter-spacing:.08em; text-transform:uppercase; flex:none; }
+  .bar h2 { margin:0; font:700 15px "TopG Display", sans-serif; letter-spacing:.08em; text-transform:uppercase; flex:none; }
   .bar input { flex:1; min-width:0; height:32px; border:1px solid var(--line); border-radius:3px; background:none; color:inherit; padding:0 10px; font:inherit; outline:none; }
   .ib { width:32px; height:32px; border-radius:6px; display:flex; align-items:center; justify-content:center; flex:none; color:var(--mute); }
   .ib:hover { background:var(--hover); color:var(--fg); } .ib svg { width:18px; height:18px; }
@@ -31,7 +31,7 @@
   body.embed .bar, body.embed #back, body.embed #vadd { display:none; }
   .vhead { flex:none; display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid var(--line); }
   .vhead .nm { flex:1; min-width:0; overflow-wrap:anywhere; font-weight:600; }
-  .pill { height:30px; padding:0 12px; border:1px solid var(--line); border-radius:3px; font:700 12px "RISE Porsche", sans-serif; letter-spacing:.08em; text-transform:uppercase; flex:none; }
+  .pill { height:30px; padding:0 12px; border:1px solid var(--line); border-radius:3px; font:700 12px "TopG Display", sans-serif; letter-spacing:.08em; text-transform:uppercase; flex:none; }
   .pill:hover { background:var(--hover); } .pill.primary { background:var(--fg); color:var(--bg); border-color:var(--fg); }
   .vbody { flex:1; min-height:0; overflow:auto; display:flex; }
   .vbody > img, .vbody > video { max-width:100%; max-height:100%; margin:auto; object-fit:contain; }

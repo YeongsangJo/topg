@@ -344,6 +344,12 @@ namespace TopG
                 foreach (var (hostDir, inBrain) in rwDirs)
                     lines.Add($"      - '{hostDir.Replace("'", "''").Replace("$", "$$")}:{inBrain.Replace("'", "''").Replace("$", "$$")}'");
                 if (lines.Count == head) lines.RemoveAt(head - 1);   // 연결할 폴더가 없으면 volumes 줄도 뺌
+                // 설치 폴더를 연결된 폴더 안(문서·바탕화면 등)으로 옮겼으면 그 자리를 빈 폴더로 덮음: secrets.env·.env가 두뇌에 보이지 않게
+                var desk = Environment.GetFolderPath(Environment.SpecialFolder.Desktop).TrimEnd('\\');
+                var rd = Full(Config.RiseDir);
+                var seen = Inside(rd, desk) ? "/host/Desktop" + rd.Substring(desk.Length).Replace('\\', '/')
+                         : Inside(rd, home.FullName) && Path.GetDirectoryName(rd).TrimEnd('\\') != home.FullName.TrimEnd('\\') ? "/host" + rd.Substring(home.FullName.TrimEnd('\\').Length).Replace('\\', '/') : "";
+                if (seen != "") { lines.Add("    tmpfs:"); lines.Add($"      - '{seen.Replace("'", "''").Replace("$", "$$")}:ro,size=1k'"); }
                 if (lines.Count == 3) { if (File.Exists(path)) File.Delete(path); return; }   // 적을 것이 없음
                 File.WriteAllText(path, string.Join("\n", lines) + "\n", new System.Text.UTF8Encoding(false));
             }
@@ -359,6 +365,7 @@ namespace TopG
                     try { BeginInvoke((Action)(() => web.CoreWebView2?.Navigate(RiseURL))); } catch { }
                     return true;
                 }
+                if (placeMoving != "") { Thread.Sleep(2000); return false; }   // TOP G 폴더·기억을 옮기는 중: 옛 자리로 두뇌를 켜지 않음 (끝나면 옮긴 쪽이 켬)
                 if (!File.Exists(DockerDesktop)) { SetWake("Docker가 설치되어 있지 않음", "setup"); Thread.Sleep(5000); return false; }
                 try { if (Process.GetProcessesByName("Docker Desktop").Length == 0) Process.Start(DockerDesktop); } catch { }
                 if (Run(DockerCli, "info", 30000, out _) != 0)
@@ -502,9 +509,169 @@ namespace TopG
                         default: voice.StopListening(false); break;
                     }
                     break;
+                case "place": Place(d.Get("action", "status")); break;   // 처음 안내: TOP G 폴더·Obsidian vault 위치 보기·바꾸기
                 case "macvm": case "cookies": case "logins": case "panelClose": break;   // Mac 앱만 하는 일: Windows에서는 아무 일도 안 함 (빈 알림을 띄우지 않음)
                 default: if (d.Get("title", "") != "" || d.Get("body", "") != "") Notify(d.Get("title", Tr.APP), d.Get("body")); break;   // 모르는 종류에 내용이 없으면 알림을 띄우지 않음
             }
+        }
+
+        // ---------- 저장 위치 (처음 안내의 place 단계) ----------
+        // 화면이 묻고(status) 바꾸라고(home·vault) 하면 폴더 고르기 창을 띄우고, 두뇌를 멈춰 옮긴 뒤 다시 켬.
+        // 답은 늘 risePlace({home, vault, user, moving?, error?}). Mac 앱과 같은 일 (기억 폴더는 .env의 RISE_VAULT_DIR로 연결)
+        static volatile string placeMoving = "";   // 옮기는 중인 것 (home·vault)
+        static string UserHome => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\');
+        static string Full(string p) { try { return Path.GetFullPath(p).TrimEnd('\\'); } catch { return p ?? ""; } }
+        static bool SamePath(string a, string b) => string.Equals(Full(a), Full(b), StringComparison.OrdinalIgnoreCase);
+        static bool Inside(string p, string dir) => Full(p).StartsWith(Full(dir) + "\\", StringComparison.OrdinalIgnoreCase);
+        static bool EmptyDir(string p) { try { return !Directory.Exists(p) || !Directory.EnumerateFileSystemEntries(p).Any(e => !Path.GetFileName(e).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)); } catch { return false; } }
+
+        /// 설치 폴더의 .env 한 줄 읽기·바꾸기 (다른 줄은 그대로, BOM 없이: Docker가 첫 줄을 못 읽음)
+        static string EnvGet(string dir, string key)
+        {
+            try { foreach (var l in File.ReadAllLines(Path.Combine(dir, ".env"))) if (l.StartsWith(key + "=")) return l.Substring(key.Length + 1).Trim(); } catch { }
+            return "";
+        }
+        static void EnvSet(string dir, string key, string value)
+        {
+            var f = Path.Combine(dir, ".env");
+            var lines = File.Exists(f) ? File.ReadAllLines(f).ToList() : new List<string>();
+            var i = lines.FindIndex(l => l.StartsWith(key + "="));
+            if (value == null) { if (i >= 0) lines.RemoveAt(i); }
+            else if (i >= 0) lines[i] = key + "=" + value; else lines.Add(key + "=" + value);
+            File.WriteAllText(f, string.Join("\n", lines) + "\n", new System.Text.UTF8Encoding(false));
+        }
+        static string VaultDir() { var v = EnvGet(Config.RiseDir, "RISE_VAULT_DIR"); return v != "" ? Full(v) : Full(Path.Combine(Config.RiseDir, "vault")); }
+
+        void PlaceReply(string extra = "") =>
+            Js("window.risePlace && risePlace({home: " + Json.Str(Full(Config.RiseDir)) + ", vault: " + Json.Str(VaultDir()) + ", user: " + Json.Str(UserHome) + extra + "})");
+
+        void Place(string action)
+        {
+            if (action != "home" && action != "vault" || placeMoving != "") { PlaceReply(placeMoving != "" ? ", moving: " + Json.Str(placeMoving) : ""); return; }
+            BeginInvoke((Action)(() =>
+            {
+                string picked = "";
+                using (var dlg = new FolderBrowserDialog { ShowNewFolderButton = true, Description = action == "home" ? Tr.APP : "Obsidian vault",
+                                                           SelectedPath = Path.GetDirectoryName(action == "home" ? Full(Config.RiseDir) : VaultDir()) ?? UserHome })
+                    if (dlg.ShowDialog(this) == DialogResult.OK) picked = dlg.SelectedPath;
+                if (picked == "") { PlaceReply(); return; }
+                if (action == "home") MoveHome(picked); else MoveVault(picked);
+            }));
+        }
+
+        /// 고른 폴더가 쓸 수 있는 곳인지. 안 되면 화면에 보일 까닭
+        static string PlaceProblem(string dest, string from)
+        {
+            if (Path.GetPathRoot(dest) == dest || SamePath(dest, UserHome) || Inside(dest, from) || Inside(from, dest)) return Tr.T("이 폴더는 고를 수 없음");
+            try
+            {
+                var at = Directory.Exists(dest) ? dest : Path.GetDirectoryName(dest);
+                var probe = Path.Combine(at, ".topg-write-" + Guid.NewGuid().ToString("N"));
+                File.WriteAllText(probe, ""); File.Delete(probe);
+            }
+            catch { return Tr.T("여기에 쓸 수 없음"); }
+            return null;
+        }
+
+        /// TOP G 폴더 옮기기: 고른 폴더 안에 'TOP G' 폴더로 (이미 이름이 TOP G인 빈 폴더를 골랐으면 거기로). 대화·설정·기억이 같이 감
+        void MoveHome(string picked)
+        {
+            var old = Full(Config.RiseDir);
+            var dest = Full(picked);
+            if (!(Path.GetFileName(dest).Equals(Tr.APP, StringComparison.OrdinalIgnoreCase) && EmptyDir(dest))) dest = Path.Combine(dest, Tr.APP);
+            if (SamePath(dest, old)) { PlaceReply(); return; }
+            var why = PlaceProblem(dest, old);
+            if (why == null && !EmptyDir(dest)) why = Tr.T("같은 이름의 폴더가 이미 있음");
+            if (why != null) { PlaceReply(", error: " + Json.Str(why)); return; }
+            placeMoving = "home";
+            PlaceReply(", moving: 'home'");
+            Task.Run(() =>
+            {
+                string err = "";
+                try
+                {
+                    if (Run(DockerCli, $"compose --project-directory \"{old}\" stop", 5 * 60000, out var e) != 0) throw new Exception(e.Trim().Split('\n').LastOrDefault());
+                    Relocate(old, dest);
+                    Config.Set("riseDir", dest);
+                    var vd = EnvGet(dest, "RISE_VAULT_DIR");
+                    if (vd != "" && Inside(vd, old)) EnvSet(dest, "RISE_VAULT_DIR", dest + Full(vd).Substring(old.Length));
+                    EnvSet(dest, "RISE_HOST_VAULT", VaultDir());   // 두뇌가 화면에 보이는 기억 위치
+                    if (EnvGet(dest, "RISE_OBSIDIAN_ID") != "") EnvSet(dest, "RISE_OBSIDIAN_ID", "");   // Obsidian 목록의 옛 자리: Obsidian 버튼이 새 자리를 다시 등록
+                }
+                catch (Exception x) { err = x.Message; }
+                RestartAfterPlace(err);
+            });
+        }
+
+        /// Obsidian vault 옮기기: 지금 기억을 고른 폴더에 합침 (같은 이름의 파일은 고른 폴더 것을 둠). 기본 자리(TOP G\vault)였으면 옛 것은 휴지통으로
+        void MoveVault(string picked)
+        {
+            var home = Full(Config.RiseDir);
+            var inside = Path.Combine(home, "vault");
+            var old = VaultDir();
+            var dest = Full(picked);
+            if (SamePath(dest, old)) { PlaceReply(); return; }
+            var why = PlaceProblem(dest, old);
+            if (why == null && (SamePath(dest, home) || Inside(dest, home) && !SamePath(dest, inside))) why = Tr.T("이 폴더는 고를 수 없음");   // 설정·대화가 있는 곳
+            if (why != null) { PlaceReply(", error: " + Json.Str(why)); return; }
+            placeMoving = "vault";
+            PlaceReply(", moving: 'vault'");
+            Task.Run(() =>
+            {
+                string err = "";
+                try
+                {
+                    if (Run(DockerCli, $"compose --project-directory \"{home}\" stop rise", 5 * 60000, out var e) != 0) throw new Exception(e.Trim().Split('\n').LastOrDefault());
+                    Merge(old, dest);
+                    if (SamePath(old, inside)) Recycle(old);   // 사용자가 고른 다른 vault였으면 그대로 둠
+                    EnvSet(home, "RISE_VAULT_DIR", SamePath(dest, inside) ? null : dest);
+                    EnvSet(home, "RISE_HOST_VAULT", VaultDir());
+                    EnvSet(home, "RISE_OBSIDIAN_ID", "");
+                }
+                catch (Exception x) { err = x.Message; }
+                RestartAfterPlace(err);
+            });
+        }
+
+        /// 같은 드라이브면 이름만 바꿈. 다른 드라이브면 복사한 뒤 옛 것을 휴지통으로 (복사가 실패하면 복사본을 휴지통으로, 옛 것은 그대로)
+        static void Relocate(string old, string dest)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(dest));
+            if (Directory.Exists(dest)) Directory.Delete(dest, true);   // 위에서 비어 있는 것만 통과시킴
+            if (string.Equals(Path.GetPathRoot(old), Path.GetPathRoot(dest), StringComparison.OrdinalIgnoreCase)) { Directory.Move(old, dest); return; }
+            try { Merge(old, dest); }
+            catch { try { Recycle(dest); } catch { } throw; }
+            Recycle(old);
+        }
+
+        /// 폴더 합치기: 없는 것만 복사 (같은 이름의 파일은 받는 쪽 것을 둠, 폴더는 안으로 들어가 합침)
+        static void Merge(string src, string dst)
+        {
+            Directory.CreateDirectory(dst);
+            foreach (var f in Directory.GetFiles(src))
+            {
+                var d = Path.Combine(dst, Path.GetFileName(f));
+                if (!File.Exists(d) && !Directory.Exists(d)) File.Copy(f, d);
+            }
+            foreach (var sub in Directory.GetDirectories(src))
+            {
+                if ((new DirectoryInfo(sub).Attributes & FileAttributes.ReparsePoint) != 0) continue;   // 바로가기 폴더는 따라가지 않음
+                var d = Path.Combine(dst, Path.GetFileName(sub));
+                if (!File.Exists(d)) Merge(sub, d);
+            }
+        }
+
+        static void Recycle(string dir) =>
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(dir, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+
+        /// 옮긴 뒤(또는 실패한 뒤) 두뇌를 새 자리에서 다시 켜고, 답할 때 화면에 알림
+        void RestartAfterPlace(string err)
+        {
+            placeMoving = "";
+            WriteMounts();
+            Run(DockerCli, $"compose --project-directory \"{Config.RiseDir}\" up -d", 10 * 60000, out _);
+            for (int i = 0; i < 60 && Brain.GetText("api/settings") == null; i++) Thread.Sleep(2000);
+            PlaceReply(err == "" ? "" : ", error: " + Json.Str(Tr.T("옮기지 못함: ") + err));
         }
 
         static void Result(string id, string text, string image, bool error) =>
@@ -709,7 +876,7 @@ namespace TopG
             }
             string vault;
             try { vault = Path.GetFullPath(path).TrimEnd('\\'); } catch { vault = ""; }
-            if (vault == "" || !Directory.Exists(vault)) vault = Path.Combine(Config.RiseDir, "vault");  // 예전 설치: 두뇌가 이 PC의 경로를 모름
+            if (vault == "" || !Directory.Exists(vault)) vault = VaultDir();  // 예전 설치: 두뇌가 이 PC의 경로를 모름 (처음 안내에서 고른 vault면 그 자리)
             var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             bool installed = File.Exists(Path.Combine(local, @"Programs\Obsidian\Obsidian.exe"))
                 || File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Obsidian\Obsidian.exe"))

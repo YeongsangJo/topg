@@ -16,7 +16,7 @@ Each license text travels with the component (the path in the last column) unles
 | xterm.js | MIT | `app/term/LICENSE-xterm` |
 | noVNC | MPL-2.0 | `brain/rise/novnc/COPYRIGHT` |
 | React, StyleX, Astryx (Meta) in `brain/rise/ui-dist` | MIT | https://github.com/facebook/react, https://github.com/facebook/stylex, https://github.com/meta/astryx |
-| Anybody font (renamed `topg-display`, width fixed at 140, lowercase drawn as capitals) | SIL OFL 1.1 | `brain/rise/fonts/LICENSE-anybody-OFL.txt` |
+| Audiowide font by Astigmatic (renamed `TopG Display` / `topg-display.ttf`: stretched 1.3x wide, lowercase drawn as capitals, hinting removed) | SIL OFL 1.1 | `brain/rise/fonts/LICENSE-audiowide-OFL.txt` |
 
 ### FFmpeg (GPL)
 

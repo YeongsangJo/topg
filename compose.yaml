@@ -27,13 +27,14 @@ services:
         required: false
     volumes:
       - ${HOST_DESKTOP}:${HOST_HOME}/Desktop  # 바탕화면: 읽기는 자유, 바꾸는 건 승인 뒤에만
-      - ./vault:${RISE_HOME}/vault           # 기억(vault)
+      - ${RISE_VAULT_DIR:-./vault}:${RISE_HOME}/vault   # 기억(vault): 처음 안내에서 다른 폴더를 고르면 .env의 RISE_VAULT_DIR
       - ./data:${RISE_HOME}/data             # 대화 기록·설정
       - ./trash:${RISE_HOME}/trash           # 지운 것 (진짜로 지우지 않고 여기로)
       - ./connect:${RISE_HOME}/connect       # Google·Slack 앱 정보 파일을 놓는 곳 (RISE가 가져가고 비움)
       - ./share:${RISE_HOME}/share           # 에이전트 컴퓨터와 오가는 파일 (그 컴퓨터의 Share 폴더)
       - rise-home:/home/rise                 # 대화 세션과 두뇌 로그인 (다시 빌드해도 이어짐)
       - ./skills:/home/rise/.claude/skills:ro   # RISE 스킬 (채팅창에서 / 로 부름)
+      - ./skills:/home/rise/.agents/skills:ro   # 같은 스킬을 ChatGPT(Codex)·Gemini(Antigravity)도 (이 둘은 ~/.agents/skills에서 읽음)
       - vm-keys:/keys:ro   # 에이전트 컴퓨터의 열쇠 (그 컴퓨터가 처음 켤 때 스스로 만듦)
     extra_hosts: ["host.docker.internal:host-gateway"]
     networks: [default, vmnet]   # vmnet: 에이전트 컴퓨터를 조작하러 갈 때만 씀

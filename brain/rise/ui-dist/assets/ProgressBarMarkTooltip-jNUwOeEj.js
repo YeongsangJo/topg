@@ -1,0 +1,1 @@
+import{p as e}from"./index-CqM9uX60.js";import{bt as t}from"./focusOutline.stylex-DMJynadH.js";var n=t();function r({content:t,children:r}){return(0,n.jsx)(e,{content:t,placement:`above`,focusTrigger:`always`,children:r})}export{r as default};
