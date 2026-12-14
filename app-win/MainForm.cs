@@ -509,10 +509,107 @@ namespace TopG
                         default: voice.StopListening(false); break;
                     }
                     break;
+                case "uninstall": Uninstall(d.Get("action", "status"), d.Get("data") == "True" || d.Get("data") == "true"); break;   // 설정 › 데이터 › TOP G 삭제
                 case "place": Place(d.Get("action", "status")); break;   // 처음 안내: TOP G 폴더·Obsidian vault 위치 보기·바꾸기
                 case "macvm": case "cookies": case "logins": case "panelClose": break;   // Mac 앱만 하는 일: Windows에서는 아무 일도 안 함 (빈 알림을 띄우지 않음)
                 default: if (d.Get("title", "") != "" || d.Get("body", "") != "") Notify(d.Get("title", Tr.APP), d.Get("body")); break;   // 모르는 종류에 내용이 없으면 알림을 띄우지 않음
             }
+        }
+
+        // ---------- TOP G 삭제 (설정 › 데이터) ----------
+        // status: 지울 크기를 알림 → riseUninstall({app, data}). run: 두뇌를 내리고(컨테이너·TOP G 이미지) 휴지통으로 옮긴 뒤 앱을 닫음.
+        // 늘 지움: 앱(%LOCALAPPDATA%\Programs\TOP G), 화면 저장소·받아쓰기 엔진(%LOCALAPPDATA%\TOP G), 바로가기, topg:// 주소 연결.
+        // data 이면 TOP G 폴더(대화·로그인·기억), Docker 볼륨(컴퓨터 패널의 디스크), 앱 설정(%APPDATA%\TOP G)도.
+        // 사용자가 TOP G 밖에 고른 Obsidian vault는 남김 (Mac 앱과 같음). 켜진 앱 파일은 지울 수 없어서 앱이 닫힌 뒤 PowerShell이 마저 지움
+        static volatile bool uninstalling;
+        static string LocalApp => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TOP G");
+        static string ProgramDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "TOP G");
+        static string ConfigDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TOP G");
+
+        static long DirBytes(string dir)
+        {
+            long n = 0;
+            try
+            {
+                var di = new DirectoryInfo(dir);
+                if (!di.Exists) return 0;
+                foreach (var f in di.EnumerateFiles()) try { n += f.Length; } catch { }
+                foreach (var d in di.EnumerateDirectories())
+                    if ((d.Attributes & FileAttributes.ReparsePoint) == 0) n += DirBytes(d.FullName);   // 바로가기 폴더는 따라가지 않음
+            }
+            catch { }
+            return n;
+        }
+
+        void Uninstall(string action, bool data)
+        {
+            if (action == "status")
+            {
+                Task.Run(() => Js("window.riseUninstall && riseUninstall({app: " + (DirBytes(ProgramDir) + DirBytes(LocalApp)) + ", data: " + DirBytes(Config.RiseDir) + "})"));
+                return;
+            }
+            if (action != "run" || uninstalling) return;
+            if (placeMoving != "") { Js("window.riseUninstall && riseUninstall({error: " + Json.Str(Tr.T("옮기는 중")) + "})"); return; }
+            uninstalling = true;
+            var home = Full(Config.RiseDir);
+            var vault = VaultDir();
+            Task.Run(() =>
+            {
+                var failed = new List<string>();
+                // 두뇌·컴퓨터 패널 컨테이너와 TOP G가 만든 이미지 (data 이면 볼륨도). Docker가 꺼져 있으면 건너뜀
+                if (File.Exists(Path.Combine(home, "compose.yaml")) && Run(DockerCli, "info", 30000, out _) == 0)
+                    if (Run(DockerCli, $"compose --project-directory \"{home}\" down --rmi all{(data ? " -v" : "")}", 10 * 60000, out var e) != 0)
+                        failed.Add("Docker: " + e.Trim().Split('\n').LastOrDefault());
+                foreach (var p in Process.GetProcessesByName("whisper-server"))
+                    try { if ((p.MainModule?.FileName ?? "").StartsWith(LocalApp, StringComparison.OrdinalIgnoreCase)) p.Kill(); } catch { }
+                if (data && Directory.Exists(home)) try { Recycle(home); } catch (Exception ex) { failed.Add(home + ": " + ex.Message); }
+                foreach (var dir in new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Start Menu\Programs") })
+                {
+                    var lnk = Path.Combine(dir, "TOP G.lnk");
+                    try { if (File.Exists(lnk)) Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(lnk, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); } catch { }
+                }
+                try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\topg", false); } catch { }
+                if (data && Inside(vault, home)) ForgetObsidianVault(vault);
+                if (failed.Count > 0)
+                {   // 남은 것이 있음: 앱은 그대로 두고 화면에 알림 (다시 누르면 이어서 지움)
+                    uninstalling = false;
+                    Js("window.riseUninstall && riseUninstall({error: " + Json.Str(Tr.T("지우지 못함: ") + string.Join(", ", failed)) + "})");
+                    return;
+                }
+                // 앱이 닫힌 뒤 앱 폴더·화면 저장소(·설정)를 휴지통으로: 켜진 앱 파일과 WebView2 저장소는 잠겨 있음
+                var dirs = new List<string> { ProgramDir, LocalApp };
+                if (data) dirs.Add(ConfigDir);
+                string Q(string x) => "'" + x.Replace("'", "''") + "'";
+                var ps = "$ErrorActionPreference='SilentlyContinue'; Wait-Process -Id " + Process.GetCurrentProcess().Id + " -Timeout 60; Start-Sleep 2; "
+                       + "Add-Type -AssemblyName Microsoft.VisualBasic; foreach ($d in @(" + string.Join(",", dirs.Select(Q)) + ")) { if (Test-Path -LiteralPath $d) { "
+                       + "[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($d, 'OnlyErrorDialogs', 'SendToRecycleBin') } }";
+                var enc = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(ps));
+                try { Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -WindowStyle Hidden -EncodedCommand " + enc) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() })?.Dispose(); } catch { }
+                BeginInvoke((Action)(() =>
+                {
+                    MessageBox.Show(this, Tr.T("휴지통으로 옮김"), Tr.T("TOP G 삭제됨"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    Close();
+                }));
+            });
+        }
+
+        /// Obsidian 목록에서 지운 vault 자리를 뺌 (Obsidian이 켜져 있으면 건드리지 않음: 켜진 Obsidian이 자기 목록으로 다시 씀)
+        static void ForgetObsidianVault(string path)
+        {
+            if (Process.GetProcessesByName("Obsidian").Length > 0) return;
+            var conf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "obsidian", "obsidian.json");
+            try
+            {
+                if (!File.Exists(conf)) return;
+                var root = Json.Obj(File.ReadAllText(conf));
+                var v = root.Sub("vaults");
+                var gone = v.Where(kv => SamePath((kv.Value as Dictionary<string, object>)?.Get("path") ?? "", path)).Select(kv => kv.Key).ToList();
+                if (gone.Count == 0) return;
+                foreach (var k in gone) v.Remove(k);
+                root["vaults"] = v;
+                File.WriteAllText(conf, Json.Str(root), new System.Text.UTF8Encoding(false));
+            }
+            catch { }
         }
 
         // ---------- 저장 위치 (처음 안내의 place 단계) ----------

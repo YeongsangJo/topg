@@ -31,6 +31,7 @@ let enUI: [String: String] = [
     "음성 엔진 받기 실패 · 인터넷 확인": "Couldn't get the voice engine · check the internet",
     "음성 준비 완료 · 다시 눌러 말하기": "Voice ready · press again to talk", "뒤로": "Back", "앞으로": "Forward",
     "기본 브라우저에서 열기": "Open in Default Browser", "주소 또는 검색어": "Address or search", "패널 닫기": "Close Panel", "새 탭": "New Tab", "탭 닫기": "Close Tab", "새 브라우저 탭": "New Browser Tab", "새 터미널": "New Terminal",
+    "TOP G 삭제됨": "TOP G deleted", "휴지통으로 옮김": "Moved to the Trash", "지우지 못함: ": "Couldn't delete: ", "옮기는 중": "Moving",
     "옮기지 못함: ": "Couldn't move: ", "같은 이름의 폴더가 이미 있음": "A folder with that name already exists", "이 폴더는 고를 수 없음": "This folder can't be used", "여기에 쓸 수 없음": "Can't write here",
     "RISE 시작 중…": "Starting RISE…", "첨부": "Attach", "선택": "Choose", "홈 폴더 안의 폴더를 골라 주세요": "Choose a folder inside your home folder", "Obsidian 기억 그래프": "Obsidian Memory Graph", "RISE 시작 중… Docker가 켜지면 자동으로 열림": "Waking RISE… it opens once Docker is up.", "Docker를 찾을 수 없음": "Docker not found",
     "[셸 종료됨. 아무 키나 누르면 새로 열기]": "[Shell exited. Press any key to start a new one]",
@@ -1881,6 +1882,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
                 run("/bin/bash", [dir + "/mounts.sh"])
                 run(docker, ["compose", "--project-directory", dir, "up", "-d"])
             }
+        case "uninstall": uninstall(d["action"] as? String ?? "status", data: d["data"] as? Bool ?? false)   // 설정 › 데이터 › TOP G 삭제
         case "place": place(d["action"] as? String ?? "status")   // 처음 안내: TOP G 폴더·Obsidian vault 위치 보기·바꾸기
         case "panelClose": if panel != nil && panelOpen { closePanel() }   // 화면이 파일·컴퓨터 패널을 열 때: 오른쪽 패널은 하나씩
         case "obsidian": openObsidian(d["path"] as? String ?? "")
@@ -2083,6 +2085,83 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         }
         _ = capture("/usr/bin/security", ["unlock-keychain", "-p", pw, kc], env: env, timeout: 10)   // 컴퓨터를 다시 켜면 잠겨 있음
         _ = capture("/usr/bin/security", ["set-keychain-settings", kc], env: env, timeout: 10)   // 시간·잠자기로 잠기지 않게
+    }
+
+    // ---------- TOP G 삭제 (설정 › 데이터) ----------
+    // status: 지울 크기를 알림 → riseUninstall({app, data}). run: 두뇌·받아쓰기·Mac 가상 머신을 끄고 휴지통으로 옮긴 뒤 앱을 닫음.
+    // 늘 지움: 앱, 앱의 화면 저장소(WebKit·캐시), Mac 가상 머신(~/.agent-mac). data 이면 TOP G 폴더(대화·로그인·기억)와 앱 설정도.
+    // 사용자가 TOP G 밖에 고른 Obsidian vault는 남김 (원래 자기 노트가 섞여 있을 수 있음). Docker 판(원본 RISE)은 답하지 않음
+    var uninstalling = false
+    var appLeftovers: [String] {
+        let lib = NSHomeDirectory() + "/Library", id = Bundle.main.bundleIdentifier ?? "local.rise.friends"
+        var a = [Bundle.main.bundlePath, NSHomeDirectory() + "/Applications/" + APP + ".app",
+                 lib + "/WebKit/" + id, lib + "/Caches/" + id, lib + "/HTTPStorages/" + id, lib + "/HTTPStorages/" + id + ".binarycookies",
+                 lib + "/Saved Application State/" + id + ".savedState"]
+        a = a.filter { FileManager.default.fileExists(atPath: $0) }
+        return a.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    func uninstallReply(_ d: [String: Any]) {
+        let json = String(decoding: (try? JSONSerialization.data(withJSONObject: d)) ?? Data("{}".utf8), as: UTF8.self)
+        DispatchQueue.main.async { self.web.evaluateJavaScript("window.riseUninstall && riseUninstall(\(json))") }
+    }
+
+    /// 폴더 크기 (바이트). du -sk: 링크는 따라가지 않음
+    func diskBytes(_ paths: [String]) -> Int {
+        let have = paths.filter { FileManager.default.fileExists(atPath: $0) }
+        guard !have.isEmpty else { return 0 }
+        return capture("/usr/bin/du", ["-sk"] + have, timeout: 120).0.split(separator: "\n")
+            .reduce(0) { $0 + (Int($1.split(separator: "\t").first ?? "") ?? 0) * 1024 }
+    }
+
+    func uninstall(_ action: String, data: Bool) {
+        guard bundledRuntime != nil else { return }
+        if action == "status" {
+            DispatchQueue.global(qos: .userInitiated).async {
+                let app = self.diskBytes(self.appLeftovers + [NSHomeDirectory() + "/.agent-mac"])
+                self.uninstallReply(["app": app, "data": self.diskBytes([riseHome])])
+            }
+            return
+        }
+        guard action == "run", !uninstalling else { return }
+        guard placeMoving.isEmpty else { uninstallReply(["error": tr("옮기는 중")]); return }
+        uninstalling = true
+        let home = (riseHome as NSString).standardizingPath, vault = (vaultHome as NSString).standardizingPath
+        let id = Bundle.main.bundleIdentifier ?? "local.rise.friends"
+        DispatchQueue.global().async {
+            self.stopBrainAndWait()
+            self.whisper?.terminate()
+            self.tts?.terminate()
+            let fm = FileManager.default
+            var failed: [String] = []
+            if fm.fileExists(atPath: NSHomeDirectory() + "/.agent-mac") {   // 받던 설치도 멈추고 지움 (컴퓨터 패널의 Mac 삭제와 같은 스크립트)
+                let r = capture("/bin/bash", [self.programDir + "/macvm/delete.sh"], env: ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "RISE_PORT": String(riseURL.port ?? 8765)], timeout: 300)
+                if !r.0.contains("DONE") { failed.append("~/.agent-mac") }
+            }
+            var trash = self.appLeftovers.filter { $0 != Bundle.main.bundlePath }
+            if data { trash.insert(home, at: 0) }
+            for p in trash where fm.fileExists(atPath: p) {
+                do { try fm.trashItem(at: URL(fileURLWithPath: p), resultingItemURL: nil) } catch { failed.append((p as NSString).lastPathComponent) }
+            }
+            DispatchQueue.main.async {
+                if data && vault.hasPrefix(home + "/") { self.forgetObsidianVault(vault) }
+                if !failed.isEmpty {   // 남은 것이 있음: 앱은 지우지 않고 화면에 알림 (다시 누르면 이어서 지움)
+                    self.uninstalling = false
+                    self.uninstallReply(["error": tr("지우지 못함: ") + failed.joined(separator: ", ")])
+                    return
+                }
+                if data { UserDefaults.standard.removePersistentDomain(forName: id) }
+                try? fm.trashItem(at: URL(fileURLWithPath: Bundle.main.bundlePath), resultingItemURL: nil)   // 켜진 앱도 옮길 수 있음 (닫으면 끝)
+                let a = NSAlert()
+                a.messageText = tr("TOP G 삭제됨")
+                a.informativeText = tr("휴지통으로 옮김")
+                a.addButton(withTitle: tr("확인"))
+                a.runModal()
+                handingOff = true   // 닫을 때 두뇌·가상 머신을 다시 건드리지 않음
+                if data { UserDefaults.standard.removePersistentDomain(forName: id) }   // 닫으며 창 크기 등을 다시 쓰지 않게 한 번 더
+                NSApp.terminate(nil)
+            }
+        }
     }
 
     // ---------- 저장 위치 (처음 안내의 place 단계) ----------

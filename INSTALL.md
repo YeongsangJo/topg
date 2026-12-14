@@ -41,4 +41,4 @@ Trash (this deletes their chats and memory), then run step 2.
 - Google and Slack need the user's own login app; inside TOP G, Plugins › Google (or Slack) › Connect shows the steps,
   and the built-in `connect-google` / `connect-slack` skills walk through them. Do not create these apps for the user
   without them watching; they must sign in to their own Google Cloud and Slack accounts.
-- Uninstall: quit TOP G, then move `~/Applications/TOP G.app` (and, to erase data, `~/TOP G`) to the Trash.
+- Uninstall: Settings › Data controls › Delete TOP G. It moves the app, its caches and the Mac agent computer to the Trash (Windows: the Recycle Bin, plus TOP G's Docker containers and images). Tick "Also delete chats and memory" to remove the TOP G folder too. A memory vault you picked outside the TOP G folder stays.

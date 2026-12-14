@@ -91,6 +91,7 @@ namespace TopG
             ["TOP G를 열려면 Microsoft Edge WebView2 런타임이 필요해요. 설치 페이지를 열어요."] = "TOP G needs the Microsoft Edge WebView2 Runtime. Opening the download page.",
             ["음성 단축키를 다른 프로그램이 쓰고 있어요. 설정 › 음성에서 다른 키를 고르세요."] = "Another program is using the voice shortcut. Pick a different one in Settings › Voice.",
             ["화면 열기 실패"] = "Couldn't open the window", ["승인 요청"] = "Approval needed",
+            ["TOP G 삭제됨"] = "TOP G deleted", ["휴지통으로 옮김"] = "Moved to the Recycle Bin", ["지우지 못함: "] = "Couldn't delete: ", ["옮기는 중"] = "Moving",
             ["옮기지 못함: "] = "Couldn't move: ", ["같은 이름의 폴더가 이미 있음"] = "A folder with that name already exists",
             ["이 폴더는 고를 수 없음"] = "This folder can't be used", ["여기에 쓸 수 없음"] = "Can't write here",
         };
