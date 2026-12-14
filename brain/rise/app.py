@@ -598,6 +598,8 @@ async def settings_set(req: Request):
     if "answer" in body and (body["answer"] in agent.LANGS or not body["answer"]):  # 답변 언어 ("" = 화면 언어와 같게)
         d["answer"] = body["answer"] or ""
     if body.get("lang") in agent.LANGS:  # 화면 언어 (서버가 보여 주는 페이지도 같은 언어로)
+        if body["lang"] != d.get("lang") and "answer" not in body:   # 언어를 바꾸면 답변도 그 언어로 (처음 안내에서 고른 답변 언어가 남아 영어로 고정되던 문제)
+            d["answer"] = ""
         d["lang"] = body["lang"]
     if isinstance(body.get("profile"), dict):  # 처음 안내의 기본 정보: 설정에 두고, 비서가 알도록 기억(나.md)에도 적음
         d["profile"] = {k: str(body["profile"].get(k) or "").strip()[:400 if k == "notes" else 60] for k in ("realname", "job", "city", "notes")}
