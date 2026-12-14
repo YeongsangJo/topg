@@ -13,6 +13,12 @@ Gemini), keeps its memory as plain Markdown on your disk, and works with your ap
 - **Voice and phone.** Talk with a hotkey; let the assistant call your phone.
 - **Seven languages.** English, 한국어, Español, Português, 日本語, 中文, Italiano.
 
+<p>
+  <img src="docs/home.png" width="32%" alt="Home screen">
+  <img src="docs/chat.png" width="32%" alt="A chat that plans the week from Google Calendar">
+  <img src="docs/plugins.png" width="32%" alt="Plugins">
+</p>
+
 ## Install
 
 **Mac (Apple chip, macOS 14 or later).** Paste one line in Terminal:
