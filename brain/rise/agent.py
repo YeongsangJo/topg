@@ -258,6 +258,12 @@ def lang_note():
             + (" In Korean use polite speech (존댓말)." if lang() == "ko" else ""))
 
 
+def lang_hint():
+    """메시지 끝에 붙이는 짧은 알림: 시스템 지시만으로는 작은 모델(Haiku 등)이 사용자가 쓴 말의 언어를 따라감 (2026-12-13 실제 시험)."""
+    return (f"\n\n(Note from {plugins.BRAND}: reply in {lang_name()}, the language set in Settings, unless this message itself "
+            "asks for another language.)")
+
+
 def rise_who():
     b = plugins.BRAND
     return (f"You are {assistant_name()}, the user's capable personal assistant ({b}). "
@@ -347,7 +353,7 @@ def codex_prompt(history, full=False, project=""):
             "Never guess what a short or unclear reply means; ask one short question instead. Answer only the latest message; do not bring up other unfinished tasks unless asked.\n"
             + tools + SHOW_NOTE + SKILL_NOTE + style_note()
             + (f"\n# What you remember about the user\n{facts[:6000]}\n" if facts else "")
-            + project + f"\nToday: {datetime.now():%Y-%m-%d (%A)}\n\n" + transcript(history))
+            + project + f"\nToday: {datetime.now():%Y-%m-%d (%A)}\n\n" + transcript(history) + lang_hint())
 
 
 def phone_note():
@@ -967,7 +973,7 @@ async def run(history, session=None, conv="", voice=False, model=MODEL, who=None
         try:
             prompt = question if resume else transcript(history)
             if not (resume and question.lstrip().startswith("/")):   # 맨 앞의 /스킬은 Claude Code가 그대로 부름
-                prompt += skill_hint(question)
+                prompt += skill_hint(question) + lang_hint()
             async for m in query(prompt=prompt + (VOICE if voice else ""), options=opts):
                 note_usage(m)
                 await events.put(m)
