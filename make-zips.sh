@@ -8,7 +8,7 @@ day=$(date +%Y%m%d); stage=dist/stage
 built=$(date +%s)   # 이 판을 만든 시각: 푼 폴더가 여러 개일 때 설치가 가장 새 판을 고르는 데 씀 (Mac: install.sh의 BUILT, Windows: install/BUILT)
 rm -rf "$stage" && mkdir -p "$stage/mac" "$stage/win/TOP G"
 git ls-files -co --exclude-standard | while IFS= read -r f; do [ -e "$f" ] && echo "$f"; done \
-  | grep -v -E '^(SHARE-PLAN\.md|make-zips\.sh|make-public\.sh|README\.md|INSTALL\.md|RELEASING\.md|\.private-words|dist/)' > dist/files.txt
+  | grep -v -E '^(SHARE-PLAN\.md|make-zips\.sh|make-public\.sh|README\.md|INSTALL\.md|RELEASING\.md|\.private-words|dist/|ui/)' > dist/files.txt
 grep -v -E '^(app/|app-win/|runtime/|\.gitignore$|install/(mac\.command|install\.sh|windows\.bat|README-))' dist/files.txt | rsync -a --files-from=- ./ "$stage/win/TOP G/"
 # Windows 앱 (C# · .NET Framework 4.8 · WebView2). Mac에서 만들어짐: ~/.dotnet/dotnet (설치: dotnet-install.sh)
 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 "${DOTNET:-$HOME/.dotnet/dotnet}" build app-win/TOPG.csproj -c Release -nologo -v q -o "$stage/win/TOP G/windows-app"

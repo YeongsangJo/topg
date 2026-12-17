@@ -1,0 +1,177 @@
+// Wire formats. Source of truth: brain/rise/chats.py, agent.py, app.py (keep in sync; see ui/ARCHITECTURE.md section 4).
+
+export type ChatKind = 'chat' | 'war' | 'code';
+
+// GET /api/chats  (response header X-Rise-Boot)
+export interface ChatListItem {
+  id: string;
+  title: string;
+  updated: number; // unix seconds
+  running: boolean;
+  pending: number; // approvals waiting
+  kind: ChatKind;
+  project?: string;      // project id ('' = none)
+  projectName?: string;
+  pinned?: boolean;      // pinned to the top of the sidebar (Codex "Pin chat")
+}
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  args: string; // JSON string
+  out?: string;
+  err?: string;
+}
+
+export interface UserMessage {
+  role: 'user';
+  content: string; // attachments are a trailing "\n\n[첨부 파일]\n- <path>" block
+  auto?: boolean;  // RISE's own "go on" after a plugin was connected from a card (chats.after_turn): shown as a note line
+}
+
+export interface AssistantMessage {
+  role: 'assistant';
+  content: string;
+  secs?: number;
+  tools?: ToolCall[];
+  thinking?: string;   // 생각 글 (Claude만, 없으면 빈 칸)
+}
+
+// War Room member answer
+export interface AgentMessage {
+  role: 'agent';
+  provider: string;
+  name: string;
+  content: string;
+  tools?: ToolCall[];
+}
+
+export interface NoteMessage {
+  role: 'note';
+  content: string;
+}
+
+export type ChatMessage = UserMessage | AssistantMessage | AgentMessage | NoteMessage;
+
+// War Room member (chats.py make_agents)
+export interface WarAgent {
+  provider: string;
+  model: string;
+  base?: string;
+  effort?: string;
+  id: string;
+  name: string;
+}
+
+// GET /api/chats/{id}
+export interface ChatDetail {
+  messages: ChatMessage[];
+  running: boolean;
+  events: ChatEvent[]; // only while running
+  kind: ChatKind;
+  agents: WarAgent[];
+  full: boolean;
+  title: string;
+  model?: string;
+  effort?: string;
+  project?: string;      // project id ('' = none)
+  projectName?: string;
+  queue?: QueueItem[];   // follow-ups waiting for the running turn to end (Codex "Queue"); sent one per turn
+  queuePaused?: boolean; // the user stopped the turn: the queue waits for Resume
+}
+
+// A message in the follow-up queue (chats.py queue_add)
+export interface QueueItem { id: string; text: string }
+export interface QueueState { queue: QueueItem[]; queuePaused: boolean }
+
+// NDJSON lines from GET /api/chats/{id}/events?from=N (published by chats.py and agent.py)
+export type ChatEvent =
+  | { type: 'text'; v: string }
+  | { type: 'thinking'; v: string }   // 생각 글 조각 (Claude만)
+  | { type: 'tool'; id: string; name: string; args: string }
+  | { type: 'tool_result'; id: string; v?: string; error?: string }
+  | { type: 'approve'; id: string; tool: string; input?: unknown; always?: boolean; who?: string }
+  | { type: 'decided'; id: string; v: 'allow' | 'always' | 'deny' | 'timeout' }
+  | { type: 'error'; v: string }
+  | { type: 'stopped' }
+  | { type: 'user'; id: string; v: string }   // sent while a turn runs (queued until picked)
+  | { type: 'picked'; id: string }          // the agent took the queued message at its next step
+  | { type: 'unsent'; id: string; v: string }   // stopped before the agent took it: the text goes back to the composer
+  | { type: 'done'; answer?: string }
+  | { type: 'speaker'; agent?: string; name: string; provider: string }
+  | { type: 'spoke' }
+  | { type: 'note'; v: string }
+  | { type: 'wait'; v: string }
+  | { type: 'vmhelp'; v: string; target?: string }   // the agent handed its computer to the user (CAPTCHA, login) and waits   // computer tool waiting for another chat (seat.py)
+  | { type: 'plugin'; plugin: string; reason?: string; id?: string; wait?: boolean }   // connect card; wait: the agent waits for it
+  | { type: 'plugincard'; id: string; state: 'connected' | 'skip' | 'timeout' }          // how a waiting connect card ended
+  | { type: 'queue'; items: QueueItem[]; paused: boolean }                               // the follow-up queue changed
+  | { type: 'mac' | 'browser' | 'codex'; id: string; args: unknown };
+
+export interface SkillItem {
+  name: string;
+  description?: string;
+}
+
+// GET /api/settings
+export interface Settings {
+  name: string;
+  assistant: string;
+  photo: number;
+  subs: string[];
+  brain: string;
+  onboarded: boolean;
+  profile: Record<string, unknown>;
+  defaultModel: string;
+  lang: string;
+  answer?: string;   // answer language ('' = same as the screen language)
+  chat: { model: string; effort: string; full: boolean };
+  war: { agents: { model: string; effort: string; name: string }[]; full: boolean };
+  style: { preset: string; custom: string };   // 답 스타일: '' 기본 · concise · detailed · explanatory, custom 직접 입력
+  followUp?: 'queue' | 'steer';
+  notify?: 'unfocused' | 'always' | 'never';   // turn-completion notifications (Codex Settings > Notifications)
+  notifyApprovals?: boolean;                     // approval-request notifications
+  keepAwake?: boolean;                           // prevent sleep while an answer runs (Codex Settings > General)
+  autoArchiveDays?: number;                      // archive chats untouched this many days (0 = off)   // messages sent while answering: queue them (default) or steer the running turn (Codex setting)
+}
+
+// GET /api/memory: wiki pages the assistant keeps (index.md and log.md are left out). A fact is one "- " line.
+export interface MemoryPage {
+  page: string;     // file name, e.g. 나.md
+  facts: string[];  // the line text without "- "
+}
+
+// GET /api/vm. `mac` is the macOS VM (Mac only); `available` false means no computer to show.
+export interface VmInfo {
+  available: boolean;
+  linux?: boolean;   // false in the build without Docker (Mac VM only); missing on older brains = true
+  on?: boolean;   // the Linux computer is running (it can be turned off)
+  user: boolean;
+  view?: string;
+  mac: { available: boolean; view?: string };
+}
+
+// GET /api/projects (projects.py). GET /api/projects/{id} adds files and the project's chats.
+export interface ProjectListItem {
+  id: string;
+  name: string;
+  updated: number;
+  chats: number;
+  folder: string;   // a folder on this computer the project works in ('' = none)
+}
+
+export interface ProjectFile {
+  name: string;
+  size: number;
+}
+
+export interface ProjectDetail {
+  id: string;
+  name: string;
+  instructions: string;
+  updated: number;
+  folder: string;
+  writable: boolean;   // the brain can change files in the folder (false until the app reconnects it)
+  files: ProjectFile[];
+  chats: ChatListItem[];
+}

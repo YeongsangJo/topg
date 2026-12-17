@@ -1,0 +1,320 @@
+// Saved messages of a room: user, assistant (with the work fold and changed files), War Room member, and note.
+// Port of classic userMsg (L841-847), riseMsg (889-921) and the message actions (click handler L908-916).
+// Memoized: a streaming turn never re-renders the saved list (classic rule, section 1.8).
+import * as stylex from '@stylexjs/stylex';
+import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Button } from '@astryxdesign/core/Button';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { Collapsible } from '@astryxdesign/core/Collapsible';
+import { Tooltip } from '@astryxdesign/core/Tooltip';
+import { Icon } from '../components/Icon';
+import { t, pick, pickf } from '../i18n';
+import { isNativeApp } from '../config';
+import { nativeSpeak } from '../bridge/native';
+import { copyText } from '../lib/copy';
+import type { ChatMessage, ToolCall } from '../api/types';
+import { Markdown } from './Markdown';
+import { ToolRow, StatPair } from './ToolRow';
+import { ThinkFold } from './Thinking';
+import { changedFiles } from './diff';
+import { FileChips, highlightTags, splitFiles, useTagSources } from './userText';
+import { NoteLine, Who } from './parts';
+import { editAndResend, retryLast } from './actions';
+
+import { openArtifact } from '../panels/artifactState';
+import { versionsOf } from '../panels/artifacts';
+
+const s = stylex.create({
+  msg: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 },
+  user: { alignItems: 'flex-end' },
+  bubble: {
+    maxWidth: '75%',
+    '@media (max-width: 640px)': { maxWidth: '88%' },   // classic `.me` at phones (L247-248)
+    backgroundColor: 'var(--rise-bubble)',
+    paddingTop: 10,
+    paddingBottom: 10,
+    paddingLeft: 16,
+    paddingRight: 16,
+    borderRadius: 16,  // Antigravity user message: a rounded card, a little lighter than the work card
+    borderWidth: 1, borderStyle: 'solid', borderColor: 'var(--color-border)',
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
+    boxSizing: 'border-box',
+  },
+  editBox: {
+    width: '100%',
+    backgroundColor: 'var(--rise-bubble)',
+    borderRadius: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    paddingLeft: 14,
+    paddingRight: 14,
+    boxSizing: 'border-box',
+  },
+  textarea: {
+    width: '100%',
+    borderWidth: 0,
+    outline: 'none',
+    resize: 'none',
+    backgroundColor: 'transparent',
+    color: 'inherit',
+    font: 'inherit',
+    boxSizing: 'border-box',
+    display: 'block',
+  },
+  editRow: { display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
+  workSummary: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    fontSize: 14,
+    color: 'var(--color-text-secondary)',
+    cursor: 'pointer',
+    listStyle: 'none',
+    ':hover': { color: 'var(--color-text-primary)' },
+  },
+  workBody: { marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 },
+  changed: {
+    marginTop: 8,
+    marginBottom: 2,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: 'var(--color-border)',
+    borderRadius: 12,
+    fontSize: 13,
+    overflow: 'hidden',
+  },
+  changedHead: { display: 'flex', gap: 10, paddingTop: 6, paddingBottom: 6, paddingLeft: 12, paddingRight: 12, alignItems: 'center', color: 'var(--color-text-secondary)' },
+  changedRow: {
+    display: 'flex',
+    gap: 10,
+    paddingTop: 6,
+    paddingBottom: 6,
+    paddingLeft: 12,
+    paddingRight: 12,
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopStyle: 'solid',
+    borderTopColor: 'var(--color-border)',
+  },
+  changedPath: {
+    flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    direction: 'rtl',
+    textAlign: 'left',
+  },
+  acts: { display: 'flex', gap: 2, transitionProperty: 'opacity', transitionDuration: '.15s' },
+  actsShown: { opacity: 1 },
+  actsHidden: { opacity: 0 },
+  actBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    cursor: 'pointer',
+    ':hover': { backgroundColor: 'var(--color-background-muted)' },
+  },
+  // The colour sits on the icon: Astryx's reset makes buttons inherit colour above StyleX.
+  actIcon: { width: 17, height: 17, display: 'flex', color: 'var(--color-text-secondary)' },
+  grow: { flex: 1 },
+});
+
+// Icon-only action button with an accessible name (classic aria-label).
+function ActBtn({ label, icon, onClick }: { label: string; icon: string; onClick: () => void }) {
+  return (
+    <IconButton
+      label={label}
+      tooltip={label}
+      variant="ghost"
+      onClick={onClick}
+      xstyle={s.actBtn}
+      icon={<span {...stylex.props(s.actIcon)}><Icon name={icon} size={17} /></span>}
+    />
+  );
+}
+
+// Copy with the check mark for 1.5 s (classic L913).
+function useCopyFlag(): [boolean, (text: string) => void] {
+  const [done, setDone] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = (text: string) => {
+    void copyText(text).then(ok => {
+      if (!ok) return;
+      setDone(true);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setDone(false), 1500);
+    });
+  };
+  return [done, copy];
+}
+
+function CopyBtn({ text }: { text: string }) {
+  const [done, copy] = useCopyFlag();
+  return <ActBtn label={t('복사')} icon={done ? 'icon_check' : 'icon_copy'} onClick={() => copy(text)} />;
+}
+
+interface Props {
+  m: ChatMessage;
+  index: number;
+  isLast: boolean;       // last answer (shows its actions and the retry)
+  editable: boolean;     // not running: user messages can be edited
+  war: boolean;          // War Room room: the summary carries a header
+  agentName: string;
+}
+
+export const Message = memo(function Message(p: Props) {
+  const [hover, setHover] = useState(false);
+  const wrap = {
+    onMouseEnter: () => setHover(true),
+    onMouseLeave: () => setHover(false),
+  };
+  if (p.m.role === 'note') {
+    return <NoteLine>{p.agentName} · {p.m.content}</NoteLine>;
+  }
+  if (p.m.role === 'user' && p.m.auto) {   // "[Notion connected] Continue…" from a connect card: a quiet line, not a bubble
+    const plugin = /^\[(.+?) connected\]/.exec(p.m.content)?.[1] ?? '';
+    return <NoteLine>{plugin ? `${plugin} ${t('연결됨')} · ${t('이어서 진행')}` : t('이어서 진행')}</NoteLine>;
+  }
+  if (p.m.role === 'user') {
+    return <UserMessage {...p} wrap={wrap} visible={hover} />;
+  }
+  return <AnswerMessage {...p} wrap={wrap} visible={hover || p.isLast} />;
+});
+
+type WrapProps = { onMouseEnter: () => void; onMouseLeave: () => void };
+
+function UserMessage({ m, index, editable, wrap, visible }: Props & { wrap: WrapProps; visible: boolean }) {
+  useTagSources();
+  const raw = m.content;
+  const [text, files] = splitFiles(raw);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [copied, copy] = useCopyFlag();
+
+  const start = () => {
+    setDraft(text.trim());
+    setEditing(true);
+  };
+  // Keeps the attachment block: the typed text plus the same "[첨부 파일]" list (classic editMsg L2249-2254).
+  const send = () => {
+    if (!draft.trim() && !files.length) return;
+    const next = draft.trim() + (files.length ? `\n\n[첨부 파일]\n${files.map(f => `- ${f}`).join('\n')}` : '');
+    setEditing(false);
+    editAndResend(index, next);
+  };
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      send();
+    }
+    if (e.key === 'Escape') setEditing(false);
+  };
+
+  return (
+    <div {...stylex.props(s.msg, s.user)} {...wrap}>
+      {files.length > 0 && <FileChips paths={files} />}
+      {editing ? (
+        <div {...stylex.props(s.editBox)}>
+          <textarea
+            rows={3}
+            autoFocus
+            value={draft}
+            onChange={e => setDraft(e.target.value)}
+            onKeyDown={onKey}
+            {...stylex.props(s.textarea)}
+          />
+          <div {...stylex.props(s.editRow)}>
+            <Button label={t('취소')} variant="secondary" size="sm" onClick={() => setEditing(false)} />
+            <Button label={t('보내기')} variant="primary" size="sm" onClick={send} />
+          </div>
+        </div>
+      ) : (
+        text.trim() && <div {...stylex.props(s.bubble)}>{highlightTags(text.trim())}</div>
+      )}
+      <div {...stylex.props(s.acts, visible ? s.actsShown : s.actsHidden)}>
+        <ActBtn label={t('복사')} icon={copied ? 'icon_check' : 'icon_copy'} onClick={() => copy(raw)} />
+        {editable && <ActBtn label={t('수정')} icon="icon_edit" onClick={start} />}
+      </div>
+    </div>
+  );
+}
+
+function AnswerMessage({ m, isLast, war, agentName, wrap, visible }: Props & { wrap: WrapProps; visible: boolean }) {
+  if (m.role !== 'assistant' && m.role !== 'agent') return null;
+  const tools = m.tools ?? [];
+  const changed = changedFiles(tools);
+  const isMember = m.role === 'agent';
+  const docs = versionsOf([m]).filter(v => v.kind === 'md');   // Markdown files this answer wrote: open beside the chat
+  return (
+    <div {...stylex.props(s.msg)} {...wrap}>
+      {m.role === 'agent' && <Who provider={m.provider} name={m.name} />}
+      {m.role === 'assistant' && war && <Who provider="rise" name={agentName} sub={pick('정리', 'Summary')} />}
+      {m.role === 'assistant' && m.thinking && <ThinkFold text={m.thinking} />}
+      {tools.length > 0 && <WorkFold secs={m.role === 'assistant' ? m.secs : undefined} tools={tools} />}
+      <Markdown text={m.content} />
+      {changed.length > 0 && <ChangedFiles files={changed} />}
+      <div {...stylex.props(s.acts, visible ? s.actsShown : s.actsHidden)}>
+        <CopyBtn text={m.content} />
+        {docs.map(v => <ActBtn key={v.key} label={`${t('옆에서 열기')}: ${v.title}`} icon="panelFiles" onClick={() => openArtifact(v.key)} />)}
+        {isNativeApp && <ActBtn label={t('읽어 주기')} icon="icon_speak" onClick={() => nativeSpeak(m.content)} />}
+        {isLast && !isMember && <ActBtn label={t('다시 생성')} icon="icon_retry" onClick={retryLast} />}
+      </div>
+    </div>
+  );
+}
+
+// "Worked for 1m 5s · 3 steps" (fold of the tool rows). Classic L889-899.
+function WorkFold({ secs, tools }: { secs?: number; tools: ToolCall[] }) {
+  const [open, setOpen] = useState(false);
+  const n = tools.length;
+  const time = secs == null ? '' : secs >= 60
+    ? pickf('{m}분 {s}초', '{m}m {s}s', { m: Math.floor(secs / 60), s: secs % 60 })
+    : pickf('{s}초', '{s}s', { s: secs });
+  const summary = secs != null
+    ? pickf('{time} 동안 작업 · 작업 {n}개', 'Worked for {time} · {n} steps', { time, n })
+    : pickf('작업 {n}개', '{n} steps', { n });
+  return (
+    <Collapsible
+      isOpen={open}
+      onOpenChange={setOpen}
+      chevronPosition="start"
+      className="rise-fold"
+      trigger={<span>{summary}</span>}
+    >
+      <div {...stylex.props(s.workBody)}>
+        {tools.map(tc => <ToolRow key={tc.id} name={tc.name} args={tc.args} out={tc.out} />)}
+      </div>
+    </Collapsible>
+  );
+}
+
+// "바뀐 파일 N개" with per-file +N −M. Classic changedHtml (L868-876).
+function ChangedFiles({ files }: { files: { path: string; add: number; del: number }[] }) {
+  const sum = files.reduce((a, x) => ({ add: a.add + x.add, del: a.del + x.del }), { add: 0, del: 0 });
+  const n = files.length;
+  return (
+    <div {...stylex.props(s.changed)}>
+      <div {...stylex.props(s.changedHead)}>
+        <span>{pickf('바뀐 파일 {n}개', n > 1 ? '{n} files changed' : '{n} file changed', { n })}</span>
+        <span {...stylex.props(s.grow)} />
+        <StatPair add={sum.add} del={sum.del} />
+      </div>
+      {files.map(f => (
+        <div key={f.path} {...stylex.props(s.changedRow)}>
+          <Tooltip content={f.path}>
+            <span {...stylex.props(s.changedPath)}>{`‎${f.path}`}</span>
+          </Tooltip>
+          <StatPair add={f.add} del={f.del} />
+        </div>
+      ))}
+    </div>
+  );
+}

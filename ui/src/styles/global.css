@@ -1,0 +1,81 @@
+/* Page-level rules only. Colours, spacing and type come from Astryx tokens (theme/riseTheme.ts) and StyleX in components. */
+
+/* English display font (titles, menus, the TOP G name): Audiowide (OFL) stretched 1.3x wide, lowercase drawn as capitals, one file
+   (brain app.py DISPLAY). Latin text only; Korean falls back to the system font. */
+@font-face { font-family: "TopG Display"; src: url(/fonts/topg-display.ttf) format("truetype"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-001F, U+0021-009F, U+00A1-FFFF; }   /* 영어 글꼴: Audiowide 1.3배 (OFL). 굵기 하나라 모든 굵기에 그대로 (가짜 굵게 없이). 띄어쓰기는 시스템 글꼴 폭 */
+
+html, body, #root { height: 100%; }
+/* 한국어 화면: 버튼·칩의 대문자 영어용 글자 간격(--rise-track)을 한글에 주지 않음 */
+html:lang(ko) { --rise-track: normal; }
+body {
+  margin: 0;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  word-break: keep-all;   /* Korean breaks at spaces, not inside a word (long URLs wrap via overflow-wrap) */
+  background: var(--color-background-surface);   /* Astryx token on :root (theme/riseTheme.ts): light and dark follow the mode */
+  color: var(--color-text-primary);
+}
+/* Resets sit in Astryx's lowest layer (astryx.css declares `reset, astryx-base, astryx-theme`). Unlayered rules beat every
+   layer, so an unlayered `color: inherit` here made the primary button label the same colour as its fill. */
+@layer reset {
+  button { font: inherit; color: inherit; }
+  input, textarea { font: inherit; color: inherit; }
+}
+
+/* Icons from components/icons.ts: classic SVG sizing */
+.rise-icon { display: inline-flex; width: 20px; height: 20px; flex: none; }
+.rise-icon svg { width: 100%; height: 100%; display: block; }
+
+/* Tooltips (classic .tip, L101-106): the button's data-tip text, under it. Text only, no sentences. */
+[data-tip] { position: relative; }
+[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute; top: 40px; right: 0; z-index: 40;
+  white-space: nowrap; font-size: 12px; line-height: 1;
+  padding: 7px 9px; border-radius: 8px;
+  background: var(--color-accent); color: var(--color-on-accent);
+  pointer-events: none;
+}
+[data-tip-align="left"]:hover::after { right: auto; left: 0; }
+
+/* Chat answers (chat/Markdown.tsx, classic `.rise`). Astryx's reset sets p and h1-h3 to its own type and zeroes their margins,
+   lists and blockquotes, and that reset layer sits after StyleX's layers, so the answer's type, margins and lists are set
+   here, scoped to `data-rise-md`. */
+[data-rise-md] p { font-size: inherit; line-height: inherit; margin: 0 0 12px; }
+[data-rise-md] h1, [data-rise-md] h2, [data-rise-md] h3 { font-family: inherit; font-weight: 700; color: inherit; margin: 20px 0 10px; line-height: 1.35; }
+[data-rise-md] h1 { font-size: 18px; }
+[data-rise-md] h2 { font-size: 16px; }
+[data-rise-md] h3 { font-size: 15px; }
+[data-rise-md] blockquote { margin: 0 0 12px; }
+[data-rise-md] ul, [data-rise-md] ol { margin: 0 0 12px; padding-left: 24px; }
+[data-rise-md] ul { list-style: disc; }
+[data-rise-md] ol { list-style: decimal; }
+[data-rise-md] > :first-child { margin-top: 0; }
+[data-rise-md] > :last-child { margin-bottom: 0; }
+
+/* Menus (classic .menu, brain/rise/index.html L465-476). Hooks: components/Menu.tsx (rise-menu, rise-menu-row, rise-menu-danger,
+   rise-menu-divider). Unlayered on purpose: Astryx's menu classes are precompiled into a layer above StyleX, so a StyleX
+   override does not win there. The popover (the parent of .rise-menu) carries the classic pop shadow. */
+.rise-menu { --_dropdown-menu-radius: 12px; --_dropdown-menu-padding: 6px; }
+.astryx-popover:has(> .rise-menu) {
+  border-radius: 12px;
+  box-shadow: 0 8px 30px light-dark(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.5)), 0 0 0 1px light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.06));
+}
+.rise-menu-row { min-height: 34px; padding-block: 6px; padding-inline: 10px; gap: 10px; border-radius: 8px; font-size: 13px; line-height: 1.6; }
+.rise-menu-row.rise-menu-danger, .rise-menu-row.rise-menu-danger * { color: var(--rise-danger); }
+.rise-menu-divider { margin: 6px 4px; border-top: 1px solid var(--color-border); }
+
+/* Folds (Astryx Collapsible): thinking, work summary, tool rows, login log (rise-fold) and sidebar groups (rise-fold-group).
+   Astryx's trigger is 17 px primary text; classic folds are 14 px muted text that darkens on hover. */
+.rise-fold > .astryx-collapsible-trigger { font-size: 14px; line-height: 1.7; min-height: 28px; gap: 6px; padding: 0; max-width: 100%; color: var(--color-text-secondary); }
+.rise-fold > .astryx-collapsible-trigger:hover { color: var(--color-text-primary); }
+.rise-fold-group > .astryx-collapsible-trigger { font-size: 12px; font-weight: 500; min-height: 24px; padding: 0; color: var(--color-text-secondary); }
+
+/* Row buttons (Astryx Button / ToggleButton used as a list row: settings tabs, phone choices, queued messages): content starts
+   at the left edge and a long label ends in an ellipsis. Astryx centres button content by default. */
+button.rise-row { justify-content: flex-start; text-align: start; }
+button.rise-row > span { justify-content: flex-start; min-width: 0; max-width: 100%; }
+button.rise-row > span > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: start; }
+
+/* Settings cards that follow each other (pages/settings/shared.tsx Card) keep a gap. */
+.rise-set-card + .rise-set-card { margin-top: 16px; }

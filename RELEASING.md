@@ -45,3 +45,10 @@ curl -fsSL https://raw.githubusercontent.com/이름/topg/main/install/install.sh
 ## 다음 판을 낼 때
 코드는 공개 저장소에서 바로 고치거나, 이 폴더에서 고친 뒤 3·4번을 다시 (새 사본은 기록이 끊기므로 첫 공개 뒤에는
 공개 저장소를 원본으로 쓰는 편이 낫다). 새 zip은 새 릴리스로 올린다.
+
+## 화면 고치기
+화면 원본은 `ui/src` (React). 고친 뒤:
+```bash
+cd ui && npm ci && npm run build && npm run check:bridge
+```
+`brain/rise/ui-dist`에 새 화면이 생긴다. 이것까지 커밋한다.
