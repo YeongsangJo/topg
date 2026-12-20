@@ -28,5 +28,5 @@ gh_cli() {
   curl -fsSL --retry 5 --retry-all-errors -o "$1/gh.zip" "https://github.com/cli/cli/releases/download/v$GH_VERSION/gh_${GH_VERSION}_$3.zip"
   echo "$sha  $1/gh.zip" | shasum -a 256 -c - >/dev/null || { echo "❌ GitHub CLI 체크섬이 다름"; return 1; }
   unzip -q -j "$1/gh.zip" '*/gh' '*/gh.exe' 'bin/gh.exe' -d "$2" 2>/dev/null || true   # 없는 이름은 unzip이 경고만 함
-  chmod +x "$2"/gh*; ls "$2"/gh "$2"/gh.exe 2>/dev/null | grep -q .
+  chmod +x "$2"/gh*; [ -f "$2/gh" ] || [ -f "$2/gh.exe" ]
 }
