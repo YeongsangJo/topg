@@ -46,11 +46,12 @@ psutil
 REQ
 uv pip install -q --python-platform x86_64-pc-windows-msvc --python-version 3.12 --only-binary :all: --no-binary vncdotool --target "$OUT/site" -r "$TMP/req.txt"
 rm -rf "$OUT/site/bin" "$OUT/site/Scripts" "$OUT/site/claude_agent_sdk/_bundled"   # 만든 컴퓨터의 경로가 박힌 스크립트, 재배포 허락이 없는 Claude Code
-if find "$OUT/site" "$OUT/extras" \( -name '*.so' -o -name '*.dylib' \) | grep .; then echo "❌ Windows용이 아닌 패키지가 섞임"; exit 1; fi
+if find "$OUT/site" \( -name '*.so' -o -name '*.dylib' \) | grep .; then echo "❌ Windows용이 아닌 패키지가 섞임"; exit 1; fi
 # 환경 변수(PYTHONPATH) 대신 .pth: 사용자의 다른 Python에 영향을 주지 않음
 printf '../../../site\n../../../../program/brain\n' > "$OUT/python/Lib/site-packages/topg.pth"
 
 extras "$OUT" "$TMP" x86_64-pc-windows-msvc
+find "$OUT/extras" \( -name '*.so' -o -name '*.dylib' \) -delete   # py_mini_racer가 다른 컴퓨터용을 같이 배포함
 
 say "3/5 Codex · agent-browser"
 for n in codex codex-code-mode-host codex-command-runner codex-windows-sandbox-setup; do
@@ -107,7 +108,9 @@ w agent-browser 'exec "$R/python/python.exe" "$R/../program/brain/rise/vmrun.py"
 } > "$OUT/VERSIONS"
 find "$OUT" -name "__pycache__" -type d -prune -exec rm -rf {} +
 rm -rf "$TMP"
-if grep -r -l -a -E "$HOME" "$OUT" | head -5 | grep .; then echo "❌ 위 파일에 이 Mac의 경로가 들어 있음"; exit 1; fi
+# head 로 바로 자르면 pipefail 때문에 여섯 개가 넘을 때 검사가 통과해 버림: 다 받은 뒤 봄. 자동 점검 컴퓨터(CI)의 계정 이름은 남의 빌드에도 있어 건너뜀
+hits=$([ -n "${CI:-}" ] || grep -r -l -a -F "$HOME" "$OUT" || true)
+if [ -n "$hits" ]; then head -5 <<<"$hits"; echo "❌ 위 파일에 이 Mac의 경로가 들어 있음"; exit 1; fi
 du -sh "$OUT" | cut -f1 | sed "s/^/크기: /"
 cat "$OUT/VERSIONS"
 echo "✅ $OUT"

@@ -129,7 +129,9 @@ w brain "exec env $PYENV \"\$R/python/bin/python3.12\" -m uvicorn rise.app:app -
 find "$OUT" -name "__pycache__" -type d -prune -exec rm -rf {} +
 rm -rf "$TMP"
 # 이 Mac의 경로나 이름이 들어가면 안 됨 (지인에게 가는 파일)
-if grep -r -l -a -E "$(id -un)|$HOME" "$OUT" | head -5 | grep .; then echo "❌ 위 파일에 이 Mac의 경로가 들어 있음"; exit 1; fi
+# head 로 바로 자르면 pipefail 때문에 여섯 개가 넘을 때 검사가 통과해 버림: 다 받은 뒤 봄. 자동 점검 컴퓨터(CI)의 계정 이름은 남의 빌드에도 있어 건너뜀
+hits=$([ -n "${CI:-}" ] || grep -r -l -a -E "$(id -un)|$HOME" "$OUT" || true)
+if [ -n "$hits" ]; then head -5 <<<"$hits"; echo "❌ 위 파일에 이 Mac의 경로가 들어 있음"; exit 1; fi
 du -sh "$OUT" | cut -f1 | sed "s/^/크기: /"
 cat "$OUT/VERSIONS"
 echo "✅ $OUT"
