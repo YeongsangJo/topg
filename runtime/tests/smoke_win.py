@@ -74,6 +74,7 @@ def browser():
         return sh("agent-browser open https://example.com && agent-browser snapshot", "Example Domain")
     finally:
         nbrowser.stop()
+        subprocess.run(["taskkill", "/IM", "agent-browser-bin.exe", "/F", "/T"], capture_output=True)   # 이 점검이 앱 밖에서 켠 것 (앱이 켠 것은 앱과 같이 꺼짐)
         assert not nbrowser.proc(), "still running"
 
 
@@ -89,6 +90,35 @@ def codex_sandbox():
     p = subprocess.run([str(rt / "bin/codex.exe"), "--version"], capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, p.stderr
     return p.stdout.strip()
+
+
+def codex_config():
+    """로그인 없이: 우리가 주는 설정(샌드박스 등)을 Codex가 받는지, 그 샌드박스에서 명령이 도는지."""
+    from rise import winos
+    base = winos.argv(["codex", "-c", 'windows.sandbox="unelevated"'])
+    p = subprocess.run([*base, "login", "status"], capture_output=True, text=True, timeout=60)
+    assert "not logged in" in (p.stdout + p.stderr).lower(), p.stdout + p.stderr
+    p = subprocess.run([*base, "sandbox", "cmd", "/c", "echo", "sandboxed"], capture_output=True, text=True, timeout=120, cwd=vault)
+    assert "sandboxed" in p.stdout, f"exit {p.returncode}: {(p.stdout + p.stderr)[-500:]}"
+
+
+def claude_turn():
+    """로그인 없이 대화 한 번: 긴 지침(4만 자)을 넘겨 Claude Code가 켜지고 '로그인 필요'까지 오는지."""
+    import asyncio
+    from rise import agent
+
+    async def go():
+        out = []
+        try:
+            async for e in agent.run([{"role": "user", "content": "hi"}], None, "", False, log=False, extra="x" * 40000):
+                out.append(e)
+        except Exception as e:
+            out.append({"type": "error", "v": str(e)})
+        return out
+    out = asyncio.run(asyncio.wait_for(go(), 120))
+    text = json.dumps(out, ensure_ascii=False)
+    assert "로그인" in text or "Not logged in" in text or "/login" in text, text[-600:]
+    assert not list((home / "data/prompts").glob("*")), "prompt file left behind"
 
 
 def clis():
@@ -113,6 +143,8 @@ for cmd, want in (('rise-recall "민수가 이사한 곳"', "김민수.md"), ("g
     check(cmd[:40], lambda c=cmd, w=want: sh(c, w))
 check("codex", codex_sandbox)
 check("official downloads (claude, agy)", clis)
+check("codex settings and sandbox", codex_config)
+check("claude turn with long instructions", claude_turn)
 check("sign-in terminal: ChatGPT", lambda: login("gpt", (b"auth.openai.com", b"localhost:1455")))
 check("sign-in terminal: Claude", lambda: login("claude", (b"claude.ai", b"claude.com", b"anthropic.com", b"browser")))
 check("private browser", browser)
