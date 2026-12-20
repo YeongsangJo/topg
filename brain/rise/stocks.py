@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as Slow
 os.environ.setdefault("TQDM_DISABLE", "1")   # 진행 막대·경고가 결과에 섞이지 않게
 warnings.simplefilter("ignore")
 logging.disable(logging.CRITICAL)
-sys.path.insert(0, "/opt/dsa")
+sys.path.insert(0, os.environ.get("RISE_DSA") or "/opt/dsa")
 from data_provider.base import DataFetcherManager
 
 POOL = ThreadPoolExecutor(8)

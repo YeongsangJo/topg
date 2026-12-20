@@ -1,6 +1,6 @@
 """RISE 웹: 화면 한 장 + 대화 API."""
 import urllib.parse, platform, sys
-import asyncio, uuid, fcntl, json, mimetypes, os, pty, re, shlex, shutil, signal, socket, struct, termios, time, subprocess, unicodedata
+import asyncio, uuid, json, mimetypes, os, re, shlex, shutil, signal, socket, struct, time, subprocess, unicodedata
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -11,7 +11,10 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket,
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from rise import agent, chats, clis, memory, phone, plugins, macvm, projects, seat
+from rise import agent, chats, clis, memory, phone, plugins, macvm, projects, seat, winos
+
+if not winos.WIN:
+    import fcntl, pty, termios
 from rise import tasks as sched   # 예약된 작업
 
 
@@ -628,7 +631,7 @@ def remember_profile(name, prof):
 async def codex_ask(method):
     """두뇌의 Codex(app-server)에 한 가지를 물음 (사용량을 쓰지 않음). 로그인 안 했거나 실패하면 None."""
     try:
-        p = await asyncio.create_subprocess_exec("codex", "app-server", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        p = await asyncio.create_subprocess_exec(*winos.argv(["codex", "app-server"]), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                                                  stderr=asyncio.subprocess.DEVNULL)
     except OSError:
         return None
@@ -668,7 +671,7 @@ async def agy(*args, timeout=20):
     """agy(Gemini)를 한 번 돌려 (종료 코드, 출력). 한 번에 하나만 (chats.AGY). 실패하면 (1, "")."""
     async with chats.AGY:
         try:
-            p = await asyncio.create_subprocess_exec("agy", *args, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+            p = await asyncio.create_subprocess_exec(*winos.argv(["agy", *args]), stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
                                                      stderr=asyncio.subprocess.STDOUT)
         except OSError:
             return 1, ""
@@ -787,7 +790,7 @@ async def brain_status(bid):
         return {"id": bid, "name": BRAINS[bid]["name"], "loggedIn": ok, **({"verify": chats.VERIFY["gemini"]} if ok and chats.VERIFY["gemini"] else {})}
     p = None
     try:
-        p = await asyncio.create_subprocess_exec(*BRAINS[bid]["status"], stdin=asyncio.subprocess.DEVNULL,
+        p = await asyncio.create_subprocess_exec(*winos.argv(BRAINS[bid]["status"]), stdin=asyncio.subprocess.DEVNULL,
                                                  stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         out, _ = await asyncio.wait_for(p.communicate(), 20)
     except (OSError, asyncio.TimeoutError):
@@ -865,6 +868,44 @@ async def codex_bridge():
     return servers
 
 
+def login_done(bid):
+    """로그인(또는 계정)이 바뀌었을 수 있음: 다음에 쓸 때 이 계정의 목록과 연결 상태를 새로 봄."""
+    chats.LISTS[bid] = []
+    LIST_TRIED[bid] = 0.0
+    BRAINS_SEEN["st"] = None
+    if bid == "gemini":
+        GEMINI_CHECKED[0] = False   # 새 계정: 계정 확인이 필요한지 다시 봄
+
+
+async def win_login(ws, bid):
+    """Windows의 로그인 창: PTY 대신 ConPTY (winos.Terminal). 읽기는 막히는 일이라 스레드에서."""
+    try:
+        term = await asyncio.to_thread(winos.Terminal, winos.login_argv(BRAINS[bid]["login"]))
+    except Exception as e:
+        await ws.send_bytes(f"Could not open the sign-in terminal: {e}\r\n".encode())
+        return await ws.close()
+
+    async def pump():
+        while data := await asyncio.to_thread(term.read):
+            await ws.send_bytes(data)
+        await ws.close()
+
+    out = asyncio.create_task(pump())
+    try:
+        while True:
+            msg = await ws.receive_json()
+            if isinstance(msg.get("input"), str):
+                await asyncio.to_thread(term.write, msg["input"])
+            elif isinstance(msg.get("cols"), int) and isinstance(msg.get("rows"), int):
+                term.resize(max(msg["cols"], 20), max(msg["rows"], 5))
+    except Exception:   # 창을 닫음·프로그램이 끝남
+        pass
+    finally:
+        await asyncio.to_thread(term.close)   # 로그인 중 창을 닫으면 그 로그인은 버림
+        out.cancel()
+        login_done(bid)
+
+
 @app.websocket("/api/brains/{bid}/login")
 async def brain_login(ws: WebSocket, bid: str):
     """공식 프로그램의 로그인 화면을 PTY로 띄우고 웹 터미널과 이어 줌. 정해진 로그인 명령만 돌림."""
@@ -873,6 +914,8 @@ async def brain_login(ws: WebSocket, bid: str):
         return
     await ws.accept()
     bridge = await codex_bridge() if bid == "gpt" else None
+    if winos.WIN:
+        return await win_login(ws, bid)
     pid, fd = pty.fork()
     if pid == 0:  # 자식: 로그인 프로그램으로 바뀜
         try:
@@ -920,11 +963,7 @@ async def brain_login(ws: WebSocket, bid: str):
             pass
         os.close(fd)
         await asyncio.to_thread(os.waitpid, pid, 0)
-        chats.LISTS[bid] = []   # 로그인(또는 계정)이 바뀌었을 수 있음: 다음에 쓸 때 이 계정의 목록을 새로 받음
-        LIST_TRIED[bid] = 0.0
-        BRAINS_SEEN["st"] = None   # 연결 상태도 새로 봄
-        if bid == "gemini":
-            GEMINI_CHECKED[0] = False   # 새 계정: 계정 확인이 필요한지 다시 봄
+        login_done(bid)
 
 
 @app.get("/api/plugins")
@@ -978,6 +1017,15 @@ def plugin_disconnect(pid: str, response: Response, account: str = ""):
     return plugins.status()
 
 
+@app.post("/api/quit")
+async def quit_brain(req: Request):
+    """앱이 끌 때 (Windows): 전용 브라우저까지 정리하고 스스로 끝남. Mac은 앱이 SIGTERM을 보냄."""
+    if not winos.WIN or req.headers.get("x-rise") != "1":
+        raise HTTPException(403)
+    asyncio.get_running_loop().call_later(0.1, signal.raise_signal, signal.SIGINT)
+    return {"ok": True}
+
+
 @app.get("/api/info")
 def info():
     return {"model": agent.MODEL, "effort": agent.EFFORT, "vault": str(agent.VAULT), "data": str(chats.DATA),
@@ -991,7 +1039,7 @@ def storage():
     vault = os.environ.get("RISE_HOST_VAULT") or str(agent.VAULT)
     win = "\\" in vault
     sep = "\\" if win else "/"
-    home = vault.rsplit(sep, 1)[0]                       # RISE·TOP G 폴더
+    home = os.environ["RISE_HOME"] if winos.WIN and agent.NATIVE else vault.rsplit(sep, 1)[0]   # RISE·TOP G 폴더
     (agent.VAULT / ".claude" / "skills").mkdir(parents=True, exist_ok=True)   # 만든 스킬 폴더 (열기 전에 있게)
     j = lambda *a: sep.join([home, *a])
     project = "topg" if plugins.BRAND != "RISE" else "rise"
@@ -1264,7 +1312,7 @@ async def upload(req: Request, chat: str = "", name: str = "file"):
     while f.exists():
         f, n = folder / f"{stem} ({n}){f.suffix}", n + 1
     f.write_bytes(data)
-    return {"path": str(f), "name": f.name, "size": len(data)}
+    return {"path": winos.shown(f), "name": f.name, "size": len(data)}
 
 
 @app.get("/api/files/{cid}/{name}")
@@ -1311,9 +1359,9 @@ def project_folder(v, req):
     if p.exists() and not p.is_dir():
         raise HTTPException(400, "폴더가 아님")
     # 방금 Finder·파일 탐색기에서 새로 만든 홈 맨 위 폴더는 아직 두뇌에 연결 전이라 안 보임: 앱이 곧 연결함 (remount)
-    if not p.exists() and (p == agent.HOME or any(x.startswith(".") or x == "Library" for x in p.relative_to(agent.HOME).parts)):
+    if not p.exists() and (p == agent.HOME or any(x.startswith(".") or x in ("Library", "AppData") for x in p.relative_to(agent.HOME).parts)):
         raise HTTPException(400, "폴더가 아님")
-    return str(p)
+    return winos.shown(p)
 
 
 @app.get("/api/projects/{pid}")
@@ -1380,7 +1428,10 @@ def project_file_remove(pid: str, name: str):
 # ---------- Files 패널: 내 폴더 둘러보기·찾기·미리보기 (RISE 화면에서만) ----------
 # 맨 위 = 홈 폴더. 두뇌에 연결된 것만 보임: 바탕화면은 늘, 나머지는 mounts.sh 가 연결한 폴더·파일 (숨김·Library 제외)
 FS_ROOTS = [agent.HOME if agent.HOME.is_dir() else agent.DESKTOP]
-FS_SKIP = {"node_modules", ".git", ".venv", "__pycache__", "Library", ".Trash"}
+if winos.WIN:   # OneDrive·다른 드라이브로 옮긴 바탕화면과 기억 폴더가 홈 밖에 있을 때도 봄
+    FS_ROOTS = [r.resolve() for r in FS_ROOTS]
+    FS_ROOTS += [d.resolve() for d in (agent.DESKTOP, agent.VAULT, agent.SHARE) if not any(d.resolve().is_relative_to(r) for r in FS_ROOTS)]
+FS_SKIP = {"node_modules", ".git", ".venv", "__pycache__", "Library", ".Trash", "AppData"}
 FS_DOC = {".docx", ".xlsx", ".xls", ".pptx", ".doc", ".ppt", ".rtf", ".epub", ".ipynb", ".msg", ".eml", ".zip", ".html", ".htm"}  # markitdown이 글로 바꿔 주는 것
 NFC = lambda t: unicodedata.normalize("NFC", t)  # macOS는 한글 파일 이름을 풀어서(NFD) 저장함
 
@@ -1400,7 +1451,7 @@ def fs_item(p: Path):
         st, d = p.stat(), p.is_dir()
     except OSError:
         return None
-    return {"name": NFC(p.name), "path": str(p), "dir": d, "size": None if d else st.st_size, "mtime": st.st_mtime}
+    return {"name": NFC(p.name), "path": winos.shown(p), "dir": d, "size": None if d else st.st_size, "mtime": st.st_mtime}
 
 
 # ---------- 에이전트 컴퓨터 (오른쪽 Computer 패널): 따로 도는 Linux 데스크톱. 화면은 noVNC, 조작은 agent.py의 computer 도구 ----------
@@ -1720,11 +1771,11 @@ def fs_list(req: Request, path: str = ""):
     p = fs_path(path or str(FS_ROOTS[0]), req)  # 빈 경로 = 맨 위 (홈 폴더)
     if not p.is_dir():
         raise HTTPException(404, "폴더가 아님")
-    items = [x for x in (fs_item(c) for c in p.iterdir() if not c.name.startswith(".")) if x]
+    items = [x for x in (fs_item(c) for c in p.iterdir() if not c.name.startswith(".") and not winos.hidden(c)) if x]
     items.sort(key=lambda x: (not x["dir"], x["name"].casefold()))
     root = next(r for r in FS_ROOTS if p == r or r in p.parents)
     chain = [root] + [root.joinpath(*p.relative_to(root).parts[:i + 1]) for i in range(len(p.relative_to(root).parts))]
-    return {"path": str(p), "crumbs": [{"name": NFC(c.name), "path": str(c)} for c in chain[1:]], "items": items[:3000]}  # 맨 위는 화면이 따로 그림
+    return {"path": winos.shown(p), "crumbs": [{"name": NFC(c.name), "path": winos.shown(c)} for c in chain[1:]], "items": items[:3000]}  # 맨 위는 화면이 따로 그림
 
 
 FIND_SEQ = [0]   # 가장 최근 찾기: 글자를 칠 때마다 6초짜리 훑기가 겹겹이 쌓이지 않게, 새 찾기가 오면 앞의 것은 멈춤
@@ -1734,7 +1785,7 @@ FIND_SEQ = [0]   # 가장 최근 찾기: 글자를 칠 때마다 6초짜리 훑�
 def fs_find(req: Request, q: str, path: str = ""):
     """이름으로 찾기: 지금 폴더 아래(맨 위에서는 내 폴더 전부). 200개나 6초에서 멈춤 (바탕화면이 크고 Docker 너머라 느림)."""
     bases = [fs_path(path, req)] if path else (fs_path(str(FS_ROOTS[0]), req) and FS_ROOTS)
-    key, out, t0, home = NFC(q).casefold(), [], time.time(), str(agent.DESKTOP.parent)
+    key, out, t0, home = NFC(q).casefold(), [], time.time(), str(agent.HOME if winos.WIN else agent.DESKTOP.parent)
     FIND_SEQ[0] += 1
     mine = FIND_SEQ[0]
     for base in bases:
@@ -1744,7 +1795,7 @@ def fs_find(req: Request, q: str, path: str = ""):
                 if not n.startswith(".") and key in NFC(n).casefold():
                     it = fs_item(Path(dp) / n)
                     if it:
-                        out.append(it | {"where": NFC(dp).replace(home, "~", 1)})
+                        out.append(it | {"where": winos.shown(NFC(dp).replace(home, "~", 1))})
             if len(out) >= 200 or time.time() - t0 > 6 or mine != FIND_SEQ[0]:
                 return {"items": out[:200]}
     return {"items": out}
@@ -1821,7 +1872,7 @@ def fs_text(req: Request, path: str):
         return {"kind": "none"}
     if p.suffix.lower() in FS_DOC:
         try:
-            r = subprocess.run(["markitdown", str(p)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+            r = subprocess.run(winos.argv(["markitdown", str(p)]), stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         except Exception:
             return {"kind": "none"}
         return {"kind": "md", "text": r.stdout[:400000], "cut": len(r.stdout) > 400000} if r.returncode == 0 and r.stdout.strip() else {"kind": "none"}

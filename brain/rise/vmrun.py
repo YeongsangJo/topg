@@ -45,25 +45,27 @@ def browser_cmd(args, tabs="/tmp/rise-tabs"):
         return shlex.join(["agent-browser", *args])
     closing = args[:1] == ["close"]
     inner = shlex.join(["agent-browser", *(["tab", "close"] if closing else args)])
-    return (f"export AGENT_BROWSER_SESSION=rise-{CHAT} AGENT_BROWSER_PIN_TAB=1; m={tabs}/rise-{CHAT}; mkdir -p {tabs}\n"
-            + ("[ -e $m ] || exit 0\n" if closing else "")   # 탭이 없으면 닫을 것도 없음 (브라우저를 새로 띄우지 않음)
-            + f"ab() {{ [ -e $m ] || {{ agent-browser tab new >/dev/null 2>&1 && touch $m; }}; {inner}; }}\n"
+    return (f"export AGENT_BROWSER_SESSION=rise-{CHAT} AGENT_BROWSER_PIN_TAB=1; m={shlex.quote(tabs + '/rise-' + CHAT)}; mkdir -p {shlex.quote(tabs)}\n"
+            + ("[ -e \"$m\" ] || exit 0\n" if closing else "")   # 탭이 없으면 닫을 것도 없음 (브라우저를 새로 띄우지 않음)
+            + f"ab() {{ [ -e \"$m\" ] || {{ agent-browser tab new >/dev/null 2>&1 && touch \"$m\"; }}; {inner}; }}\n"
             "out=$(ab 2>&1); c=$?\n"
-            + ("" if closing else "case \"$out\" in *tab_gone*) rm -f $m; out=$(ab 2>&1); c=$?;; esac\n")
-            + ("rm -f $m\n" if closing else "")
+            + ("" if closing else "case \"$out\" in *tab_gone*) rm -f \"$m\"; out=$(ab 2>&1); c=$?;; esac\n")
+            + ("rm -f \"$m\"\n" if closing else "")
             + "printf '%s\\n' \"$out\"; exit $c")
 
 
 def native_browser(args):
     """Docker 없는 판의 agent-browser: 이 컴퓨터의 전용 브라우저(창 없이 뜸)에 붙어서 조작. 대화마다 자기 탭인 것은 같음."""
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from rise import nbrowser
+    from rise import nbrowser, winos
     tool = shutil.which("agent-browser-bin")
     if not tool:
         sys.exit("agent-browser is not installed here")
     os.makedirs(nbrowser.SOCK, mode=0o700, exist_ok=True)
     env = os.environ | {"AGENT_BROWSER_NO_VERSION_CHECK": "1", "AGENT_BROWSER_SOCKET_DIR": nbrowser.SOCK}
     if args[:1] in ([], ["skills"], ["--version"], ["-V"], ["--help"], ["-h"], ["install"], ["mcp"]):   # 설명서·버전: 브라우저 없이 그대로
+        if winos.WIN:
+            sys.exit(subprocess.run([tool, *args], env=env).returncode)
         os.execve(tool, [tool, *args], env)
     if args[:1] == ["close"] and not nbrowser.up():   # 닫을 것이 없음 (브라우저를 새로 띄우지 않음)
         return
@@ -74,11 +76,14 @@ def native_browser(args):
     # 아래 명령 묶음이 부르는 `agent-browser` = 전용 브라우저의 조작 포트에 붙는 진짜 도구 (이 파일로 다시 돌아오지 않게 PATH 맨 앞에 둠)
     front = os.path.join(nbrowser.SOCK, "bin")
     os.makedirs(front, exist_ok=True)
-    with open(os.path.join(front, "agent-browser"), "w") as f:
-        f.write(f'#!/bin/sh\nexec {shlex.quote(tool)} --cdp {nbrowser.PORT} "$@"\n')
+    with open(os.path.join(front, "agent-browser"), "w", newline="\n") as f:
+        f.write(f'#!/bin/sh\nexec {shlex.quote(winos.shown(tool))} --cdp {nbrowser.PORT} "$@"\n')
     os.chmod(os.path.join(front, "agent-browser"), 0o755)
     env["PATH"] = front + os.pathsep + env.get("PATH", "")
-    sys.exit(subprocess.run(["/bin/sh", "-c", browser_cmd(args, str(nbrowser.TABS))], env=env).returncode)
+    if winos.WIN:
+        env["MSYS_NO_PATHCONV"] = "1"   # bash가 /로 시작하는 글을 Windows 경로로 바꾸지 않게
+    sh = str(winos.RUNTIME / "git/bin/bash.exe") if winos.WIN else "/bin/sh"
+    sys.exit(subprocess.run([sh, "-c", browser_cmd(args, winos.shown(nbrowser.TABS))], env=env).returncode)
 
 
 def take_seat(target):

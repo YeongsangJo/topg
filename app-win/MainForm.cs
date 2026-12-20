@@ -1,5 +1,5 @@
-// TOP G 창: Docker 안의 두뇌 화면(WebView2) + 오른쪽 패널(브라우저·터미널). Mac 앱과 같은 일을 함:
-// 승인 알림, AI의 PC 조작·인앱 브라우저 실행, 음성, 테마·언어, 확대, 단축키, 두뇌가 꺼져 있으면 Docker 깨우기, Obsidian 열기
+// TOP G 창: 두뇌 화면(WebView2) + 오른쪽 패널(브라우저·터미널). Mac 앱과 같은 일을 함:
+// 승인 알림, AI의 PC 조작·인앱 브라우저 실행, 음성, 테마·언어, 확대, 단축키, 두뇌 켜고 끄기(NativeBrain.cs), Obsidian 열기
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -149,7 +149,9 @@ namespace TopG
             panel?.StopAll();
             tray.Visible = false;
             tray.Dispose();
-            StopBrain();   // 창을 닫으면 앱도 두뇌도 끔. 다음에 열면 깨우기가 다시 켬
+            Hide();
+            waking = false;
+            NativeBrain.Stop(final: true);   // 창을 닫으면 앱도 두뇌도 끔. 다음에 열면 깨우기가 다시 켬
             base.OnFormClosing(e);
         }
 
@@ -222,12 +224,11 @@ namespace TopG
             try { _ = web.CoreWebView2?.ExecuteScriptAsync(script); } catch { }
         }
 
-        /// 두뇌가 꺼져 있으면: Docker를 켜고 TOP G 컨테이너를 시작함. 사용자가 할 일(Docker의 동의·업데이트·다시 시작)이 있으면
-        /// Docker 창을 알아서 앞으로 띄우고, 지금 어디까지 왔는지 한 줄로 보여 줌. 될 때까지 계속 시도
+        /// 두뇌가 꺼져 있으면 켜고, 답할 때까지 지금 어디까지 왔는지 한 줄로 보여 줌. 될 때까지 계속 시도
         volatile string wakeMsg = "RISE를 깨우는 중…", wakeBtn, wakeErr;
         void Wake()
         {
-            if (!waking) { waking = true; Task.Run(StartDocker); }
+            if (!waking) { waking = true; Task.Run(StartBrain); }
             DrawWake();
         }
 
@@ -237,8 +238,7 @@ namespace TopG
             if (InvokeRequired) { try { BeginInvoke((Action)DrawWake); } catch { } return; }
             string bg = Theme.Dark ? "#0c0a09" : "#ffffff", fg = Theme.Dark ? "#e7e5e4" : "#1c1917";
             string H(string x) => System.Net.WebUtility.HtmlEncode(x);
-            var ask = wakeBtn == "restart" ? $"if(confirm('{H(Tr.T("지금 컴퓨터를 다시 시작할까요?"))}'))" : "";   // 다시 시작은 한 번 더 묻고
-            var btn = wakeBtn == null ? "" : $"<button onclick=\"{ask}chrome.webview.postMessage({{kind:'wake',act:'{wakeBtn}'}})\" style=\"margin-top:14px;padding:7px 16px;border-radius:999px;border:1px solid #a8a29e66;background:transparent;color:{fg};font:inherit;cursor:pointer\">{H(Tr.T(WakeLabels[wakeBtn]))}</button>";
+            var btn = wakeBtn == null ? "" : $"<button onclick=\"chrome.webview.postMessage({{kind:'wake',act:'{wakeBtn}'}})\" style=\"margin-top:14px;padding:7px 16px;border-radius:999px;border:1px solid #a8a29e66;background:transparent;color:{fg};font:inherit;cursor:pointer\">{H(Tr.T(WakeLabels[wakeBtn]))}</button>";
             var err = string.IsNullOrEmpty(wakeErr) ? "" : $"<small style=\"margin-top:10px;max-width:80vw;font-size:12px;opacity:.7;overflow-wrap:anywhere\">{H(wakeErr)}</small>";
             try
             {
@@ -248,7 +248,7 @@ namespace TopG
             catch { }
         }
 
-        static readonly Dictionary<string, string> WakeLabels = new Dictionary<string, string> { ["docker"] = "Docker 열기", ["setup"] = "설치", ["restart"] = "다시 시작" };
+        static readonly Dictionary<string, string> WakeLabels = new Dictionary<string, string> { ["setup"] = "설치 페이지 열기", ["log"] = "기록 보기" };
 
         void SetWake(string msg, string btn = null, string err = null)
         {
@@ -257,107 +257,31 @@ namespace TopG
             DrawWake();
         }
 
-        static string DockerDesktop => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Docker\Docker\Docker Desktop.exe");
-        static string DockerCli { get { var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Docker\Docker\resources\bin\docker.exe"); return File.Exists(d) ? d : "docker"; } }
-
-        /// Docker 창을 앞으로 (켜져 있으면 다시 실행하면 창이 열림). 동의·업데이트·다시 시작 같은 Docker의 물음이 거기 떠 있음
-        static void ShowDocker()
-        {
-            try { if (File.Exists(DockerDesktop)) Process.Start(DockerDesktop); } catch { }
-            for (int i = 0; i < 10; i++)
-            {
-                Thread.Sleep(500);
-                try
-                {
-                    var h = Process.GetProcessesByName("Docker Desktop").Select(p => p.MainWindowHandle).FirstOrDefault(x => x != IntPtr.Zero);
-                    if (h != IntPtr.Zero) { Native.Focus(h); return; }
-                }
-                catch { }   // 보는 사이에 Docker 프로세스가 끝남
-            }
-        }
-
         void WakeAction(string act)
         {
-            if (act == "docker") Task.Run(ShowDocker);
-            else if (act == "restart") { try { Process.Start(new ProcessStartInfo("shutdown", "/r /t 0") { UseShellExecute = false, CreateNoWindow = true }); } catch { } }
-            else if (act == "setup")
-            {   // 설치를 다시 돌림 (Docker 설치 포함, 끝나면 앱을 다시 엶). 설치 파일이 없으면 Docker 내려받기 페이지
-                var ps1 = Path.Combine(Config.RiseDir, "install", "windows.ps1");
-                try
-                {
-                    if (File.Exists(ps1)) Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -NoExit -ExecutionPolicy Bypass -File \"{ps1}\"") { UseShellExecute = true, WorkingDirectory = Config.RiseDir });
-                    else Shell.Open("https://www.docker.com/products/docker-desktop/");
-                }
-                catch { }
-            }
+            if (act == "setup") Shell.Open("https://github.com/YeongsangJo/topg/releases/latest");
+            else if (act == "log") try { Process.Start("notepad.exe", "\"" + Path.Combine(Config.RiseDir, "brain.log") + "\""); } catch { }
         }
 
-        void StartDocker()
+        static void LaunchBrain() => NativeBrain.Start(Full(Config.RiseDir), VaultDir(), EnvGet(Config.RiseDir, "RISE_OBSIDIAN_ID"));
+
+        void StartBrain()
         {
             var since = DateTime.Now;
-            bool shown = false;
             while (waking && !IsDisposed)
             {
-                try { if (WakeStep(since, ref shown)) return; }
-                catch (Exception e) { SetWake("두뇌 켜기 실패. 다시 시도하는 중…", null, e.Message); Thread.Sleep(5000); }   // 뭐가 터져도 멈추지 않고 다시
+                try { if (WakeStep(ref since)) return; }
+                catch (Exception e) { SetWake("두뇌 켜기 실패. 다시 시도하는 중…", "log", e.Message); Thread.Sleep(5000); }   // 뭐가 터져도 멈추지 않고 다시
             }
         }
 
         /// 깨우기 한 바퀴. 두뇌가 답해서 화면을 열었으면 true
-        /// 내 폴더 전부를 두뇌에 연결 (읽기 전용): 사용자 폴더의 보이는 폴더마다 한 줄씩 compose.override.yaml 에 적음.
-        /// 켤 때마다 새로 만들어서, 새 폴더가 생기면 다음에 켤 때 연결됨. 빼는 것: 숨김·시스템 폴더(AppData 등: 로그인 정보),
-        /// .으로 시작하는 폴더, 브라우저 프로필 폴더(이름에 profile), 옛 이름 바로가기, Desktop(compose.yaml이 이미 연결).
-        /// 두뇌 안에서는 /host/<폴더 이름> 으로 보임 (HOST_HOME=/host)
-        static void WriteMounts()
+        bool WakeStep(ref DateTime since)
         {
-            try
-            {
-                var path = Path.Combine(Config.RiseDir, "compose.override.yaml");
-                var old = File.Exists(path) ? File.ReadAllLines(path) : new string[0];
-                var pi = Array.FindIndex(old, l => l.Contains("ports: !override"));   // 설치 프로그램이 적어 둔 포트 설정은 그대로 둠
-                var lines = new List<string> { "# TOP G 앱이 만든 파일. 손으로 고치지 말 것 (켤 때마다 새로 씀)", "services:", "  rise:" };
-                if (pi >= 0) { lines.Add(old[pi]); if (pi + 1 < old.Length) lines.Add(old[pi + 1]); }
-                lines.Add("    volumes:");
-                var head = lines.Count;
-                var home = new DirectoryInfo(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-                // 코딩 프로젝트로 고른 폴더는 쓰기 가능 (두뇌에서 /host/<폴더>/… 로 보이는 것). Mac의 mounts.sh와 같은 일
-                var rwDirs = new List<(string, string)>();
-                var pj = Path.Combine(Config.RiseDir, "data", "projects");
-                if (Directory.Exists(pj))
-                    foreach (var f in Directory.GetFiles(pj, "*.json"))
-                    {
-                        var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(f), "\"folder\": \"(/host/[^\"/][^\"]*)\"");
-                        if (!m.Success || m.Groups[1].Value.Contains("/.") || m.Groups[1].Value.Contains("..") || m.Groups[1].Value.StartsWith("/host/Desktop")) continue;
-                        var inBrain = m.Groups[1].Value;
-                        var hostDir = Path.Combine(home.FullName, inBrain.Substring(6).Replace('/', Path.DirectorySeparatorChar));
-                        if (Directory.Exists(hostDir) && !rwDirs.Exists(x => x.Item2 == inBrain)) rwDirs.Add((hostDir, inBrain));
-                    }
-                foreach (var d in home.GetDirectories())
-                {
-                    if ((d.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) != 0) continue;
-                    if (d.Name.StartsWith(".") || d.Name == "Desktop" || d.Name.IndexOf("profile", StringComparison.OrdinalIgnoreCase) >= 0 || d.Name.Contains(":")) continue;
-                    if (string.Equals(d.FullName.TrimEnd('\\'), (Config.RiseDir ?? "").TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) continue;   // 설치 폴더 자체는 연결하지 않음: secrets.env·설정 파일이 두뇌에 보이지 않게
-                    if (rwDirs.Exists(x => x.Item2 == "/host/" + d.Name)) continue;   // 통째로 프로젝트 폴더: 쓰기 가능으로 따로 (같은 곳을 두 번 연결하면 안 켜짐)
-                    var esc = new Func<string, string>(t => t.Replace("'", "''").Replace("$", "$$"));   // YAML 작은따옴표, compose는 $를 변수로 읽음
-                    lines.Add($"      - '{esc(d.FullName)}:/host/{esc(d.Name)}:ro'");
-                }
-                foreach (var (hostDir, inBrain) in rwDirs)
-                    lines.Add($"      - '{hostDir.Replace("'", "''").Replace("$", "$$")}:{inBrain.Replace("'", "''").Replace("$", "$$")}'");
-                if (lines.Count == head) lines.RemoveAt(head - 1);   // 연결할 폴더가 없으면 volumes 줄도 뺌
-                // 설치 폴더를 연결된 폴더 안(문서·바탕화면 등)으로 옮겼으면 그 자리를 빈 폴더로 덮음: secrets.env·.env가 두뇌에 보이지 않게
-                var desk = Environment.GetFolderPath(Environment.SpecialFolder.Desktop).TrimEnd('\\');
-                var rd = Full(Config.RiseDir);
-                var seen = Inside(rd, desk) ? "/host/Desktop" + rd.Substring(desk.Length).Replace('\\', '/')
-                         : Inside(rd, home.FullName) && Path.GetDirectoryName(rd).TrimEnd('\\') != home.FullName.TrimEnd('\\') ? "/host" + rd.Substring(home.FullName.TrimEnd('\\').Length).Replace('\\', '/') : "";
-                if (seen != "") { lines.Add("    tmpfs:"); lines.Add($"      - '{seen.Replace("'", "''").Replace("$", "$$")}:ro,size=1k'"); }
-                if (lines.Count == 3) { if (File.Exists(path)) File.Delete(path); return; }   // 적을 것이 없음
-                File.WriteAllText(path, string.Join("\n", lines) + "\n", new System.Text.UTF8Encoding(false));
-            }
-            catch { }   // 못 만들어도 두뇌는 켜짐 (바탕화면만 보임)
-        }
-
-        bool WakeStep(DateTime since, ref bool shown)
-        {
+            if (placeMoving != "" || uninstalling) { Thread.Sleep(1000); return false; }   // 옮기거나 지우는 중: 옛 자리로 두뇌를 켜지 않음
+            if (!NativeBrain.Installed) { SetWake("TOP G 파일이 빠져 있음. 다시 설치하세요", "setup"); Thread.Sleep(5000); return false; }
+            if (!NativeBrain.Running) { since = DateTime.Now; LaunchBrain(); }
+            while (waking && NativeBrain.Running)
             {
                 if (Brain.GetText("api/settings") != null)
                 {   // 두뇌가 답함 → 화면을 엶 (못 열면 다시 Wake가 이 일을 시작)
@@ -365,60 +289,14 @@ namespace TopG
                     try { BeginInvoke((Action)(() => web.CoreWebView2?.Navigate(RiseURL))); } catch { }
                     return true;
                 }
-                if (placeMoving != "") { Thread.Sleep(2000); return false; }   // TOP G 폴더·기억을 옮기는 중: 옛 자리로 두뇌를 켜지 않음 (끝나면 옮긴 쪽이 켬)
-                if (!File.Exists(DockerDesktop)) { SetWake("Docker가 설치되어 있지 않음", "setup"); Thread.Sleep(5000); return false; }
-                try { if (Process.GetProcessesByName("Docker Desktop").Length == 0) Process.Start(DockerDesktop); } catch { }
-                if (Run(DockerCli, "info", 30000, out _) != 0)
-                {
-                    var wait = (DateTime.Now - since).TotalSeconds;
-                    if (wait > 180) SetWake("Docker가 켜지지 않음", "restart");   // 3분이 넘으면: 보통 WSL을 처음 켜서 컴퓨터를 다시 시작해야 하는 경우
-                    else SetWake("Docker를 켜는 중…", wait > 90 ? "docker" : null);
-                    if (!shown && wait > 90) { shown = true; ShowDocker(); }   // 보통은 1분 안에 켜짐. 1분 반이 지나도 안 되면 Docker가 뭔가 묻고 있을 수 있어 그 창을 앞으로
-                    Thread.Sleep(3000);
-                    return false;
-                }
-                SetWake("두뇌를 켜는 중… (처음엔 몇 분 걸림)");
-                WriteMounts();
-                if (Run(DockerCli, $"compose --project-directory \"{Config.RiseDir}\" up -d", 30 * 60000, out var err) != 0)
-                {   // 처음이면 두뇌를 만드는 것까지 해서 오래 걸림. 실패하면 마지막 오류 줄을 보이고 잠시 뒤 다시
-                    SetWake("두뇌 켜기 실패. 다시 시도하는 중…", null, err.Trim().Split('\n').LastOrDefault()?.Trim());
-                    Thread.Sleep(10000);
-                    return false;
-                }
-                for (int i = 0; i < 60 && Brain.GetText("api/settings") == null; i++) Thread.Sleep(2000);   // 켜진 뒤 두뇌가 답하기까지
-                if (Brain.GetText("api/settings") == null)
-                {   // 켜졌는데 2분째 답이 없음: 두뇌가 죽고 있는 것. 기록 끝줄을 보여 줌
-                    Run(DockerCli, $"compose --project-directory \"{Config.RiseDir}\" logs --tail 5 rise", 30000, out var log);
-                    SetWake("두뇌 켜기 실패. 다시 시도하는 중…", null, log.Trim().Split('\n').LastOrDefault()?.Trim());
-                }
-                return false;
+                var wait = (DateTime.Now - since).TotalSeconds;
+                if (wait > 10) SetWake("두뇌를 켜는 중… (처음엔 1-2분 걸림)", wait > 120 ? "log" : null);   // 처음에는 백신이 새 파일을 검사함
+                Thread.Sleep(500);
             }
-        }
-
-        static int Run(string exe, string args, int timeoutMs, out string err)
-        {
-            err = "";
-            try
-            {
-                var sb = new System.Text.StringBuilder();
-                using (var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true }))
-                {
-                    p.OutputDataReceived += (s, e) => { if (e.Data != null) lock (sb) sb.AppendLine(e.Data); };
-                    p.ErrorDataReceived += (s, e) => { if (e.Data != null) lock (sb) sb.AppendLine(e.Data); };
-                    p.BeginOutputReadLine(); p.BeginErrorReadLine();
-                    if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } return -1; }
-                    p.WaitForExit();
-                    lock (sb) err = sb.ToString();
-                    return p.ExitCode;
-                }
-            }
-            catch (Exception e) { err = e.Message; return -1; }
-        }
-
-        /// 두뇌 컨테이너 끄기. 기다리지 않음: 창은 바로 닫히고 끄기는 뒤에서 마저 됨
-        static void StopBrain()
-        {
-            try { Process.Start(new ProcessStartInfo(DockerCli, $"compose --project-directory \"{Config.RiseDir}\" stop") { UseShellExecute = false, CreateNoWindow = true })?.Dispose(); } catch { }
+            if (!waking) return false;
+            SetWake("두뇌 켜기 실패. 다시 시도하는 중…", "log", NativeBrain.LastLog);   // 켜지자마자 꺼짐: 기록 끝줄을 보여 줌
+            Thread.Sleep(5000);
+            return false;
         }
 
         // ---------- 화면 → 앱 ----------
@@ -463,25 +341,8 @@ namespace TopG
                 case "call": Ring(d.Get("text")); break;
                 case "myPhone": Js("window.riseMyPhone && riseMyPhone('', false)"); break;  // Windows에는 '내 연락처 카드'가 없음
                 case "macPerm": Js("window.riseMacPerm && riseMacPerm(true)"); break;      // Windows는 따로 켤 권한이 없음
-                case "vm":   // 에이전트 컴퓨터(Linux) 켜기·끄기: desktop 컨테이너만. Mac 가상 머신은 Mac 전용
-                    {
-                        var start = d.Get("action") == "start";
-                        Js("window.riseVmPower && riseVmPower({target: 'linux', ack: true})");   // 받았음
-                        Task.Run(() =>
-                        {
-                            var up = Run(DockerCli, "info", 30000, out _) == 0;
-                            if (!up && start)   // Docker가 꺼져 있음: Docker부터 켜고 3분까지 기다림 (사용자가 따로 켜지 않아도)
-                            {
-                                try { if (File.Exists(DockerDesktop) && Process.GetProcessesByName("Docker Desktop").Length == 0) Process.Start(DockerDesktop); } catch { }
-                                for (int i = 0; i < 60 && !up; i++) { Thread.Sleep(3000); up = Run(DockerCli, "info", 30000, out _) == 0; }
-                            }
-                            var ok = !up && !start   // 끄려는데 Docker가 꺼져 있음: 이미 꺼진 것
-                                || Run(DockerCli, $"compose --project-directory \"{Config.RiseDir}\" {(start ? "up -d" : "stop")} desktop", 10 * 60000, out _) == 0;
-                            Js($"window.riseVmPower && riseVmPower({{target: 'linux', on: {((start == ok) ? "true" : "false")}{(ok ? "" : ", error: 'fail'")}}})");
-                        });
-                    }
-                    break;
-                case "pickFolder":   // 프로젝트 폴더 고르기: 파일 탐색기 창 (새 폴더도 만듦). 두뇌에서 보이는 경로로 바꿔 돌려줌
+                case "vm": Js("window.riseVmPower && riseVmPower({target: 'linux', on: false, error: 'fail'})"); break;   // 에이전트 컴퓨터(Linux)는 Docker 판에만 있었음
+                case "pickFolder":   // 프로젝트 폴더 고르기: 파일 탐색기 창 (새 폴더도 만듦). 화면이 / 로 나누므로 C:/… 모양으로 돌려줌
                     BeginInvoke((Action)(() =>
                     {
                         string picked = "";
@@ -490,17 +351,12 @@ namespace TopG
                         var desk = Environment.GetFolderPath(Environment.SpecialFolder.Desktop).TrimEnd('\\');
                         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\');
                         string inBrain = "";
-                        if (picked.Equals(desk, StringComparison.OrdinalIgnoreCase) || picked.StartsWith(desk + "\\", StringComparison.OrdinalIgnoreCase))
-                            inBrain = "/host/Desktop" + picked.Substring(desk.Length).Replace('\\', '/');
-                        else if (picked.StartsWith(home + "\\", StringComparison.OrdinalIgnoreCase))
-                            inBrain = "/host" + picked.Substring(home.Length).Replace('\\', '/');
+                        if (picked != "" && (SamePath(picked, desk) || Inside(picked, desk) || Inside(picked, home))) inBrain = Full(picked).Replace('\\', '/');
                         else if (picked != "") Js("window.riseToast && riseToast(" + Json.Str("홈 폴더 안의 폴더를 골라 주세요") + ")");
                         Js("window.riseFolderPicked && riseFolderPicked(" + Json.Str(inBrain) + ")");
                     }));
                     break;
-                case "remount":   // 코딩 프로젝트 폴더를 골랐음: 그 폴더를 쓰기 가능으로 연결해 두뇌를 다시 켬
-                    Task.Run(() => { WriteMounts(); Run(DockerCli, $"compose --project-directory \"{Config.RiseDir}\" up -d", 10 * 60000, out _); });
-                    break;
+                case "remount": break;   // 두뇌가 이 컴퓨터의 폴더를 바로 봄: 연결할 것이 없음
                 case "voice":
                     switch (d.Get("action"))
                     {
@@ -511,15 +367,16 @@ namespace TopG
                     break;
                 case "uninstall": Uninstall(d.Get("action", "status"), d.Get("data") == "True" || d.Get("data") == "true"); break;   // 설정 › 데이터 › TOP G 삭제
                 case "place": Place(d.Get("action", "status")); break;   // 처음 안내: TOP G 폴더·Obsidian vault 위치 보기·바꾸기
-                case "macvm": case "cookies": case "logins": case "panelClose": break;   // Mac 앱만 하는 일: Windows에서는 아무 일도 안 함 (빈 알림을 띄우지 않음)
+                case "panelClose": ClosePanel(); break;   // 화면이 파일 패널을 열 때: 오른쪽 패널은 하나씩
+                case "macvm": case "cookies": case "logins": break;   // Mac 앱만 하는 일: Windows에서는 아무 일도 안 함 (빈 알림을 띄우지 않음)
                 default: if (d.Get("title", "") != "" || d.Get("body", "") != "") Notify(d.Get("title", Tr.APP), d.Get("body")); break;   // 모르는 종류에 내용이 없으면 알림을 띄우지 않음
             }
         }
 
         // ---------- TOP G 삭제 (설정 › 데이터) ----------
-        // status: 지울 크기를 알림 → riseUninstall({app, data}). run: 두뇌를 내리고(컨테이너·TOP G 이미지) 휴지통으로 옮긴 뒤 앱을 닫음.
+        // status: 지울 크기를 알림 → riseUninstall({app, data}). run: 두뇌를 끄고 (예전 Docker 판이 남긴 컨테이너·이미지도) 휴지통으로 옮긴 뒤 앱을 닫음.
         // 늘 지움: 앱(%LOCALAPPDATA%\Programs\TOP G), 화면 저장소·받아쓰기 엔진(%LOCALAPPDATA%\TOP G), 바로가기, topg:// 주소 연결.
-        // data 이면 TOP G 폴더(대화·로그인·기억), Docker 볼륨(컴퓨터 패널의 디스크), 앱 설정(%APPDATA%\TOP G)도.
+        // data 이면 TOP G 폴더(대화·로그인·기억), 앱 설정(%APPDATA%\TOP G)도.
         // 사용자가 TOP G 밖에 고른 Obsidian vault는 남김 (Mac 앱과 같음). 켜진 앱 파일은 지울 수 없어서 앱이 닫힌 뒤 PowerShell이 마저 지움
         static volatile bool uninstalling;
         static string LocalApp => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TOP G");
@@ -556,10 +413,8 @@ namespace TopG
             Task.Run(() =>
             {
                 var failed = new List<string>();
-                // 두뇌·컴퓨터 패널 컨테이너와 TOP G가 만든 이미지 (data 이면 볼륨도). Docker가 꺼져 있으면 건너뜀
-                if (File.Exists(Path.Combine(home, "compose.yaml")) && Run(DockerCli, "info", 30000, out _) == 0)
-                    if (Run(DockerCli, $"compose --project-directory \"{home}\" down --rmi all{(data ? " -v" : "")}", 10 * 60000, out var e) != 0)
-                        failed.Add("Docker: " + e.Trim().Split('\n').LastOrDefault());
+                NativeBrain.Stop();
+                OldDocker.Remove();
                 foreach (var p in Process.GetProcessesByName("whisper-server"))
                     try { if ((p.MainModule?.FileName ?? "").StartsWith(LocalApp, StringComparison.OrdinalIgnoreCase)) p.Kill(); } catch { }
                 if (data && Directory.Exists(home)) try { Recycle(home); } catch (Exception ex) { failed.Add(home + ": " + ex.Message); }
@@ -622,7 +477,7 @@ namespace TopG
         static bool Inside(string p, string dir) => Full(p).StartsWith(Full(dir) + "\\", StringComparison.OrdinalIgnoreCase);
         static bool EmptyDir(string p) { try { return !Directory.Exists(p) || !Directory.EnumerateFileSystemEntries(p).Any(e => !Path.GetFileName(e).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)); } catch { return false; } }
 
-        /// 설치 폴더의 .env 한 줄 읽기·바꾸기 (다른 줄은 그대로, BOM 없이: Docker가 첫 줄을 못 읽음)
+        /// 설치 폴더의 .env 한 줄 읽기·바꾸기 (다른 줄은 그대로, BOM 없이)
         static string EnvGet(string dir, string key)
         {
             try { foreach (var l in File.ReadAllLines(Path.Combine(dir, ".env"))) if (l.StartsWith(key + "=")) return l.Substring(key.Length + 1).Trim(); } catch { }
@@ -687,7 +542,7 @@ namespace TopG
                 string err = "";
                 try
                 {
-                    if (Run(DockerCli, $"compose --project-directory \"{old}\" stop", 5 * 60000, out var e) != 0) throw new Exception(e.Trim().Split('\n').LastOrDefault());
+                    NativeBrain.Stop();
                     Relocate(old, dest);
                     Config.Set("riseDir", dest);
                     var vd = EnvGet(dest, "RISE_VAULT_DIR");
@@ -718,7 +573,7 @@ namespace TopG
                 string err = "";
                 try
                 {
-                    if (Run(DockerCli, $"compose --project-directory \"{home}\" stop rise", 5 * 60000, out var e) != 0) throw new Exception(e.Trim().Split('\n').LastOrDefault());
+                    NativeBrain.Stop();
                     Merge(old, dest);
                     if (SamePath(old, inside)) Recycle(old);   // 사용자가 고른 다른 vault였으면 그대로 둠
                     EnvSet(home, "RISE_VAULT_DIR", SamePath(dest, inside) ? null : dest);
@@ -765,8 +620,7 @@ namespace TopG
         void RestartAfterPlace(string err)
         {
             placeMoving = "";
-            WriteMounts();
-            Run(DockerCli, $"compose --project-directory \"{Config.RiseDir}\" up -d", 10 * 60000, out _);
+            try { LaunchBrain(); } catch (Exception x) { Program.Log(x); }
             for (int i = 0; i < 60 && Brain.GetText("api/settings") == null; i++) Thread.Sleep(2000);
             PlaceReply(err == "" ? "" : ", error: " + Json.Str(Tr.T("옮기지 못함: ") + err));
         }

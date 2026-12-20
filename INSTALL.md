@@ -33,12 +33,13 @@ Trash (this deletes their chats and memory), then run step 2.
 
    It downloads `TOP-G-Windows.zip` from this repository's latest GitHub Release into a temporary folder, runs the setup
    inside it, and deletes the temporary folder afterwards.
-2. Ask the user to click Yes on the one administrator prompt (it installs WSL2 and Docker). It may ask to restart once; TOP G
-   opens by itself afterwards.
+2. It needs no Docker, no WSL and no restart. Windows may show one administrator prompt for the Microsoft Visual C++ runtime
+   (voice typing only); the user may click No. TOP G opens by itself. Coming from an older Docker-based version, chats and
+   memory stay, and the user signs in to each AI once more. Docker Desktop itself is not removed.
 
 ## After installing
 
 - Google and Slack need the user's own login app; inside TOP G, Plugins › Google (or Slack) › Connect shows the steps,
   and the built-in `connect-google` / `connect-slack` skills walk through them. Do not create these apps for the user
   without them watching; they must sign in to their own Google Cloud and Slack accounts.
-- Uninstall: Settings › Data controls › Delete TOP G. It moves the app, its caches and the Mac agent computer to the Trash (Windows: the Recycle Bin, plus TOP G's Docker containers and images). Tick "Also delete chats and memory" to remove the TOP G folder too. A memory vault you picked outside the TOP G folder stays.
+- Uninstall: Settings › Data controls › Delete TOP G. It moves the app, its caches and the Mac agent computer to the Trash (Windows: the Recycle Bin, plus containers an older Docker-based version left). Tick "Also delete chats and memory" to remove the TOP G folder too. A memory vault you picked outside the TOP G folder stays.

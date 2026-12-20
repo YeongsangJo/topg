@@ -18,6 +18,24 @@ Each license text travels with the component (the path in the last column) unles
 | React, StyleX, Astryx (Meta) in `brain/rise/ui-dist` | MIT | https://github.com/facebook/react, https://github.com/facebook/stylex, https://github.com/meta/astryx |
 | Audiowide font by Astigmatic (renamed `TopG Display` / `topg-display.ttf`: stretched 1.3x wide, lowercase drawn as capitals, hinting removed) | SIL OFL 1.1 | `brain/rise/fonts/LICENSE-audiowide-OFL.txt` |
 
+## Also shipped in both apps (Mac and Windows)
+
+| Component | License | Where the license is |
+|---|---|---|
+| GitHub CLI | MIT | https://github.com/cli/cli/blob/trunk/LICENSE |
+| daily_stock_analysis (data part only) | MIT | `runtime/extras/dsa/LICENSE` |
+| sherlock, agent-reach and the stock-data packages | MIT, BSD, Apache-2.0 and others | each package's `*.dist-info/` folder in `runtime/extras/` |
+
+## Shipped in the Windows app only (`runtime-win-x64`)
+
+The Windows app has the same parts as the Mac table above in their Windows builds, plus:
+
+| Component | License | Where the license is |
+|---|---|---|
+| Git for Windows 2.56.1 (bash, git, GNU tools), unmodified | GPL-2.0 and the licenses of its parts | `runtime/git/LICENSE.txt`; source: https://github.com/git-for-windows/git/releases/tag/v2.56.1.windows.2 |
+| pywinpty | MIT | `runtime/site/pywinpty-*.dist-info/` |
+| psutil | BSD-3-Clause | `runtime/site/psutil-*.dist-info/` |
+
 ### FFmpeg (GPL)
 
 The app includes an unmodified FFmpeg 9.0 program, inside the `imageio-ffmpeg` package

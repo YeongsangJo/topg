@@ -4,7 +4,6 @@ import { getVm, setVmControl } from '../api/endpoints';
 import type { VmInfo } from '../api/types';
 import { showToast } from '../components/Toast';
 import { nativePanel, nativePanelClose } from '../bridge/native';
-import { isWinApp } from '../config';
 import { t } from '../i18n';
 import { gState, type VmOs } from './state';
 
@@ -91,5 +90,5 @@ export function setNativePanel(tab: string, open: boolean): void {
 // and under 900 px a web panel then covers the chat and its header buttons. The Mac app closes its panel if one is open
 // (asked every time: the page may not know, e.g. right after a reload). The Windows app has no such panels.
 function closeNative(): void {
-  if (!isWinApp) nativePanelClose();
+  nativePanelClose();
 }

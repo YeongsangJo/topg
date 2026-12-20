@@ -1,4 +1,4 @@
-"""공식 프로그램 내려받기 (Docker 없는 Mac 판).
+"""공식 프로그램 내려받기 (Docker 없는 판: Mac·Windows).
 
 Claude Code(Anthropic)와 Antigravity(Google)는 재배포 허락이 없어 앱에 넣지 않음. 처음 쓸 때 각 회사 공식 경로에서, 그 회사 설치
 스크립트와 같은 방법(목록에 적힌 체크섬 확인)으로 받아 설치 폴더의 tools/ 에 둠. 앱을 새 판으로 바꿔도 받은 것을 그대로 씀.
@@ -7,8 +7,10 @@ Codex는 Apache-2.0이라 앱에 들어 있음.
   python3 -m rise.clis ensure claude agy    bin/claude·bin/agy 가 tools/ 에 없을 때 부름. 받는 동안 진행을 stderr로 보여 줌
 여럿이 동시에 불러도 한 번만 받음 (잠금 파일). 받다가 끊기면 이어서 받음.
 """
-import fcntl, hashlib, json, os, platform, re, ssl, sys, tarfile, time, urllib.request
+import hashlib, json, os, platform, re, ssl, subprocess, sys, tarfile, time, urllib.request
 from pathlib import Path
+
+from rise import winos
 
 NATIVE = os.environ.get("RISE_NATIVE") == "1"
 DIR = Path(os.environ.get("RISE_HOME") or Path.home()) / "tools"
@@ -19,7 +21,7 @@ UA = {"User-Agent": "TOP-G-installer"}
 
 
 def path(name):
-    return DIR / name
+    return DIR / (name + ".exe" if winos.WIN else name)
 
 
 def ready(name):
@@ -41,7 +43,7 @@ def _get(url, timeout=30):
 
 
 def _arch():
-    return {"arm64": "arm64", "x86_64": "x64"}.get(platform.machine(), platform.machine())
+    return {"arm64": "arm64", "x86_64": "x64", "AMD64": "x64"}.get(platform.machine(), platform.machine())
 
 
 def _claude_source():
@@ -52,11 +54,11 @@ def _claude_source():
         ver = _get(f"{CC}/latest").decode().strip()
     if not re.fullmatch(r"[0-9][0-9A-Za-z.\-+]*", ver):
         raise RuntimeError("bad version")
-    plat = f"darwin-{_arch()}"
+    plat = f"{'win32' if winos.WIN else 'darwin'}-{_arch()}"
     p = json.loads(_get(f"{CC}/{ver}/manifest.json"))["platforms"][plat]
     if not re.fullmatch(r"[a-f0-9]{64}", p.get("checksum", "")):
         raise RuntimeError("no checksum in manifest")
-    return f"{CC}/{ver}/{plat}/claude", "sha256", p["checksum"], int(p.get("size") or 0), ver
+    return f"{CC}/{ver}/{plat}/{p.get('binary') or 'claude'}", "sha256", p["checksum"], int(p.get("size") or 0), ver
 
 
 def _agy_source():
@@ -64,7 +66,7 @@ def _agy_source():
     if not m or not m.group(1).startswith("https://"):
         raise RuntimeError("install script changed")
     arch = {"arm64": "arm64", "x64": "amd64"}[_arch()]
-    man = json.loads(_get(f"{m.group(1)}/manifests/darwin_{arch}.json"))
+    man = json.loads(_get(f"{m.group(1)}/manifests/{'windows' if winos.WIN else 'darwin'}_{arch}.json"))
     if not man.get("url", "").startswith("https://") or not re.fullmatch(r"[a-f0-9]{128}", man.get("sha512", "")):
         raise RuntimeError("bad manifest")
     return man["url"], "sha512", man["sha512"], 0, man.get("version", "")
@@ -145,12 +147,12 @@ def ensure(name):
     DIR.mkdir(parents=True, exist_ok=True)
     with open(DIR / f".{name}.lock", "w") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            winos.lock(lock, wait=False)
         except BlockingIOError:   # 다른 창·두뇌가 받는 중
             _say(f"{NAMES[name]}: downloading…")
             while True:
                 try:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    winos.lock(lock, wait=False)
                     break
                 except BlockingIOError:
                     try:
@@ -165,6 +167,10 @@ def ensure(name):
 
 
 def main(argv):
+    if argv[:1] == ["run"] and argv[1:2] and argv[1] in NAMES:   # 없으면 받고 그 프로그램을 돌림 (Windows의 bin/claude·bin/agy, 로그인 창)
+        if code := main(["ensure", argv[1]]):
+            return code
+        return subprocess.call([str(path(argv[1])), *argv[2:]])
     if len(argv) < 2 or argv[0] != "ensure" or any(n not in NAMES for n in argv[1:]):
         _say("usage: python3 -m rise.clis ensure claude|agy …")
         return 2

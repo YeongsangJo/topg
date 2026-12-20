@@ -25,7 +25,7 @@ const KIND: Record<string, MediaKind> = {
 const SHARE_AT = '/home/agent/Share/';
 
 // A whole line that is ![caption](/absolute/path) or [name](/absolute/path). Group 1 caption, group 2 path.
-export const MEDIA_LINE = /^\s*!?\[([^\]]*)\]\((\/[^)\n]+)\)\s*$/;
+export const MEDIA_LINE = /^\s*!?\[([^\]]*)\]\(((?:\/|[A-Za-z]:\/)[^)\n]+)\)\s*$/;
 
 // The kind of a local file reference, or null (web links and other paths stay text).
 export function mediaKind(src: string): MediaKind | null {

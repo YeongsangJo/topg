@@ -666,7 +666,8 @@ def gh_start():
     old = GH.get("proc")
     if old and old.poll() is None:
         old.kill()
-    p = subprocess.Popen(["gh", "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web"],
+    p = subprocess.Popen(["gh", "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web",
+                          *(["--insecure-storage"] if os.name == "nt" else [])],   # Windows: 앱 전용 홈의 파일에 둠 (사용자의 gh와 섞이지 않게)
                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                          env=os.environ | {"GH_PROMPT_DISABLED": "1", "BROWSER": "true"})  # 컨테이너에는 브라우저가 없음: 여는 척만
     code, seen = "", []
@@ -816,7 +817,7 @@ def download(pid, url, folder):
                 if size > 500 << 20:
                     raise RuntimeError("500MB보다 큼")
                 f.write(chunk)
-    return str(out), kind, size
+    return (out.as_posix() if os.name == "nt" else str(out)), kind, size
 
 
 def upload(pid, path, title=""):

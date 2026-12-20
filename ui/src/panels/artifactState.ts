@@ -1,7 +1,6 @@
 // Side panel for an artifact (answer viewer). It shares the right-hand slot with Files and Computer: opening one closes the other.
 import { createStore } from '../state/store';
 import { gState } from './state';
-import { isWinApp } from '../config';
 import { nativePanelClose } from '../bridge/native';
 
 export const artifactUi = createStore({ open: false, key: '', msg: -1 });   // msg: the answer shown (-1 = newest)
@@ -17,7 +16,7 @@ export function pathKey(p: string): string {
 export function openArtifact(key: string): void {
   artifactUi.set({ open: true, key: key.startsWith('code:') ? key : pathKey(key), msg: -1 });
   gState.set({ filesOpen: false, vmOpen: false });
-  if (!isWinApp) nativePanelClose();   // one right-hand panel at a time: the Mac app's own browser/terminal panel closes too
+  nativePanelClose();   // one right-hand panel at a time: the Mac app's own browser/terminal panel closes too
 }
 
 export function closeArtifact(): void {

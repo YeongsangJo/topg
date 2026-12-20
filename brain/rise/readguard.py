@@ -1,7 +1,7 @@
 """읽기 승인 규칙: 승인 없이 돌려도 되는 '읽기만 하는 명령'인지, 로그인 정보가 있는 곳을 건드리는지.
 글자 모양이 아니라 실제 경로로 판단함: 변수·별표(*)·cd·따옴표·.. ·바로가기·대소문자를 다 풀어 본 뒤에 확인.
 풀 수 없는 것은 전부 '모름'(None)으로 두고 사용자에게 물음 (bash와 zsh 둘 다 생각함)."""
-import glob, itertools, os, re, shlex, unicodedata
+import glob, itertools, ntpath, os, re, shlex, unicodedata
 
 # 읽기만 하는 명령. 이 밖의 명령(python3, mv, curl 등)은 사용자 승인
 READ = {"ls", "find", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "file", "stat", "du", "df", "tree", "sort",
@@ -15,18 +15,62 @@ PUNCT = {"<", ">", ">>", "&>", ">|", ">&", "(", ")"}   # 아는 기호만. |&  &
 DROP = {">", ">>", "&>", ">&", ">|", "<", "/dev/null"}
 
 
+SEP = r"[\\/]+"
+
+
+def windows_patterns(base, home, own, skills_dir):
+    """글자로도 막는 것과 스킬 폴더 모양 (Windows). 같은 폴더를 C:\\Users · C:/Users · /c/Users 로 적을 수 있고 JSON에서는 \\ 가 겹침. 대소문자 안 가림."""
+    def form(p):
+        p = str(p).replace("\\", "/").rstrip("/")
+        d = re.match(r"([A-Za-z]):", p)
+        tail = SEP.join(re.escape(x) for x in p[2 if d else 0:].split("/"))
+        return (rf"(?:{d.group(1)}:|/(?:cygdrive/)?{d.group(1)})" if d else "") + tail
+    h = form(home)
+    base = base.replace("/?", "\0").replace("/", SEP).replace("\0", r"[\\/]*")
+    secret = re.compile(base + "|" + form(own) + rf"|{h}{SEP}AppData\b|{h}{SEP}\.[^\\/\s\"']", re.I)
+    skills = {str(own) + "/.claude/skills", str(skills_dir or str(own) + "/.claude/skills")}
+    skill = re.compile("(?:" + "|".join(form(p) for p in sorted(skills)) + r")(?:[\\/]+(?!\.\.(?:[\\/\s\"']|$))[\w.\-]+)*[\\/]*(?![\w.\-])", re.I)
+    return secret, skill, skills
+
+
 class Rules:
     """어디가 비밀인지. home: 사용자 홈, own: 두뇌 전용 홈(로그인), skills: 그 안에서 읽어도 되는 스킬 폴더, pattern: 글자로도 막는 것."""
-    def __init__(self, home, own, skills, pattern, native):
+    def __init__(self, home, own, skills, pattern, native, win=False, msys="", tmp=""):
+        """win: Windows. msys: 함께 넣은 Git bash의 / 가 가리키는 폴더, tmp: 그 bash의 /tmp."""
         self.home, self.own, self.native, self.pattern = str(home), str(own), native, pattern
-        self.skills = [self.norm(os.path.realpath(p)) for p in skills] + [self.norm(p) for p in skills]
-        roots = [own, "/proc", "/keys", "/root"] + ([os.path.join(self.home, "Library")] if native else [])
-        self.roots = {self.norm(p) for r in roots for p in (str(r), os.path.realpath(r))}
-        self.homes = {self.norm(self.home), self.norm(os.path.realpath(self.home))}
+        self.win, self.msys, self.tmp, self.os = win, str(msys), str(tmp), ntpath if win else os.path
+        self.skills = [self.norm(self.os.realpath(p)) for p in skills] + [self.norm(p) for p in skills]
+        roots = [own] + ([self.os.join(self.home, "AppData")] if win else ["/proc", "/keys", "/root"] + ([os.path.join(self.home, "Library")] if native else []))
+        self.roots = {self.norm(p) for r in roots for p in (str(r), self.os.realpath(r))}
+        self.homes = {self.norm(self.home), self.norm(self.os.realpath(self.home))}
+
+    def host(self, p):
+        """bash가 쓰는 경로 글자를 Windows 경로로 (/c/Users → C:/Users, /tmp → 임시 폴더). 다른 문으로 여는 모양은 ValueError (= 비밀로 봄)."""
+        p = str(p)
+        if not self.win:
+            return p
+        p = p.replace("\\", "/")
+        if re.match(r"//[^/]+/", p):   # \\?\ · \\.\ · \\localhost\C$ : 같은 파일의 다른 이름
+            raise ValueError(p)
+        m = re.match(r"(?:/proc)?/cygdrive/([A-Za-z])(/.*)?$", p) or re.match(r"/([A-Za-z])(/.*)?$", p)
+        if m:
+            p = m.group(1) + ":" + (m.group(2) or "/")
+        elif re.match(r"/proc(/|$)", p):
+            raise ValueError(p)
+        elif re.match(r"/tmp(/|$)", p) and self.tmp:
+            p = self.tmp + p[4:]
+        elif p.startswith("/"):
+            p = self.msys + p
+        drive, rest = (p[:2], p[2:]) if re.match(r"[A-Za-z]:", p) else ("", p)
+        rest = "/".join(x if x in (".", "..") else x.split(":")[0].rstrip(". ") for x in rest.split("/"))   # 파일::$DATA, 끝의 점·빈칸은 같은 파일
+        return drive + rest
 
     def norm(self, p):
         p = unicodedata.normalize("NFC", str(p)).rstrip("/") or "/"
-        if self.native:   # macOS: 대소문자를 가리지 않고, 같은 곳이 다른 이름으로도 열림
+        if self.win:
+            p = p.replace("\\", "/")
+            p = (p[4:] if p.startswith("//?/") else p).rstrip("/").casefold()
+        elif self.native:   # macOS: 대소문자를 가리지 않고, 같은 곳이 다른 이름으로도 열림
             p = p.casefold()
             if p.startswith("/system/volumes/data/"):
                 p = p[len("/system/volumes/data"):]
@@ -36,6 +80,8 @@ class Rules:
         p = str(path)
         if p == "~" or p.startswith("~/"):
             p = self.own + p[1:]
+        if self.win:
+            return ntpath.realpath(ntpath.join(self.host(cwd or self.home), self.host(p)))
         return os.path.realpath(os.path.join(str(cwd or "/"), p))
 
     def secret(self, path, cwd=None):
@@ -47,7 +93,9 @@ class Rules:
         n = self.norm(real)
         if any(n == s or n.startswith(s + "/") for s in self.skills):
             return False
-        if any(n == r or n.startswith(r + "/") for r in self.roots) or self.pattern.search(real):
+        if self.win and self.msys and (n == self.norm(self.msys) or n.startswith(self.norm(self.msys) + "/")):
+            return False   # 함께 넣은 bash의 자기 파일 (AppData 안에 있음): "/글자" 모양의 인자가 여기로 풀림
+        if any(n == r or n.startswith(r + "/") for r in self.roots) or self.pattern.search(real.replace("\\", "/") if self.win else real):
             return True
         if self.native:   # /.vol · /.nofollow 같은 macOS의 다른 문, 홈 바로 아래 숨김 항목
             if n.startswith("/."):
@@ -57,11 +105,13 @@ class Rules:
 
     def holds(self, path, cwd=None):
         """이 폴더 안 어딘가에 로그인 정보가 있는가 (그 폴더째 뒤지면 같이 읽힘)."""
+        if self.win and not str(path).replace("\\", "/").strip("/"):   # bash의 맨 위: 드라이브가 그 아래 붙어 있음
+            return True
         try:
             n = self.norm(self.real(path, cwd))
         except (ValueError, OSError):
             return True
-        top = "/" if n == "/" else n + "/"
+        top = "/" if n == "/" and not self.win else n + "/"
         return any(r.startswith(top) for r in self.roots) or (self.native and any(h == n or h.startswith(top) for h in self.homes))
 
 
@@ -128,7 +178,10 @@ def paths(word, cwds, rules):
             if re.search(r"[*?\[]", w):
                 if "**" in w or re.search(r"\[[:.=]", w):   # zsh의 ** 는 아래 폴더 전부, [[:글자:]] 는 풀지 못함
                     return None
-                base = rules.own + w[1:] if w.startswith("~/") else os.path.join(cwd, w)
+                try:
+                    base = rules.own + w[1:] if w.startswith("~/") else rules.os.join(rules.host(cwd), rules.host(w))
+                except ValueError:
+                    return None
                 base = re.sub(r"\[[!^]?\]?[^\]]*\]", "?", base)   # [..] 는 아무 글자로 (셸마다 뜻이 달라서 넓게 봄)
                 try:
                     hits = list(itertools.islice(glob.iglob(base), 2001))
@@ -160,8 +213,11 @@ def unsafe(name, words, cwds):
     return name == "pdftotext" and "-" not in words   # pdftotext a.pdf b.txt 는 파일을 씀
 
 
-def git_unsafe(rest, dirs, cwds):
-    at = [os.path.join(c, d) for c in cwds for d in dirs] or list(cwds)
+def git_unsafe(rest, dirs, cwds, rules):
+    try:
+        at = [rules.real(d, c) for c in cwds for d in dirs] or [rules.real(c, "/") for c in cwds]
+    except (ValueError, OSError):
+        return True
     if not rest or rest[0] not in GIT_READ:
         return True
     if any(w in ("-p", "-u") or w.startswith(("--p", "--ext", "--ou", "--exec", "-c", "--show-s", "--textc", "-G", "-S", "--fo")) and w not in ("--oneline",)
@@ -179,7 +235,7 @@ def git_unsafe(rest, dirs, cwds):
                 if re.search(r"gpg|signature|pretty|include|pager|textconv|\[alias|worktreeconfig", conf, re.I):
                     return True
                 break
-            if p == "/":
+            if p == os.path.dirname(p):   # 맨 위 (/ 또는 C:\\)
                 break
             p = os.path.dirname(p)
     return False
@@ -230,7 +286,7 @@ def check(cmd, cwd, rules):
                 return "ask"
             full += got
         name = full[0]
-        bad = git_unsafe(full[1 + len(dirs):], dirs, cwds) if name == "git" else unsafe(name, full, cwds)
+        bad = git_unsafe(full[1 + len(dirs):], dirs, cwds, rules) if name == "git" else unsafe(name, full, cwds)
         deep = name in ("grep", "egrep", "fgrep", "diff") and any(re.match(r"-[A-Za-z]*[rRd]|--(r|dir|der)", w) for w in full[1:])
         for w in full[1:]:
             got = paths(w, cwds, rules)
@@ -246,7 +302,10 @@ def check(cmd, cwd, rules):
                 return "ask"
             for w in to:   # 실패하면 원래 자리에 남으므로 둘 다 가능
                 for p, c in paths(w, cwds, rules) or []:
-                    cwds.append(rules.real(p, c))
+                    try:
+                        cwds.append(rules.real(p, c))
+                    except (ValueError, OSError):
+                        return "ask"
             cwds = list(dict.fromkeys(cwds))[:50]
         if deep and any(rules.holds(c) for c in cwds):   # grep -r x (자리 = 지금 폴더)
             return "secret"

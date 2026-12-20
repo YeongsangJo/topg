@@ -25,13 +25,15 @@
         } else {
             try { Invoke-WebRequest $Url -OutFile $Zip -UseBasicParsing } catch { Write-Host "`nDownload failed. Check the internet connection and paste the line again." -ForegroundColor Yellow; return }
         }
-        try { Expand-Archive -LiteralPath $Zip -DestinationPath $Tmp -Force | Out-Null } catch { Write-Host "`nThe download looks damaged. Please paste the line again." -ForegroundColor Yellow; return }
+        Write-Host 'Unpacking...'
+        $tar = Join-Path $env:SystemRoot 'System32\tar.exe'   # in Windows 10/11; far faster than Expand-Archive for many files
+        try { if (Test-Path $tar) { & $tar -xf $Zip -C $Tmp; if ($LASTEXITCODE -ne 0) { throw 'tar' } } else { Expand-Archive -LiteralPath $Zip -DestinationPath $Tmp -Force | Out-Null } } catch { Write-Host "`nThe download looks damaged. Please paste the line again." -ForegroundColor Yellow; return }
         Remove-Item -LiteralPath $Zip -Force
         $Setup = Get-ChildItem -LiteralPath $Tmp -Recurse -Filter 'windows.ps1' -ErrorAction SilentlyContinue |
             Where-Object { $_.Directory.Name -eq 'install' -and $_.Directory.Parent.Name -eq 'TOP G' } | Select-Object -First 1
         if (-not $Setup) { Write-Host "`nThe download looks damaged. Please paste the line again." -ForegroundColor Yellow; return }
         # remove the 'downloaded from the internet' mark so setup does not warn on every file
-        Get-ChildItem -LiteralPath $Tmp -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
+        Unblock-File -LiteralPath $Setup.FullName -ErrorAction SilentlyContinue
         $env:TOPG_PICKED = '1'   # this download is the newest: do not look for older unzipped copies
         & powershell -NoProfile -ExecutionPolicy Bypass -File $Setup.FullName
     } finally {

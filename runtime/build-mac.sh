@@ -14,6 +14,7 @@ TMP="$PWD/dist/.runtime-build-$ARCH"
 NODE_VERSION=22.11.0
 rm -rf "$OUT" "$TMP" && mkdir -p "$OUT/bin" "$TMP"
 export UV_CACHE_DIR="$TMP/uvcache" UV_PYTHON_INSTALL_DIR="$TMP/py"
+. runtime/extras.sh
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
 say "1/5 Python 3.12 ($ARCH)"
@@ -50,6 +51,8 @@ rm -rf "$OUT/site/claude_agent_sdk/_bundled"
 CLAUDE_VER=$(sed -n 's/^__cli_version__ = "\(.*\)"/\1/p' "$OUT/site/claude_agent_sdk/_cli_version.py")
 [ -n "$CLAUDE_VER" ] || { echo "Agent SDK의 Claude Code 판을 못 읽음"; exit 1; }
 
+extras "$OUT" "$TMP" "$PYARCH-apple-darwin"
+
 say "3/5 Codex (OpenAI 공식)"
 for n in codex codex-code-mode-host; do
   curl -fsSL --retry 5 --retry-all-errors -o "$TMP/$n.tgz" "https://github.com/openai/codex/releases/latest/download/$n-$CODEX-apple-darwin.tar.gz"
@@ -63,6 +66,12 @@ mv "$TMP/codex-code-mode-host-$CODEX-apple-darwin" "$OUT/bin/codex-code-mode-hos
 case "$ARCH" in arm64) AB=arm64 ;; *) AB=x64 ;; esac
 curl -fsSL --retry 5 --retry-all-errors -o "$OUT/bin/agent-browser-bin" "https://github.com/vercel-labs/agent-browser/releases/download/v0.42.0/agent-browser-darwin-$AB"
 chmod +x "$OUT/bin/agent-browser-bin"
+
+# GitHub CLI (MIT): GitHub 플러그인이 씀 (Docker 판에는 이미지 안에 있었음)
+case "$ARCH" in arm64) GHARCH=arm64 ;; *) GHARCH=amd64 ;; esac
+GH_URL=$(curl -fsSL https://api.github.com/repos/cli/cli/releases/latest | sed -nE "s/.*\"browser_download_url\": \"([^\"]*macOS_$GHARCH\\.zip)\".*/\1/p" | head -1)
+[ -n "$GH_URL" ] || { echo "GitHub CLI 주소를 못 찾음"; exit 1; }
+curl -fsSL --retry 5 --retry-all-errors -o "$TMP/gh.zip" "$GH_URL" && unzip -q -j "$TMP/gh.zip" '*/bin/gh' -d "$OUT/bin" && chmod +x "$OUT/bin/gh"
 
 say "4/5 Node $NODE_VERSION 과 문서용 패키지"
 curl -fsSL --retry 5 --retry-all-errors -o "$TMP/node.tgz" "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-darwin-$NODEARCH.tar.gz"
@@ -91,6 +100,12 @@ w npm 'exec "$R/node/bin/node" "$R/node/lib/node_modules/npm/bin/npm-cli.js" "$@
 w npx 'exec "$R/node/bin/node" "$R/node/lib/node_modules/npm/bin/npx-cli.js" "$@"'
 w ffmpeg "exec \"\$(env $PYENV \"\$R/python/bin/python3.12\" -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')\" \"\$@\""
 w rise-changes "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/rise/changes.py\" \"\$@\""
+w rise-recall "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/rise/recall.py\" \"\$@\""
+w rise-stocks 'cd "${TMPDIR:-/tmp}" && exec env RISE_DSA="$R/extras/dsa" PYTHONPATH="$R/extras/stocks" PYTHONDONTWRITEBYTECODE=1 "$R/python/bin/python3.12" "$RISE_PROG/brain/rise/stocks.py" "$@"'
+w sherlock 'exec env PYTHONPATH="$R/extras/web" PYTHONDONTWRITEBYTECODE=1 "$R/python/bin/python3.12" -m sherlock_project "$@"'
+w agent-reach 'exec env PYTHONPATH="$R/extras/web" PYTHONDONTWRITEBYTECODE=1 "$R/python/bin/python3.12" -c "import sys; from importlib.metadata import entry_points; sys.argv[0] = \"agent-reach\"; sys.exit(next(e for e in entry_points(group=\"console_scripts\") if e.name == \"agent-reach\").load()())" "$@"'
+# LibreOffice는 넣지 않음 (약 800MB). 이 Mac에 깔려 있으면 문서 스킬이 씀
+w soffice 'S=/Applications/LibreOffice.app/Contents/MacOS/soffice; [ -x "$S" ] && exec "$S" "$@"; echo "LibreOffice is not installed on this computer (https://www.libreoffice.org)" >&2; exit 127'
 w rise-sim "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/rise/rise_sim.py\" \"\$@\""
 # vmrun.py 는 첫 인자로 명령 이름을 받음 (Docker 판에서는 같은 파일을 이름만 바꿔 걸어 둠)
 w rise-computer "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/rise/vmrun.py\" rise-computer \"\$@\""

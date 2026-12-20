@@ -4,7 +4,7 @@
 import os, subprocess, sys, time
 
 hours = float(sys.argv[1]) if len(sys.argv) > 1 else 24
-root = os.path.join(os.environ["HOST_HOME"], "Desktop")
+root = os.environ.get("HOST_DESKTOP") if os.name == "nt" else os.path.join(os.environ["HOST_HOME"], "Desktop")
 skip = {"node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", "trash"}
 cutoff = time.time() - hours * 3600
 repos, recent = [], []

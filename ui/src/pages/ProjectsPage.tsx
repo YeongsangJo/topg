@@ -115,10 +115,10 @@ function ProjectList() {
         })} />
       </div>
       {list.map((p: ProjectListItem) => (
-        <Row key={p.id} label={[p.name, p.folder ? p.folder.replace(/^\/(Users|home)\/[^/]+/, '~') : '', `${t('대화')} ${p.chats}`].filter(Boolean).join(' · ')}
+        <Row key={p.id} label={[p.name, p.folder ? p.folder.replace(/^(?:[A-Za-z]:)?\/(Users|home)\/[^/]+/, '~') : '', `${t('대화')} ${p.chats}`].filter(Boolean).join(' · ')}
           onClick={() => navigate(`projects/${p.id}`)}>
           <span {...stylex.props(s.itemName)}>{p.name}</span>
-          {p.folder && <span {...stylex.props(s.meta, s.path)}>{p.folder.replace(/^\/(Users|home)\/[^/]+/, '~')}</span>}
+          {p.folder && <span {...stylex.props(s.meta, s.path)}>{p.folder.replace(/^(?:[A-Za-z]:)?\/(Users|home)\/[^/]+/, '~')}</span>}
           <span {...stylex.props(s.meta)}>{`${t('대화')} ${p.chats}`}</span>
         </Row>
       ))}

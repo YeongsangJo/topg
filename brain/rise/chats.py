@@ -4,7 +4,7 @@ War Room: 여러 에이전트(Claude·GPT)가 사용자 목표를 두고 차례�
 import asyncio, contextlib, json, os, re, shutil, subprocess, tempfile, time, uuid
 from pathlib import Path
 
-from rise import agent, projects, seat
+from rise import agent, projects, seat, winos
 from rise.plugins import BRAND
 
 DATA = Path(os.environ.get("RISE_DATA", "/tmp/rise-data")) / "chats"
@@ -275,7 +275,7 @@ def remove(chat):
     CHATS.pop(chat.id, None)
     agent.FULL.discard(chat.id)
     if agent.VM_URL or agent.plugins.nbrowser.OK:   # 에이전트 컴퓨터(또는 전용) 브라우저의 이 대화 탭도 닫음 (기다리지 않음)
-        subprocess.Popen(["agent-browser", "close"], env={**os.environ, "RISE_CHAT": chat.id},
+        subprocess.Popen(winos.argv(["agent-browser", "close"]), env={**os.environ, "RISE_CHAT": chat.id},
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -490,7 +490,7 @@ AGY_MCP = [False]
 async def agy_mcp():
     """Gemini(Antigravity)에 computer 도구 서버를 한 번 등록 (설정은 rise-home 볼륨에 남음). 대화 id는 실행 때 환경으로 넘김."""
     if not AGY_MCP[0]:
-        p = await asyncio.create_subprocess_exec("agy", "mcp", "add", "rise", "python3", MCP, stdin=asyncio.subprocess.DEVNULL,
+        p = await asyncio.create_subprocess_exec(*winos.argv(["agy", "mcp", "add", "rise", *winos.argv(["python3", MCP])]), stdin=asyncio.subprocess.DEVNULL,
                                                  stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         AGY_MCP[0] = await p.wait() == 0
 
@@ -508,6 +508,7 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
              + [t["name"] for t in await asyncio.to_thread(agent.plugins.proxy_tools)]) if provider != "gpt" and (agent.VM_URL or chat_id) else []
     if any("__" in n for n in allow):
         allow += ["plugin_file", "plugin_upload"]
+    win_env = ',PYTHONUTF8="1"' if winos.WIN else ""
     if provider == "gpt":
         # 전체 허용 대화: Codex 자체 샌드박스(bubblewrap)는 Docker 안에서 못 뜨므로 끄고 컨테이너를 경계로 삼음 (Codex 문서의 "바깥에서
         # 이미 가둔 환경" 방식. Claude의 전체 허용과 같은 범위). 그래야 셸 도구(에이전트 컴퓨터·웹 도구·주식·기억 검색)를 쓸 수 있음
@@ -516,31 +517,42 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
                # Docker 없는 판: Codex 자체 샌드박스(macOS Seatbelt)가 다시 뜨므로 그걸 씀. 전체 허용 대화만 제한 없이
                "-s", ("danger-full-access" if full else "workspace-write" if write else "read-only") if agent.NATIVE
                else "danger-full-access" if full or folder else "workspace-write" if write else "read-only",
+               *(["-c", 'windows.sandbox="unelevated"'] if winos.WIN else []),   # 관리자 승인 없이 되는 Codex 샌드박스
                *(["-m", model] if model != "gpt" else []),   # "gpt" = 이 계정의 Codex 기본 모델 (목록을 못 받았을 때)
                *(["-c", f'model_reasoning_effort="{effort}"'] if effort else []), "-o", str(out),
                # rise 도구 서버: 에이전트 컴퓨터(있을 때)와 대화 속 플러그인 연결 카드. 대화가 있을 때만 (카드가 그 대화에 뜸)
-               *(["-c", 'mcp_servers.rise.command="python3"', "-c", f'mcp_servers.rise.args=["{MCP}"]',
-                  "-c", f'mcp_servers.rise.env={{RISE_CHAT="{chat_id}",VM_URL="{agent.VM_URL}",RISE_BRAIN_PORT="{os.environ.get("RISE_BRAIN_PORT", "")}"}}',
+               *(["-c", f'mcp_servers.rise.command={json.dumps(winos.argv(["python3"])[0])}', "-c", f'mcp_servers.rise.args=[{json.dumps(MCP)}]',
+                  "-c", f'mcp_servers.rise.env={{RISE_CHAT="{chat_id}",VM_URL="{agent.VM_URL}",RISE_BRAIN_PORT="{os.environ.get("RISE_BRAIN_PORT", "")}"{win_env}}}',
                   "-c", "mcp_servers.rise.tool_timeout_sec=900",
                   "-c", 'mcp_servers.rise.default_tools_approval_mode="approve"'] if agent.VM_URL or chat_id else []),   # 승인은 RISE 승인 카드가 맡음
-               prompt]
+               "-" if winos.WIN else prompt]   # Windows의 명령 한 줄은 32,767자까지: 글은 표준 입력으로
     else:
-        cmd = ["agy", "-p", prompt, "--output-format", "text",
+        if winos.WIN and len(prompt) > 20000:   # agy는 글을 명령으로만 받음: 긴 글은 파일로 두고 읽게 함
+            out.write_text(prompt, encoding="utf-8")
+            prompt = f"Read the file {winos.shown(out)} completely. It holds your full instructions and the conversation. Follow it and answer the latest message in it."
+            extra_dir = ["--add-dir", str(out.parent)]
+        else:
+            extra_dir = []
+        cmd = ["agy", "-p", prompt, "--output-format", "text", *extra_dir,
                *(["--settings", json.dumps({"permissions": {"allow": [f"mcp(rise/{n})" for n in allow]}})] if allow else []), *(["--add-dir", str(agent.DESKTOP)] if full else []), *(["--add-dir", folder] if folder else []),
                *(["--mode", "accept-edits"] if write or full else []), *(["--dangerously-skip-permissions"] if full else []),  # 전체 허용: 셸 도구도 묻지 않고
                *(["--model", model] if model != "gemini" else [])]   # Gemini 생각 단계는 모델 이름에 들어 있음 (…-high)
     gemini, late = provider == "gemini", False
+    feed = prompt.encode("utf-8") if winos.WIN and not gemini else None
     try:
         async with AGY if gemini else contextlib.nullcontext():   # Gemini는 한 번에 하나 (AGY 참고)
             GEMINI_RUNS[0] += gemini
             try:
+                if gemini and winos.WIN:
+                    await asyncio.to_thread(agent.clis.ensure, "agy")
                 if gemini and (agent.VM_URL or chat_id):
                     await agy_mcp()
-                p = await asyncio.create_subprocess_exec(*cmd, cwd=folder or str(agent.VAULT), stdin=asyncio.subprocess.DEVNULL,
+                p = await asyncio.create_subprocess_exec(*winos.argv(cmd), cwd=folder or str(agent.VAULT),
+                                                         stdin=asyncio.subprocess.PIPE if feed else asyncio.subprocess.DEVNULL,
                                                          stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
                                                          env={**os.environ, "RISE_CHAT": chat_id})
                 try:
-                    raw, _ = await asyncio.wait_for(p.communicate(), 900)
+                    raw, _ = await asyncio.wait_for(p.communicate(feed), 900)
                 except asyncio.TimeoutError:   # 15분 동안 답이 없음: 오류로 돌려줌 (War Room은 이 멤버만 빼고 계속)
                     p.kill()
                     await p.wait()
@@ -551,7 +563,7 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
             finally:
                 GEMINI_RUNS[0] -= gemini
     finally:
-        text = out.read_text(encoding="utf-8", errors="replace").strip() if out.exists() else ""
+        text = out.read_text(encoding="utf-8", errors="replace").strip() if out.exists() and not gemini else ""
         out.unlink(missing_ok=True)
         if chat_id:
             seat.release(chat_id)   # 이 대화가 잡은 에이전트 컴퓨터 자리를 내놓음

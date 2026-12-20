@@ -4,7 +4,7 @@
 import json, os, re, shutil, time, uuid
 from pathlib import Path
 
-from rise import agent
+from rise import agent, winos
 
 ROOT = Path(os.environ.get("RISE_DATA", "/tmp/rise-data")) / "projects"
 TRASH = ROOT.parent / "trash"
@@ -25,9 +25,13 @@ def _files(pid):
     return [{"name": f.name, "size": f.stat().st_size} for f in sorted(d.iterdir())] if d.is_dir() else []
 
 
+def _here(folder):
+    return winos.from_docker(folder, agent.HOME, agent.DESKTOP)   # 예전 Windows Docker 판의 /host/… 경로
+
+
 def get(pid):
     d = json.loads(_meta(pid).read_text(encoding="utf-8"))
-    return {**d, "files": _files(pid)}
+    return {**d, "folder": _here(d.get("folder", "")), "files": _files(pid)}
 
 
 def name(pid):
@@ -42,7 +46,7 @@ def listing():
     for f in ROOT.glob("*.json") if ROOT.exists() else []:
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
-            out.append({"id": d["id"], "name": d["name"], "updated": d["updated"], "folder": d.get("folder", "")})
+            out.append({"id": d["id"], "name": d["name"], "updated": d["updated"], "folder": _here(d.get("folder", ""))})
         except (ValueError, KeyError, TypeError, AttributeError):   # 깨졌거나 모양이 다른 파일은 건너뜀
             pass
     return sorted(out, key=lambda p: -p["updated"])

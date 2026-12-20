@@ -40,8 +40,8 @@ Gemini, TOP G downloads the official program from Anthropic or Google and checks
 irm https://raw.githubusercontent.com/YeongsangJo/topg/main/install/install.ps1 | iex
 ```
 
-Click **Yes** once on the administrator prompt (it sets up WSL2 and Docker, where the brain runs). It may ask to restart once;
-TOP G opens by itself afterwards. Or download `TOP-G-Windows.zip` from
+No Docker, no WSL and no restart: everything it needs is inside the app, the same as on the Mac, and it opens by itself.
+Windows may ask for permission once for the Microsoft Visual C++ runtime; only voice typing needs it. Or download `TOP-G-Windows.zip` from
 [Releases](https://github.com/YeongsangJo/topg/releases/latest), unzip it, and double-click `TOP G Setup.bat`.
 
 ## Connecting Google and Slack
@@ -59,7 +59,7 @@ Every other plugin connects with one button.
 ## Requirements
 
 - One of: Claude Pro or Max, ChatGPT Plus or Pro, Google AI Pro or Ultra.
-- Mac: Apple chip, macOS 14+, 5 GB free. Windows: virtualization on (uses WSL2 and Docker).
+- Mac: Apple chip, macOS 14+, 5 GB free. Windows: 64-bit Windows 10 (22H2) or 11, 5 GB free.
 
 ## Privacy
 
