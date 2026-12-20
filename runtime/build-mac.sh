@@ -69,9 +69,7 @@ chmod +x "$OUT/bin/agent-browser-bin"
 
 # GitHub CLI (MIT): GitHub 플러그인이 씀 (Docker 판에는 이미지 안에 있었음)
 case "$ARCH" in arm64) GHARCH=arm64 ;; *) GHARCH=amd64 ;; esac
-GH_URL=$(curl -fsSL https://api.github.com/repos/cli/cli/releases/latest | sed -nE "s/.*\"browser_download_url\": \"([^\"]*macOS_$GHARCH\\.zip)\".*/\1/p" | head -1)
-[ -n "$GH_URL" ] || { echo "GitHub CLI 주소를 못 찾음"; exit 1; }
-curl -fsSL --retry 5 --retry-all-errors -o "$TMP/gh.zip" "$GH_URL" && unzip -q -j "$TMP/gh.zip" '*/bin/gh' -d "$OUT/bin" && chmod +x "$OUT/bin/gh"
+gh_cli "$TMP" "$OUT/bin" "macOS_$GHARCH"
 
 say "4/5 Node $NODE_VERSION 과 문서용 패키지"
 curl -fsSL --retry 5 --retry-all-errors -o "$TMP/node.tgz" "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-darwin-$NODEARCH.tar.gz"

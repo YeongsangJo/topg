@@ -66,9 +66,7 @@ done
 get "$OUT/bin/agent-browser-bin.exe" "https://github.com/vercel-labs/agent-browser/releases/download/v0.42.0/agent-browser-win32-x64.exe"
 
 # GitHub CLI (MIT): GitHub 플러그인이 씀 (Docker 판에는 이미지 안에 있었음)
-GH_URL=$(curl -fsSL https://api.github.com/repos/cli/cli/releases/latest | sed -nE 's/.*"browser_download_url": "([^"]*windows_amd64\.zip)".*/\1/p' | head -1)
-[ -n "$GH_URL" ] || { echo "GitHub CLI 주소를 못 찾음"; exit 1; }
-get "$TMP/gh.zip" "$GH_URL" && unzip -q -j "$TMP/gh.zip" '*gh.exe' -d "$OUT/bin"
+gh_cli "$TMP" "$OUT/bin" windows_amd64
 
 say "4/5 Node $NODE_VERSION · Git for Windows"
 get "$TMP/node.zip" "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-win-x64.zip"
