@@ -3,6 +3,7 @@
 param([Parameter(Mandatory)][string]$Unpacked)
 $ErrorActionPreference = 'Stop'
 $env:TOPG_PICKED = '1'
+$env:PYTHONUTF8 = '1'
 $home2 = Join-Path $env:USERPROFILE 'TOP G'
 $app = Join-Path $env:LOCALAPPDATA 'Programs\TOP G'
 function Install { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Unpacked 'TOP G\install\windows.ps1'); if ($LASTEXITCODE) { throw "setup exit $LASTEXITCODE" } }
