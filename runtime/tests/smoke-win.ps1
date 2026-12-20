@@ -8,7 +8,7 @@ $app = Join-Path $env:LOCALAPPDATA 'Programs\TOP G'
 function Install { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Unpacked 'TOP G\install\windows.ps1'); if ($LASTEXITCODE) { throw "setup exit $LASTEXITCODE" } }
 function Port { ([uri](Get-Content (Join-Path $env:APPDATA 'TOP G\app.json') -Raw | ConvertFrom-Json).riseURL).Port }
 function WaitBrain {
-    for ($i = 0; $i -lt 240; $i++) {
+    for ($i = 0; $i -lt 120; $i++) {
         try { if ((Invoke-RestMethod "http://127.0.0.1:$(Port)/api/info" -TimeoutSec 3).native) { Write-Host "brain answered after $i s"; return } } catch { }
         Start-Sleep 1
     }

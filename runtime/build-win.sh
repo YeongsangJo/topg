@@ -48,7 +48,11 @@ uv pip install -q --python-platform x86_64-pc-windows-msvc --python-version 3.12
 rm -rf "$OUT/site/bin" "$OUT/site/Scripts" "$OUT/site/claude_agent_sdk/_bundled"   # 만든 컴퓨터의 경로가 박힌 스크립트, 재배포 허락이 없는 Claude Code
 if find "$OUT/site" \( -name '*.so' -o -name '*.dylib' \) | grep .; then echo "❌ Windows용이 아닌 패키지가 섞임"; exit 1; fi
 # 환경 변수(PYTHONPATH) 대신 .pth: 사용자의 다른 Python에 영향을 주지 않음
-printf '../../../site\n../../../../program/brain\n' > "$OUT/python/Lib/site-packages/topg.pth"
+# addsitedir: site 안의 .pth(pywin32의 DLL 자리 등)까지 읽게 함. 줄만 적으면 그 안의 .pth는 안 읽힘
+cat > "$OUT/python/Lib/site-packages/topg.pth" <<'PTH'
+import os, site, sys; site.addsitedir(os.path.normpath(os.path.join(sys.prefix, "..", "site")))
+../../../../program/brain
+PTH
 
 extras "$OUT" "$TMP" x86_64-pc-windows-msvc
 find "$OUT/extras" \( -name '*.so' -o -name '*.dylib' \) -delete   # py_mini_racer가 다른 컴퓨터용을 같이 배포함
