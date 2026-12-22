@@ -21,7 +21,7 @@ namespace TopG
         public static string Runtime => Path.Combine(App, "runtime");
         public static string Program => Path.Combine(App, "program");
         static string Python => Path.Combine(Runtime, @"python\python.exe");
-        public static bool Installed => File.Exists(Python) && File.Exists(Path.Combine(Program, @"brain\rise\app.py")) && File.Exists(Path.Combine(Runtime, @"git\bin\bash.exe"));
+        public static bool Installed => File.Exists(Python) && File.Exists(Path.Combine(Program, @"brain\topg\app.py")) && File.Exists(Path.Combine(Runtime, @"git\bin\bash.exe"));
 
         static readonly object gate = new object();
         static Process proc;
@@ -81,7 +81,7 @@ namespace TopG
                 LinkSkills(Path.Combine(own, @".agents\skills"));
                 var port = PickPort().ToString();
 
-                var psi = new ProcessStartInfo(Python, $"-m uvicorn rise.app:app --host 127.0.0.1 --port {port} --timeout-graceful-shutdown 3")
+                var psi = new ProcessStartInfo(Python, $"-m uvicorn topg.app:app --host 127.0.0.1 --port {port} --timeout-graceful-shutdown 3")
                 {
                     UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = home,
                     RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,

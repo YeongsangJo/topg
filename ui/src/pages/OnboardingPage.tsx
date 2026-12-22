@@ -46,7 +46,7 @@ const s = stylex.create({
   },
 });
 
-// Classic .ob forces its own dark look whatever the app theme is (index.html L546). The palette is in riseTheme.ts (--rise-ob-*);
+// Classic .ob forces its own dark look whatever the app theme is (index.html L546). The palette is in topgTheme.ts (--rise-ob-*);
 // the tokens are redefined on this element only, so the card, options and fields below pick them up through var().
 const CLASSIC_DARK = {
   '--color-background-body': 'var(--rise-ob-bg)',

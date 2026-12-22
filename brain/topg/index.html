@@ -2122,7 +2122,7 @@ async function drawDefaults(bg) {
   };
   draw();
 }
-// 기억 관리 (설정 › 기억): 위키 페이지의 '- ' 줄 하나가 기억 한 가지. 쓰기는 /api/memory/* (brain/rise/memory.py)
+// 기억 관리 (설정 › 기억): 위키 페이지의 '- ' 줄 하나가 기억 한 가지. 쓰기는 /api/memory/* (brain/topg/memory.py)
 async function drawMemory(bg) {
   const box = bg.querySelector("#setMem"); if (!box) return;
   const send = async (method, path, body) => {

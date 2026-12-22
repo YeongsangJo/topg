@@ -33,5 +33,5 @@ app-win/test/obj/
 share/
 
 # 주인의 로그인 앱 정보 (공개판에는 없음: 사용자마다 자기 Google·Slack 앱)
-brain/rise/apps.json
+brain/topg/apps.json
 .private-words

@@ -1,1 +1,0 @@
-import{Q as e,p as t}from"./index-C_dA7r5p.js";var n=e();function r({content:e,children:r}){return n.jsx(t,{content:e,placement:`above`,focusTrigger:`always`,children:r})}export{r as default};

@@ -1,4 +1,4 @@
-// Generated once from brain/rise/index.html (EN, KO_TITLES, LABEL_KO). Keys stay exactly as classic has them.
+// Generated once from brain/topg/index.html (EN, KO_TITLES, LABEL_KO). Keys stay exactly as classic has them.
 // Korean source strings are the keys; English values are the translation.
 export const EN: Readonly<Record<string, string>> = {
  "새 대화 모델": "New chat model",

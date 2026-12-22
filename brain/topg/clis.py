@@ -4,13 +4,13 @@ Claude Code(Anthropic)와 Antigravity(Google)는 재배포 허락이 없어 앱�
 스크립트와 같은 방법(목록에 적힌 체크섬 확인)으로 받아 설치 폴더의 tools/ 에 둠. 앱을 새 판으로 바꿔도 받은 것을 그대로 씀.
 Codex는 Apache-2.0이라 앱에 들어 있음.
 
-  python3 -m rise.clis ensure claude agy    bin/claude·bin/agy 가 tools/ 에 없을 때 부름. 받는 동안 진행을 stderr로 보여 줌
+  python3 -m topg.clis ensure claude agy    bin/claude·bin/agy 가 tools/ 에 없을 때 부름. 받는 동안 진행을 stderr로 보여 줌
 여럿이 동시에 불러도 한 번만 받음 (잠금 파일). 받다가 끊기면 이어서 받음.
 """
 import hashlib, json, os, platform, re, ssl, subprocess, sys, tarfile, time, urllib.request
 from pathlib import Path
 
-from rise import winos
+from topg import winos
 
 NATIVE = os.environ.get("RISE_NATIVE") == "1"
 DIR = Path(os.environ.get("RISE_HOME") or Path.home()) / "tools"
@@ -172,7 +172,7 @@ def main(argv):
             return code
         return subprocess.call([str(path(argv[1])), *argv[2:]])
     if len(argv) < 2 or argv[0] != "ensure" or any(n not in NAMES for n in argv[1:]):
-        _say("usage: python3 -m rise.clis ensure claude|agy …")
+        _say("usage: python3 -m topg.clis ensure claude|agy …")
         return 2
     for n in argv[1:]:
         try:

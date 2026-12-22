@@ -1,16 +1,16 @@
 # RISE classic UI parity checklist
 
-Purpose: feature-by-feature checklist for porting the classic web UI (`brain/rise/index.html`, 2529 lines, served at `/classic`) to the React + Astryx app in `ui/`. The backend (`brain/rise/app.py`, `chats.py`, `agent.py`, `plugins.py`, `phone.py`) does not change. Every item gives the classic line range, the function that implements it, and the endpoint or native call it uses.
+Purpose: feature-by-feature checklist for porting the classic web UI (`brain/topg/index.html`, 2529 lines, served at `/classic`) to the React + Astryx app in `ui/`. The backend (`brain/topg/app.py`, `chats.py`, `agent.py`, `plugins.py`, `phone.py`) does not change. Every item gives the classic line range, the function that implements it, and the endpoint or native call it uses.
 
 How to use:
 - Find your package (A to G). Edit only its TARGET FILES. Shared files are in section 3 and need coordination.
 - Tick `[x]` only when the item is ported and checked at 375 px and 1280 px. `[~]` = partial. `[ ]` = todo.
-- Line numbers refer to `brain/rise/index.html` unless a file is named (`app.py:158`, `chats.py:81`, ...).
+- Line numbers refer to `brain/topg/index.html` unless a file is named (`app.py:158`, `chats.py:81`, ...).
 - `unclear: ...` means the classic code does something the brief does not describe, or the brief asks for something the classic does not do. Ask the lead before building it.
 
 Status legend: `[x] done (core)` = provided by Foundation (section 1). `[ ]` = todo. `[~]` = partial.
 
-Status snapshot (checked when this file was written): `ui/src` holds only `App.tsx` (an Astryx spike: themed button and text input), `main.tsx`, `styles/global.css` and `theme/riseTheme.ts` (classic colours mapped to Astryx tokens). No router, i18n, API client, bridge, state, shell, chat view or composer exists yet. No Foundation item is `[x]`. Work packages cannot run end to end until the lead lands F1 to F12.
+Status snapshot (checked when this file was written): `ui/src` holds only `App.tsx` (an Astryx spike: themed button and text input), `main.tsx`, `styles/global.css` and `theme/topgTheme.ts` (classic colours mapped to Astryx tokens). No router, i18n, API client, bridge, state, shell, chat view or composer exists yet. No Foundation item is `[x]`. Work packages cannot run end to end until the lead lands F1 to F12.
 
 ---
 
@@ -23,8 +23,8 @@ Status snapshot (checked when this file was written): `ui/src` holds only `App.t
 | F1 | App shell: sidebar slot, main column, right panel slot, page overlay, bottom dock | `ui/src/shell/AppShell.tsx` | L596-611 sidebar; L611-645 header; L646-647 `#main`, `#page`; L648-681 dock and composer; L682-688 right panels and file input | `[~]` shell built: sidebar, header, page area, composer dock; right-panel slot is empty |
 | F2 | Header: sidebar toggle, back and forward, brand, action buttons (see 1.4) | `ui/src/shell/Header.tsx` | L611-645 | `[x]` sidebar toggle, back, forward, brand, new chat; other header buttons go in `shell/headerActions.tsx` |
 | F3 | Hash routing: `#/c/<id>`, `#/plugins`, `#/archive`, `#/settings/<tab>`; back and forward; replace on first load | `ui/src/state/route.ts` (new) | L1440-1481 (`pushRoute` 1444, `nav` 1448, `renderRoute` 1463, `popstate` 1472) | `[x]` `state/route.ts`: `#/c/<id>`, `#/plugins`, `#/archive`, `#/settings/<tab>`, back and forward. Web keyboard shortcuts are WP C |
-| F4 | Theme: light, dark, system (Astryx `Theme mode`); attribute set before first paint; persisted `rise-theme` | `ui/src/theme/riseTheme.ts`, `ui/src/App.tsx` | L7 (boot script), L1506 (`theme()`), L1874-1878 (`applyTheme`) | `[x]` `Theme mode` from `themeMode` (light, dark, system), persisted as `rise-theme`, sent to the shell; checked in light and dark |
-| F5 | Accent colour (`--hl`): seven swatches, default white (black in light mode), persisted `rise-accent` | `ui/src/theme/riseTheme.ts` (token setter); UI in E | L1510 (`HL`), L1511 (`hl`), L1512 (`applyHl`) | `[x]` `theme/accent.ts`: seven swatches (`ACCENTS`), `setAccent()`, saved as `rise-accent`; `components/AccentSwatches.tsx` is the row (WP E places it) |
+| F4 | Theme: light, dark, system (Astryx `Theme mode`); attribute set before first paint; persisted `rise-theme` | `ui/src/theme/topgTheme.ts`, `ui/src/App.tsx` | L7 (boot script), L1506 (`theme()`), L1874-1878 (`applyTheme`) | `[x]` `Theme mode` from `themeMode` (light, dark, system), persisted as `rise-theme`, sent to the shell; checked in light and dark |
+| F5 | Accent colour (`--hl`): seven swatches, default white (black in light mode), persisted `rise-accent` | `ui/src/theme/topgTheme.ts` (token setter); UI in E | L1510 (`HL`), L1511 (`hl`), L1512 (`applyHl`) | `[x]` `theme/accent.ts`: seven swatches (`ACCENTS`), `setAccent()`, saved as `rise-accent`; `components/AccentSwatches.tsx` is the row (WP E places it) |
 | F6 | i18n: `t(key)` where key = Korean source string; the EN table ports as data; language stored as `rise-lang` and server `lang` | `ui/src/i18n/` | L692 (`LANG`), L693-701 (`EN`), L702 (`KO_TITLES`), L703 (`L`), L704 (`KO`); L1485-1500 (DOM translator: do not port) | `[x]` `t()`, EN (317), KO_TITLES (45), LABEL_KO (13) generated from classic; `i18n/extra.ts` for new strings; language sync with the server (classic L2049) |
 | F7 | API client: JSON helper; `X-Rise: 1` header for upload, photo, fs, vm; `X-Rise-Boot` check on `GET /api/chats` (reload if the server restarted) | `ui/src/api/client.ts` | L1072-1084 (`refreshList`; boot check L1080) | `[x]` `api/client.ts` and `api/endpoints.ts` cover every classic fetch; `X-Rise-Boot` reload implemented |
 | F8 | Event stream per chat: NDJSON reader for `GET /api/chats/{id}/events?from=N[&mac=1]`; keeps streams alive for rooms not on screen | `ui/src/api/events.ts` | L1085-1096 (`syncChat`); L2137-2155 (`subscribe`); L2156-2174 (`onEvent`) | `[x]` `api/events.ts` (one stream per room, resume with `from`); `state/chats.ts` onEvent and finish |
@@ -38,8 +38,8 @@ Status snapshot (checked when this file was written): `ui/src` holds only `App.t
 | F16 | One-line fit: shrink text and header buttons to fit, never hide; placeholder picks long or short text | `ui/src/components/fitText.ts` (new hook) | L940-988 (`shrinkToFit` 942, `fitPlaceholder` 948, `fitObTitle` 960, `fitLines` 966); resize listener L989 | `[ ]` not started (`fitLines` one-line fit) |
 | F17 | Copy to clipboard with fallback | `ui/src/components/` | L809-812 (`copy`) | `[ ]` not started (copy is WP A's message action) |
 | F18 | Breakpoints: 640 px (sidebar overlay), 760 px (settings nav icons), 900 px (Files and Computer full-screen) | `ui/src/theme/` (constants) | CSS L89, L446-453, L506, L576-577 | `[x]` `theme/breakpoints.ts`; 640 px sidebar overlay used by the shell |
-| F19 | Serving: backend serves `ui-dist` at `/` with `__BOOT__`, `__LANG__`, `__BRAND__` replaced, `no-store`; `/ui/*` assets; `/classic` keeps the old page | build output (`ui/vite.config.ts` outDir `../brain/rise/ui-dist`) | `app.py:167-184` | `[x]` `npm run build` writes `brain/rise/ui-dist`; checked `/` and `/ui/assets/*` through the preview brain, `/classic` still 200 |
-| F20 | RISE Porsche font: `@font-face` 400 and 700 from `/fonts/` (files in `brain/rise/fonts/`) | `ui/src/styles/global.css` | CSS L24-26 | `[x]` `styles/global.css` declares RISE Porsche 400 and 700 from `/fonts/`; seen in the header and in the hello title |
+| F19 | Serving: backend serves `ui-dist` at `/` with `__BOOT__`, `__LANG__`, `__BRAND__` replaced, `no-store`; `/ui/*` assets; `/classic` keeps the old page | build output (`ui/vite.config.ts` outDir `../brain/topg/ui-dist`) | `app.py:167-184` | `[x]` `npm run build` writes `brain/topg/ui-dist`; checked `/` and `/ui/assets/*` through the preview brain, `/classic` still 200 |
+| F20 | RISE Porsche font: `@font-face` 400 and 700 from `/fonts/` (files in `brain/topg/fonts/`) | `ui/src/styles/global.css` | CSS L24-26 | `[x]` `styles/global.css` declares RISE Porsche 400 and 700 from `/fonts/`; seen in the header and in the hello title |
 | F21 | Native bridge check: every global and message kind in 1.5 and 1.6 exists, and the page sends no kind outside 1.6 | `ui/src/bridge/` (test) | sections 1.5 and 1.6 | `[x]` `npm run check:bridge` passes (see report) |
 | F22 | Layout at 375, 420, 768, 1280 px with no horizontal scroll | `ui/src/styles/global.css` | CSS L40 (`word-break`), L90 (`header overflow-x: clip`) | `[~]` chat page: no horizontal overflow at 375, 420, 768, 1280. Other pages not yet checked |
 
@@ -166,7 +166,7 @@ Event types on `GET /api/chats/{id}/events` (NDJSON, one object per line), publi
 | `window.riseKey` | call | `(k)`; `k` in `sidebar`, `search`, `newChat`, `settings`, `voice`, `prevChat`, `nextChat`, `back`, `forward` | 2500-2501 | menu and shortcut actions | C |
 | `window.riseToast` | exposed | `(msg)` | 808 | toast from native | F13 |
 
-Also used by the page but defined elsewhere: `window.riseFilesShown` is defined in `brain/rise/files.html:80` (inside the Files iframe) and called from the page at 2433-2434.
+Also used by the page but defined elsewhere: `window.riseFilesShown` is defined in `brain/topg/files.html:80` (inside the Files iframe) and called from the page at 2433-2434.
 
 ### 1.6 Page to native: `window.webkit.messageHandlers.rise.postMessage(obj)`
 
@@ -379,7 +379,7 @@ TARGET FILES (exclusive): `ui/src/shell/Sidebar.tsx`, `ui/src/pages/ArchivePage.
 | C22 | Web-only keys (not in the Mac app): ⌘[ and ⌘] back and forward; ⌘, settings; ⌥⌘↑ and ⌥⌘↓ previous and next chat | 2490-2493; 2496-2499 (`stepChat`) | document `keydown`, `stepChat` | [~] Ctrl+[ back and Ctrl+Alt+Down step checked. Cmd+, not run. |
 | C23 | `riseKey(k)` map: sidebar, search, newChat, settings, voice (opens Settings Voice tab), prevChat, nextChat, back, forward | 2500-2501 | `riseKey` | [x] `runShellKey` in shell/shortcuts.ts is the one riseKey table; `useShortcuts` is mounted once in AppShell. useShellKeys.ts removed. Voice navigates to settings/voice (not checked). |
 | C24 | Usage popover: opens on hover (web) and on tap (touch); closes on outside click | 2100-2102; markup 633-637 | `loadUsage`; outside click 2102 | [~] Click pins the popover, an outside press closes it. Hover open and close are coded; the hover path not checked. |
-| C25 | Usage rows: Claude windows (5 h, weekly, weekly Opus, weekly Sonnet, extra usage); Codex windows by length (5 h, weekly, or hours); "N% 남음" and "N% 사용"; bar colour: 85% and up red, 60% and up orange, else green | 2057 (`WINDOW`); 2066-2071 (`usageRow`); 2072-2086 (`renderUsage`) | `usageRow`, `renderUsage` | [~] Rows and bars with "N% left" checked. Warn and ok bar colours use --rise-warn and --rise-ok, which riseTheme does not define yet (grey fallback). Lead to add. |
+| C25 | Usage rows: Claude windows (5 h, weekly, weekly Opus, weekly Sonnet, extra usage); Codex windows by length (5 h, weekly, or hours); "N% 남음" and "N% 사용"; bar colour: 85% and up red, 60% and up orange, else green | 2057 (`WINDOW`); 2066-2071 (`usageRow`); 2072-2086 (`renderUsage`) | `usageRow`, `renderUsage` | [~] Rows and bars with "N% left" checked. Warn and ok bar colours use --rise-warn and --rise-ok, which topgTheme does not define yet (grey fallback). Lead to add. |
 | C26 | Reset text: absolute time and "in N min / h / d" (KO "분 / 시간 / 일 뒤") | 2059-2065 (`resetText`) | `resetText` | [x] Reset text checked in English ("resets Sun, Nov 15 ... (in 4 d)"). |
 | C27 | "as of N min ago" label on Claude usage | 2057-2058 (`ago`) | `ago`, `renderUsage` | [x] "as of 1 min ago" checked. |
 | C28 | Codex plan label (for example ChatGPT Plus, Pro Lite) and credits balance | 2072-2086 | `renderUsage` | [~] Plan label and credits coded. Codex not connected in the test, so not seen. |
@@ -416,7 +416,7 @@ TARGET FILES (exclusive): `ui/src/pages/PluginsPage.tsx`, `ui/src/pages/plugins/
 | ID | Feature / behaviour | Classic lines | Function(s) | Notes |
 |---|---|---|---|---|
 | D1 | Plugins page: title "Plugins", search field filters by name or id, one card per row | 1340-1348 (`drawPlugins`); CSS 481 | `drawPlugins` | `[x]` QA2 operated at 1280: title, 2px rule, 780 column, search 220 px, one card per row. Empty result: "아무것도 없다." |
-| D2 | Card: official logo (notion, slack, google, github, bland) or plug icon; name; description from server | 1311-1318 (`plIcon`); 1319-1339 (`plCardHtml`) | `plIcon`, `plCardHtml` | `[x]` QA2 operated: official logos (Notion, Slack, Google, GitHub, Home Assistant, X, Reddit, Instagram, Facebook), plug icon for the rest. Name uses the display face (classic .pl-top .meta b). Logos in `brain/rise/icons/` |
+| D2 | Card: official logo (notion, slack, google, github, bland) or plug icon; name; description from server | 1311-1318 (`plIcon`); 1319-1339 (`plCardHtml`) | `plIcon`, `plCardHtml` | `[x]` QA2 operated: official logos (Notion, Slack, Google, GitHub, Home Assistant, X, Reddit, Instagram, Facebook), plug icon for the rest. Name uses the display face (classic .pl-top .meta b). Logos in `brain/topg/icons/` |
 | D3 | One Connect button per card ("연결") when not connected; "로그인 기다리는 중…" while waiting | 1319-1339 | `plCardHtml` | `[x]` QA2 operated: one 연결 button per unconnected card; "로그인 기다리는 중…" while waiting. Rule 4.3 |
 | D4 | Connected card shows "연결됨" (or "계정 N개" for multi-account) with chevron; click or Enter or Space expands | 1319-1339; 1340-1370 (fold handler) | `plCardHtml`, `drawPlugins` | `[x]` CSS 335-361 |
 | D5 | Expanded card: account list with "끊기" per account (multi); single account "끊기"; "+ 계정 추가" (multi); items list from detail (title and rows) | 1319-1339 (`accts`, `items`) | `plCardHtml` | `[x]` "+ 계정 추가" is not a Connect button (rule 4.3). Decide |
@@ -601,7 +601,7 @@ TARGET FILES (exclusive): `ui/src/panels/` (create `FilesPanel.tsx`, `ComputerPa
 | ID | Feature / behaviour | Classic lines | Function(s) | Notes |
 |---|---|---|---|---|
 | G1 | Right panel slot: Files or Computer open one at a time (opening one closes the other); the native browser and terminal are drawn by the Mac app, not here | 2401; 2417-2436 | `risePanel`, `riseVM`, `riseFiles` | Native panels follow the Mac app layout `[x]` Files and Computer open one at a time (checked 1280 and 375 with `riseFiles`/`riseVM`). Native panels: see G9. |
-| G2 | Files panel: header button toggles; iframe `/files` (page is `brain/rise/files.html`, which exposes `riseFilesShown`); first open loads the iframe; later opens call `riseFilesShown` | 682 (`fframe`); 2429-2436 (`riseFiles`); 2433-2434 | `riseFiles` | `riseFilesShown` defined at `files.html:80` `[x]` Iframe loads `/files` on first open and stays. `riseFilesShown` runs on each show. Colours are passed to files.html (light and dark, 768 and 1280). |
+| G2 | Files panel: header button toggles; iframe `/files` (page is `brain/topg/files.html`, which exposes `riseFilesShown`); first open loads the iframe; later opens call `riseFilesShown` | 682 (`fframe`); 2429-2436 (`riseFiles`); 2433-2434 | `riseFiles` | `riseFilesShown` defined at `files.html:80` `[x]` Iframe loads `/files` on first open and stays. `riseFilesShown` runs on each show. Colours are passed to files.html (light and dark, 768 and 1280). |
 | G3 | Files panel close: button, or `riseFiles(false)`; focus returns to the composer | 2429-2436 | `riseFiles` | `[x]` Close button in files.html and `riseFiles(false)` both hide it and focus the composer (1280). |
 | G4 | Attach from Files: `riseAttachPath({name, path})` adds the path to the composer (no duplicates), previews images, closes the Files panel at 900 px or less, focuses the composer | 2437-2440 | `riseAttachPath` | B renders the chip `[x]` "Add to chat" puts the chip in the composer (1280, B renders it). Closes Files at 375. Image preview comes from B's attachment list, not checked here. |
 | G5 | Computer panel: header button shown only when `GET /api/vm` returns `available`; opens the VM view | 2422-2427 (`riseVM`); 2426 (unhide); 626 (button) | `riseVM` | The view URL carries the password from the server; never log it `[x]` Header button shown when `/api/vm` says available (checked live). The hidden case was not exercised. |
@@ -611,7 +611,7 @@ TARGET FILES (exclusive): `ui/src/panels/` (create `FilesPanel.tsx`, `ComputerPa
 | G9 | Native browser and terminal buttons: Mac app only (`hidden` otherwise); click posts `panel {tab}`; active state from `risePanel(tab, open)` | 617, 620 (markup); 2385-2388 (unhide); 2401; 2410-2411 | `risePanel`, `panelBrowser`, `panelTerminal` | Hint in 1.6 `[~]` Hidden on the web (checked). Post and active state from `risePanel` not run in the Mac app. |
 | G10 | Narrow screens: Files and Computer panels become full-screen overlays at 900 px or less | CSS 89 | | Rule 4.7 `[x]` Full-screen overlay at 375 and 420 (no overflow); full width at 768. |
 | G11 | Slash commands that open panels (browser, terminal) exist only in the Mac app | 2315-2318 (`BUILTIN`) | `BUILTIN` | Owned by B (`BUILTIN` in the composer); not checked by G. Not checked here. |
-| G12 | Shortcut ⌘J for the right panel is listed on the Shortcuts tab (1942-1945) and in button tooltips (617, 620) but has no web handler | 1942-1945 | | unclear: see 5.5 `[x]` Answered: the Mac app menu handles it (`RISE.swift` L1606, "오른쪽 패널 열고 닫기" with key j, calls `togglePanelKey`). No web handler added. |
+| G12 | Shortcut ⌘J for the right panel is listed on the Shortcuts tab (1942-1945) and in button tooltips (617, 620) but has no web handler | 1942-1945 | | unclear: see 5.5 `[x]` Answered: the Mac app menu handles it (`TOPG.swift` L1606, "오른쪽 패널 열고 닫기" with key j, calls `togglePanelKey`). No web handler added. |
 
 Endpoints (G):
 
@@ -658,9 +658,9 @@ Depends on: section 1 (F1 right panel slot, F2 header buttons), B (composer pend
 
 4.3 One Connect button per plugin card. The card has one "연결" button when not connected (D3). "+ 계정 추가" (add account), "끊기" (disconnect) and "플러그인 보기" (open page) are not Connect buttons. The paste-URL card has its own "연결" button for the pasted address (D8). Decide whether that counts as the single button.
 
-4.4 RISE Porsche display font for Latin text in classic places: `@font-face` L25-26 (files `/fonts/911porschav3-tall.ttf` and `911porschav3bold-tall.ttf` in `brain/rise/fonts/`). Applied in English mode to: brand (L28), sidebar row labels (L30), headings and buttons (L32), English placeholders (L36), sidebar foot name (L312), onboarding titles and kicker (L393, L547, L550), pills and small buttons (L514), onboarding fields and options (L539, L542, L562), onboarding language buttons (L574). Korean text keeps the system font. unclear: the classic comment at L27 names a Korean display font (Tmon Monsori, 티몬 몬소리), but the preview has no `@font-face` for it and no file (`brain/rise/fonts/` has only the Porsche files and the licence). Do not add it without a decision.
+4.4 RISE Porsche display font for Latin text in classic places: `@font-face` L25-26 (files `/fonts/911porschav3-tall.ttf` and `911porschav3bold-tall.ttf` in `brain/topg/fonts/`). Applied in English mode to: brand (L28), sidebar row labels (L30), headings and buttons (L32), English placeholders (L36), sidebar foot name (L312), onboarding titles and kicker (L393, L547, L550), pills and small buttons (L514), onboarding fields and options (L539, L542, L562), onboarding language buttons (L574). Korean text keeps the system font. unclear: the classic comment at L27 names a Korean display font (Tmon Monsori, 티몬 몬소리), but the preview has no `@font-face` for it and no file (`brain/topg/fonts/` has only the Porsche files and the licence). Do not add it without a decision.
 
-4.5 Colours and spacing come from Astryx tokens defined in `ui/src/theme/riseTheme.ts`. Do not hard-code colours in components.
+4.5 Colours and spacing come from Astryx tokens defined in `ui/src/theme/topgTheme.ts`. Do not hard-code colours in components.
 
 4.6 No timer refreshing. Load on connect and at the moment of use. Never "updates every N minutes". Classic timers, for the record:
 
@@ -766,7 +766,7 @@ Shared decisions for all workers:
 
 - Language and theme are read once at load. Language changes reload the page (classic behaviour).
 - New strings: use the Korean source as the key (`t('뭐 도와줄까?')`) and add the English to `i18n/extra.ts`, or use the existing classic key.
-- Nothing in `brain/rise/` is edited by the UI build. Backend asks are listed in section 5.
+- Nothing in `brain/topg/` is edited by the UI build. Backend asks are listed in section 5.
 
 ## 9. Final QA pass (q3, one engineer, after the port)
 
@@ -825,7 +825,7 @@ Not run in this pass (code-checked only): edit and resend, retry, copy to clipbo
 
 - `ui/src/chat/composer/styles.ts`, `chat/WarRoom.tsx`, `chat/Message.tsx`, `components/AccentSwatches.tsx`, `pages/*`, `panels/*`, `shell/*`: border and background shorthands converted to longhands (border root cause, section 9.2).
 - `pages/plugins/PluginCard.tsx`, `pages/plugins/ConnectCard.tsx`, `pages/settings/shared.tsx`, `pages/OnboardingPage.tsx`, `pages/onboarding/parts.tsx`: workarounds replaced by real borders.
-- `theme/riseTheme.ts`: new tokens `--rise-logo-tile`, `--rise-scrim`, `--rise-side-shadow`, `--rise-ob-*` (onboarding dark palette). `pages/OnboardingPage.tsx`, `shell/AppShell.tsx`, `shell/Sidebar.tsx`, `pages/plugins/PluginCard.tsx` now use them. `styles/global.css`: body colours use tokens.
+- `theme/topgTheme.ts`: new tokens `--rise-logo-tile`, `--rise-scrim`, `--rise-side-shadow`, `--rise-ob-*` (onboarding dark palette). `pages/OnboardingPage.tsx`, `shell/AppShell.tsx`, `shell/Sidebar.tsx`, `pages/plugins/PluginCard.tsx` now use them. `styles/global.css`: body colours use tokens.
 - `shell/headerActions.tsx`, `chat/composer/slash.ts`: browser, terminal and dictation gates use `isNativeApp` (Windows has them).
 - `config.ts`: `isMacOS` and `keyLabel()` (classic `KEYS`, platform-aware). `pages/settings/ShortcutsTab.tsx`, `shell/Sidebar.tsx`, `shell/Header.tsx`, `shell/headerActions.tsx`: labels through `keyLabel`. `shell/shortcuts.ts`: `MOD` removed.
 - `pages/settings/BrainsTab.tsx`: plan line under each brain (classic L1893).
@@ -845,4 +845,4 @@ Not run in this pass (code-checked only): edit and resend, retry, copy to clipbo
 - Onboarding steps 04-11 and the Mac step are code-checked only.
 - The Windows app and Mac app were not run; Windows was simulated (section 9.1).
 - `ui/scripts/check-bridge.mjs` reports Windows `notify` as missing although `Notify` is the default branch; the check should treat `default:` as handled.
-- Bundle: `index-*.js` 980,644 bytes (316,251 gzip), `index-*.css` 299,019 bytes (51,034 gzip); `brain/rise/ui-dist` 12 files, 1,497,229 bytes in total.
+- Bundle: `index-*.js` 980,644 bytes (316,251 gzip), `index-*.css` 299,019 bytes (51,034 gzip); `brain/topg/ui-dist` 12 files, 1,497,229 bytes in total.

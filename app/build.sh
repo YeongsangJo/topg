@@ -1,13 +1,13 @@
 #!/bin/bash
-# TOP G.app 만들기 (지인용 RISE): ./app/build.sh  →  app/build/TOP G.app
+# TOP G.app 만들기 (Mac 앱): ./app/build.sh  →  app/build/TOP G.app
 set -e
 cd "$(dirname "$0")"
 out="build/TOP G.app"
 rm -rf build && mkdir -p "$out/Contents/MacOS" "$out/Contents/Resources"
 # 지인 Mac: Apple 칩·Intel 모두, macOS 14부터 (대상을 안 적으면 이 Mac의 macOS 판에서만 열림)
-for a in arm64 x86_64; do swiftc -O -swift-version 5 -target $a-apple-macos14.0 -o "build/RISE-$a" RISE.swift; done
-lipo -create build/RISE-arm64 build/RISE-x86_64 -output "$out/Contents/MacOS/RISE" && rm build/RISE-arm64 build/RISE-x86_64
-cp Info.plist "$out/Contents/" && cp logo/RISE.icns tts_server.py "$out/Contents/Resources/"
+for a in arm64 x86_64; do swiftc -O -swift-version 5 -target $a-apple-macos14.0 -o "build/TOPG-$a" TOPG.swift; done
+lipo -create build/TOPG-arm64 build/TOPG-x86_64 -output "$out/Contents/MacOS/TOPG" && rm build/TOPG-arm64 build/TOPG-x86_64
+cp Info.plist "$out/Contents/" && cp logo/TOPG.icns tts_server.py "$out/Contents/Resources/"
 mkdir -p "$out/Contents/Resources/term" && cp term/xterm.css "$out/Contents/Resources/term/"
 python3 - term/term.html "$out/Contents/Resources/term/term.html" <<'PY'   # 메일 첨부가 .js를 막아서 HTML 안으로
 import sys, pathlib
@@ -18,7 +18,7 @@ pathlib.Path(sys.argv[2]).write_text(h)
 PY
 prog="$out/Contents/Resources/program"   # 설치할 프로그램 (앱을 처음 열면 ~/TOP G 에 설치)
 mkdir -p "$prog"
-(cd .. && git ls-files -co --exclude-standard | grep -v -E '^(app/|app-win/|dist/|make-zips\.sh|make-public\.sh|README\.md|INSTALL\.md|RELEASING\.md|\.private-words|SHARE-PLAN\.md|install/(windows|README|rise\.ico))' \
+(cd .. && git ls-files -co --exclude-standard | grep -v -E '^(app/|app-win/|dist/|make-zips\.sh|make-public\.sh|README\.md|INSTALL\.md|RELEASING\.md|\.private-words|SHARE-PLAN\.md|install/(windows|README|topg\.ico))' \
   | while IFS= read -r f; do [ -e "$f" ] && echo "$f"; done | rsync -a --files-from=- ./ "app/$prog/")
 if [ -n "${RUNTIME:-}" ]; then
   # Docker 없는 판 (RUNTIME=runtime/build-mac.sh 가 만든 폴더): 실행 환경을 앱 안에 넣음. 프로그램은 앱 안에서 바로 돎

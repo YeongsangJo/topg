@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Bridge check: the native shells and the page must agree on every global and every message kind.
 //
-//   Shell -> page   every window.riseX the Mac app (RISE.swift) and the Windows app (app-win/*.cs, pagetools.js)
+//   Shell -> page   every window.riseX the Mac app (TOPG.swift) and the Windows app (app-win/*.cs, pagetools.js)
 //                   call, and every name the classic page exposes, must be defined in ui/src (bridge/globals.ts).
 //   Page -> shell   every kind the classic page posts must be in PageMessage (bridge/native.ts), and the new source
 //                   must not post a kind the classic page never posted. Each kind must also have a case in the shells.
@@ -12,9 +12,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const MAC_SHELL = path.join(ROOT, 'app', 'RISE.swift');
+const MAC_SHELL = path.join(ROOT, 'app', 'TOPG.swift');
 const WIN_DIR = path.join(ROOT, 'app-win');
-const CLASSIC = path.join(ROOT, 'brain', 'rise', 'index.html');
+const CLASSIC = path.join(ROOT, 'brain', 'topg', 'index.html');
 const NEW_SRC = path.join(ROOT, 'ui', 'src');
 const NATIVE_TS = path.join(NEW_SRC, 'bridge', 'native.ts');
 
@@ -35,7 +35,7 @@ const note = (name, where) => {
 const macLines = lines(read(MAC_SHELL));
 macLines.forEach((l, i) => {
   if (!/evaluateJavaScript|webView\.|web\.evaluate/.test(l)) return;
-  for (const m of l.matchAll(/\b(rise[A-Z][A-Za-z]*)\b/g)) note(m[1], `RISE.swift:${i + 1}`);
+  for (const m of l.matchAll(/\b(rise[A-Z][A-Za-z]*)\b/g)) note(m[1], `TOPG.swift:${i + 1}`);
 });
 // Windows: every C# file and pagetools.js
 const winFiles = fs.existsSync(WIN_DIR) ? walk(WIN_DIR).filter(f => /\.(cs|js)$/.test(f)) : [];
@@ -45,7 +45,7 @@ for (const f of winFiles) {
     for (const m of l.matchAll(/\b(rise[A-Z][A-Za-z]*)\b/g)) note(m[1], `${path.relative(WIN_DIR, f)}:${i + 1}`);
   });
 }
-// Dynamic call sites are listed, not checked: RISE.swift codexAsk passes the name in (window.\(js)).
+// Dynamic call sites are listed, not checked: TOPG.swift codexAsk passes the name in (window.\(js)).
 const dynamic = macLines.filter(l => /window\.\\\(js\)/.test(l)).length;
 
 // Names the classic page exposes (window.riseX = ...). The new page must expose all of them too.
@@ -134,7 +134,7 @@ const table = (rows, cols) => {
 console.log('check-bridge: shell globals and page message kinds vs ui/src\n');
 console.log('Globals (shell-called or classic-exposed):');
 console.log(table(identRows, ['name', 'shell', 'classic', 'src']));
-console.log(`\n(${dynamic} dynamic call site(s) in RISE.swift codexAsk are not checked by name.)`);
+console.log(`\n(${dynamic} dynamic call site(s) in TOPG.swift codexAsk are not checked by name.)`);
 console.log('\nPage message kinds (page -> shell):');
 console.log(table(kindRows, ['kind', 'classic', 'src', 'mac', 'win']));
 console.log(`\nWindows handles kinds the classic page never posts (informational): ${shellOnlyKinds.join(', ') || '-'}`);

@@ -4,8 +4,8 @@ War Room: 여러 에이전트(Claude·GPT)가 사용자 목표를 두고 차례�
 import asyncio, contextlib, json, os, re, shutil, subprocess, tempfile, time, uuid
 from pathlib import Path
 
-from rise import agent, projects, seat, winos
-from rise.plugins import BRAND
+from topg import agent, projects, seat, winos
+from topg.plugins import BRAND
 
 DATA = Path(os.environ.get("RISE_DATA", "/tmp/rise-data")) / "chats"
 ID = re.compile(r"^[0-9a-f-]{36}$")
@@ -79,7 +79,7 @@ def efforts_of(model):
 async def fit(model, effort):
     """쓸 때 맞춤: 연결 안 된 두뇌의 모델 → 연결된 주 두뇌의 기본, 이 계정에 없는 모델 → 그 두뇌의 기본, 그 모델이 안 받는
     effort → 그 모델의 기본. 구독마다 쓸 수 있는 모델·effort가 달라도 빨간 오류가 나지 않게."""
-    from rise import app  # app이 chats를 불러오므로 쓸 때 불러옴
+    from topg import app  # app이 chats를 불러오므로 쓸 때 불러옴
     model, b = model or "", brand(model or "")
     if b not in connected():
         b, model, effort = main_brand(), "", ""   # 다른 두뇌로 바뀌면 effort도 그 모델의 기본
@@ -346,7 +346,7 @@ def start(chat, text, voice, auto=False):
     chat.save()
     team = chat.kind == "war" or (chat.kind == "code" and chat.agents)   # 코딩: 에이전트를 불렀으면 협업, 아니면 주 비서 혼자
     if chat.kind == "council":
-        from rise import council  # council이 chats를 불러오므로 쓸 때 불러옴
+        from topg import council  # council이 chats를 불러오므로 쓸 때 불러옴
         chat.task = asyncio.create_task(council.turn(chat))
     else:
         chat.task = asyncio.create_task(war_turn(chat) if team else turn(chat, voice))
@@ -499,6 +499,9 @@ AGY_MCP = [False]
 async def agy_mcp():
     """Gemini(Antigravity)에 computer 도구 서버를 한 번 등록 (설정은 rise-home 볼륨에 남음). 대화 id는 실행 때 환경으로 넘김."""
     if not AGY_MCP[0]:
+        q = await asyncio.create_subprocess_exec(*winos.argv(["agy", "mcp", "remove", "rise"]), stdin=asyncio.subprocess.DEVNULL,
+                                                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        await q.wait()   # 앞 판이 등록한 옛 경로가 남아 있으면 지우고 지금 경로로 다시
         p = await asyncio.create_subprocess_exec(*winos.argv(["agy", "mcp", "add", "rise", *winos.argv(["python3", MCP])]), stdin=asyncio.subprocess.DEVNULL,
                                                  stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         AGY_MCP[0] = await p.wait() == 0

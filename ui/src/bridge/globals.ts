@@ -1,5 +1,5 @@
 // Installs every window.riseX global that the native shells call, or that the classic page exposed (the bridge check
-// compares these names with the shell sources and with brain/rise/index.html). Import this module first (main.tsx).
+// compares these names with the shell sources and with brain/topg/index.html). Import this module first (main.tsx).
 import { emitShell } from './bus';
 
 const w = window as unknown as Record<string, (...args: unknown[]) => void>;

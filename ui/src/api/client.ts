@@ -1,5 +1,5 @@
 // One HTTP helper for every call to the brain. Same origin (the page is served by the brain on 127.0.0.1).
-// Headers rules (brain/rise/app.py):
+// Headers rules (brain/topg/app.py):
 //   - JSON bodies: Content-Type application/json (need_json rejects other types; CSRF guard).
 //   - X-Rise: 1 on uploads, profile photo, file browser (/api/fs/*), computer (/api/vm*) and the Files iframe calls.
 

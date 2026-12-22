@@ -11,12 +11,12 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket,
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from rise import agent, chats, clis, council, memory, phone, plugins, macvm, projects, seat, winos
+from topg import agent, chats, clis, council, memory, phone, plugins, macvm, projects, seat, winos
 
 if not winos.WIN:
     import fcntl, pty, termios
-from rise import importer
-from rise import tasks as sched   # 예약된 작업
+from topg import importer
+from topg import tasks as sched   # 예약된 작업
 
 
 async def wiki_upkeep():
@@ -89,7 +89,7 @@ async def prefetch_clis():
     for b in want:
         FETCHING.add(b)
         try:
-            p = await asyncio.create_subprocess_exec(sys.executable, "-m", "rise.clis", "ensure", CLI[b], stdin=asyncio.subprocess.DEVNULL,
+            p = await asyncio.create_subprocess_exec(sys.executable, "-m", "topg.clis", "ensure", CLI[b], stdin=asyncio.subprocess.DEVNULL,
                                                      stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
             await p.wait()
         except OSError:

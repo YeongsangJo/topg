@@ -1,4 +1,4 @@
-// Wire formats. Source of truth: brain/rise/chats.py, agent.py, app.py (keep in sync; see ui/ARCHITECTURE.md section 4).
+// Wire formats. Source of truth: brain/topg/chats.py, agent.py, app.py (keep in sync; see ui/ARCHITECTURE.md section 4).
 
 export type ChatKind = 'chat' | 'war' | 'code' | 'council';
 

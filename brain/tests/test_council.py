@@ -25,7 +25,7 @@ open(a[a.index("-o") + 1], "w").write("gpt answer")
 """)
 (BIN / "codex").chmod(0o755)
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from rise import agent, app, chats, council
+from topg import agent, app, chats, council
 
 OPUS = "claude-opus-5-5"
 SEEN, BEHAVE, ASKS = [], {}, {"reply": "COMPLETE"}

@@ -3,10 +3,10 @@
 Records a simulation into a compact `*.sim.json` file that the Files panel
 replays in 3D. Stdlib + numpy + mujoco only.
 
-    import mujoco, rise_sim
+    import mujoco, topg_sim
     model = mujoco.MjModel.from_xml_string(xml)
     data = mujoco.MjData(model)
-    rec = rise_sim.Recorder(model, fps=30)
+    rec = topg_sim.Recorder(model, fps=30)
     while data.time < 5:
         rec.series("height", data.qpos[2])   # optional, sampled with the next kept frame
         mujoco.mj_step(model, data)
@@ -14,8 +14,8 @@ replays in 3D. Stdlib + numpy + mujoco only.
     rec.save("/Users/.../RISE-sim/.../scene.sim.json")
 
 CLI (passive run, no controller):
-    python3 rise_sim.py model.xml [--seconds 5] [--fps 30] [--out DIR] [--video]
-    python3 rise_sim.py --selftest
+    python3 topg_sim.py model.xml [--seconds 5] [--fps 30] [--out DIR] [--video]
+    python3 topg_sim.py --selftest
 """
 import argparse
 import json
@@ -76,7 +76,7 @@ class Recorder:
         while self._next <= t + 1e-9:
             self._next += self.dt
         if len(self._t) >= MAX_FRAMES:
-            raise RuntimeError(f"rise_sim: more than {MAX_FRAMES} frames; use a lower --fps or fewer seconds")
+            raise RuntimeError(f"topg_sim: more than {MAX_FRAMES} frames; use a lower --fps or fewer seconds")
         ids = self._ids
         self._t.append(t)
         self._pos.append(np.asarray(data.geom_xpos)[ids].reshape(-1).copy())
@@ -127,7 +127,7 @@ class Recorder:
             out.append(g)
         self.skipped = skipped
         if sum(len(g.get("faces", [])) // 3 for g in out) > MAX_MESH_FACES:
-            raise RuntimeError(f"rise_sim: meshes have more than {MAX_MESH_FACES} faces in total; simplify the meshes")
+            raise RuntimeError(f"topg_sim: meshes have more than {MAX_MESH_FACES} faces in total; simplify the meshes")
         return out
 
     def to_dict(self):
@@ -155,13 +155,13 @@ class Recorder:
     def save(self, path):
         """Write the JSON file (path must end in .sim.json). Returns the path."""
         if not str(path).endswith(".sim.json"):
-            raise ValueError("rise_sim: file name must end in .sim.json")
+            raise ValueError("topg_sim: file name must end in .sim.json")
         if not self._t:
-            raise RuntimeError("rise_sim: nothing recorded (call add() after mj_step)")
+            raise RuntimeError("topg_sim: nothing recorded (call add() after mj_step)")
         text = json.dumps(self.to_dict(), separators=(",", ":"), allow_nan=False)
         if len(text) > MAX_BYTES:
             raise RuntimeError(
-                f"rise_sim: file would be {len(text) / 1e6:.0f} MB (limit {MAX_BYTES // 1048576} MB); "
+                f"topg_sim: file would be {len(text) / 1e6:.0f} MB (limit {MAX_BYTES // 1048576} MB); "
                 "use a lower fps or fewer seconds")
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
@@ -230,7 +230,7 @@ def selftest():
     assert d["geoms"][-1]["faces"] and d["geoms"][-1]["vertices"]
     assert len(d["series"]["height"]) == kept
     assert d["series"]["height"][-1] < d["series"]["height"][0]  # the box fell
-    print("rise_sim selftest ok:", kept, "frames,", len(d["geoms"]), "geoms")
+    print("topg_sim selftest ok:", kept, "frames,", len(d["geoms"]), "geoms")
 
 
 def run_cli(argv=None):

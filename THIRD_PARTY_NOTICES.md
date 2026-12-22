@@ -14,9 +14,9 @@ Each license text travels with the component (the path in the last column) unles
 | Python packages in `site/` (FastAPI, Claude Agent SDK, MuJoCo, markitdown and others) | MIT, BSD, Apache-2.0, PSF, MPL-2.0 (certifi), ZPL-2.1 (zope.interface) | each package's `*.dist-info/` folder |
 | whisper.cpp (speech to text) | MIT | `LICENSE-whisper.cpp.txt` in the app |
 | xterm.js | MIT | `app/term/LICENSE-xterm` |
-| noVNC | MPL-2.0 | `brain/rise/novnc/COPYRIGHT` |
-| React, StyleX, Astryx (Meta) in `brain/rise/ui-dist` | MIT | https://github.com/facebook/react, https://github.com/facebook/stylex, https://github.com/meta/astryx |
-| Audiowide font by Astigmatic (renamed `TopG Display` / `topg-display.ttf`: stretched 1.3x wide, lowercase drawn as capitals, hinting removed) | SIL OFL 1.1 | `brain/rise/fonts/LICENSE-audiowide-OFL.txt` |
+| noVNC | MPL-2.0 | `brain/topg/novnc/COPYRIGHT` |
+| React, StyleX, Astryx (Meta) in `brain/topg/ui-dist` | MIT | https://github.com/facebook/react, https://github.com/facebook/stylex, https://github.com/meta/astryx |
+| Audiowide font by Astigmatic (renamed `TopG Display` / `topg-display.ttf`: stretched 1.3x wide, lowercase drawn as capitals, hinting removed) | SIL OFL 1.1 | `brain/topg/fonts/LICENSE-audiowide-OFL.txt` |
 
 ## Also shipped in both apps (Mac and Windows)
 
@@ -50,7 +50,7 @@ GNU General Public License v3.0. TOP G only runs it as a separate program and do
 
 Claude Code (Anthropic, all rights reserved) and Antigravity (Google, proprietary) are not redistributed. The first
 Claude or Gemini sign-in downloads them from Anthropic or Google and checks the official checksum
-(`brain/rise/clis.py`). Their use is governed by each company's own terms.
+(`brain/topg/clis.py`). Their use is governed by each company's own terms.
 
 The voice model (Qwen3-TTS, Apache-2.0) is downloaded from Hugging Face the first time the app speaks.
 
@@ -64,5 +64,5 @@ The voice model (Qwen3-TTS, Apache-2.0) is downloaded from Hugging Face the firs
 
 - Voice samples (`app/voice-ref/`) are synthetic voices made with Qwen3-TTS VoiceDesign (Apache-2.0). They are not
   recordings of a real person.
-- Service logos (`brain/rise/icons/`) belong to their companies and are shown only to say which service a plugin
-  connects to. Sources are listed in `brain/rise/icons/SOURCES.txt`. TOP G is not affiliated with or endorsed by them.
+- Service logos (`brain/topg/icons/`) belong to their companies and are shown only to say which service a plugin
+  connects to. Sources are listed in `brain/topg/icons/SOURCES.txt`. TOP G is not affiliated with or endorsed by them.

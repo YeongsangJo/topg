@@ -95,7 +95,7 @@ def computer(a):
     if act not in ("screenshot", "run"):
         brain("/api/vm/seat", {"target": "mac" if mac else "linux", "chat": CHAT})   # 다른 대화가 쓰는 중이면 여기서 기다림
     if mac:
-        from rise import macvm
+        from topg import macvm
         if not macvm.up():
             raise RuntimeError("the Mac virtual machine is not running; ask the user to turn it on, or use the Linux computer")
         return image(macvm.act(a), "Mac screen:" if act == "screenshot" else "done; Mac screen now:")

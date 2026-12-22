@@ -9,7 +9,7 @@ import base64, hashlib, json, os, re, secrets, shutil, subprocess, threading, ti
 from pathlib import Path
 from . import nbrowser
 
-BRAND = os.environ.get("RISE_BRAND") or "RISE"  # 사용자에게 보이는 프로그램 이름 (배포용: TOP G). 코드 안 이름은 늘 RISE
+BRAND = os.environ.get("RISE_BRAND") or "TOP G"  # 사용자에게 보이는 프로그램 이름
 STORE = Path.home() / ".claude" / "rise-plugins.json"
 # 프로그램에 들어 있는 Google·Slack 앱 정보 (있으면): 사용자는 '연결'을 누르고 로그인만 함 (Codex처럼)
 APPS = json.loads((Path(__file__).parent / "apps.json").read_text()) if (Path(__file__).parent / "apps.json").exists() else {}  # 컨테이너 안 (claude-home 볼륨)
@@ -162,7 +162,7 @@ def import_inbox():
             j = json.loads(f.read_text(encoding="utf-8"))
             g = j.get("installed") or j.get("web")
             if j.get("plugin") == "phone":  # 전화: {"plugin":"phone","key":"Bland API 키","to":"+1…"}
-                from rise import phone
+                from topg import phone
                 phone.setup({"provider": "bland", "key": j.get("key", ""), "to": j.get("to", "")})
                 done.append("phone")
             else:
@@ -832,7 +832,7 @@ def upload(pid, path, title=""):
     if not srv:
         raise RuntimeError(f"{BY_ID[pid]['name']} 연결 안 됨")
     tok = srv["headers"]["Authorization"].split(" ", 1)[1]
-    _, sid = rpc(srv["url"], tok, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "RISE", "version": "0.1"}})
+    _, sid = rpc(srv["url"], tok, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": BRAND, "version": "0.1"}})
     args = {up["data"]: base64.b64encode(f.read_bytes()).decode(), up["name"]: f.name[:200],
             up["type"]: mimetypes.guess_type(f.name)[0] or "application/octet-stream"} | ({up["title"]: title[:200]} if title and up.get("title") else {})
     res, _ = rpc(srv["url"], tok, "tools/call", {"name": up["tool"], "arguments": args}, sid, rid=3)
@@ -853,7 +853,7 @@ def _open(pid):
         raise RuntimeError(f"{BY_ID[pid]['name']} 연결 안 됨" if pid in BY_ID else f"{pid}: 그런 플러그인 없음")
     tok = srv.get("headers", {}).get("Authorization", "").partition(" ")[2]
     _, sid = rpc(srv["url"], tok, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                                  "clientInfo": {"name": "RISE", "version": "0.1"}})
+                                                  "clientInfo": {"name": BRAND, "version": "0.1"}})
     rpc(srv["url"], tok, "notifications/initialized", {}, sid, rid=0)
     return srv["url"], tok, sid
 
@@ -933,7 +933,7 @@ def call_tool(pid, name, args):
 def read_tools(url, token, every=False):
     """읽기 전용 도구 이름들: 도구가 알려 주는 readOnlyHint, 없으면 이름으로 짐작. every면 전부."""
     _, sid = rpc(url, token, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                            "clientInfo": {"name": "RISE", "version": "0.1"}})
+                                            "clientInfo": {"name": BRAND, "version": "0.1"}})
     rpc(url, token, "notifications/initialized", {}, sid, rid=0)
     res, _ = rpc(url, token, "tools/list", {}, sid, rid=2)
     out = []

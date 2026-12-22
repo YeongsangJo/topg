@@ -10,7 +10,7 @@ repo="${2:-}"
 [ ! -e "$out" ] || { echo "❌ $out 이 이미 있어요. 다른 폴더를 주거나 먼저 휴지통으로 옮기세요."; exit 1; }
 mkdir -p "$out"
 git ls-files -co --exclude-standard | while IFS= read -r f; do [ -f "$f" ] && echo "$f"; done \
-  | grep -v -E '^(SHARE-PLAN\.md|dist/|\.private-words$|brain/rise/apps\.json$)' \
+  | grep -v -E '^(SHARE-PLAN\.md|dist/|\.private-words$|brain/topg/apps\.json$)' \
   | rsync -a --files-from=- ./ "$out/"
 
 # 비밀값: Google·Slack 로그인 앱, 토큰 모양, 개인 단어 (있으면 멈춤)
@@ -19,7 +19,7 @@ if find "$out" -name apps.json | grep . \
   echo "❌ 비밀값으로 보이는 것이 있어요 (위 파일). 공개 사본을 쓰지 마세요."; exit 1
 fi
 words=$(sed -n 1p .private-words 2>/dev/null || true)
-if [ -n "$words" ] && grep -r -l -I -E "$words" "$out" | grep -v -E '/brain/rise/(extra_plugins\.json|icons/klutch\.svg|plugins\.py)$|/make-(zips|public)\.sh$' | grep .; then
+if [ -n "$words" ] && grep -r -l -I -E "$words" "$out" | grep -v -E '/brain/topg/(extra_plugins\.json|icons/klutch\.svg|plugins\.py)$|/make-(zips|public)\.sh$' | grep .; then
   echo "❌ 개인정보가 들어 있어요 (위 파일)."; exit 1
 fi
 

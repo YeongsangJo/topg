@@ -1,14 +1,14 @@
-// Values the brain writes into index.html at serve time (see brain/rise/app.py `index` and `classic`).
+// Values the brain writes into index.html at serve time (see brain/topg/app.py `index` and `classic`).
 // Placeholders are replaced by the server; in plain `vite dev` they stay as the literal text.
 
 function meta(name: string): string {
   return document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? '';
 }
 
-// Program name shown to the user: "RISE" for the owner, "TOP G" for the friends' build.
+// Program name shown to the user.
 export const BRAND: string = (() => {
   const v = meta('rise-brand');
-  return v && v !== '__BRAND__' ? v : 'RISE';
+  return v && v !== '__BRAND__' ? v : 'TOP G';
 })();
 
 // Changes each time the brain starts. The page reloads itself when the brain restarted (stale page).

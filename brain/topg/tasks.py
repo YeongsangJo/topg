@@ -6,7 +6,7 @@ import asyncio, os, time, uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from rise import agent
+from topg import agent
 
 FILE = Path(os.environ.get("RISE_DATA", "/tmp/rise-data")) / "tasks.json"
 FREQS = ("hourly", "daily", "weekdays", "weekly")
@@ -91,7 +91,7 @@ def set_paused(tid, paused):
 
 def run(tid, manual=False):
     """작업 하나를 지금 실행: 대화를 시작하고 기록을 남김. 대화가 아직 답하는 중이면(같은 채팅) 이번 차례는 건너뜀."""
-    from rise import chats
+    from topg import chats
     items = load()
     t = next((x for x in items if x["id"] == tid), None)
     if not t:

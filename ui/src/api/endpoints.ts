@@ -1,5 +1,5 @@
-// Every endpoint the classic page calls (grep of brain/rise/index.html `fetch(`), one typed function each.
-// Add a function here before calling a new route from a screen. Paths and bodies match brain/rise/app.py.
+// Every endpoint the classic page calls (grep of brain/topg/index.html `fetch(`), one typed function each.
+// Add a function here before calling a new route from a screen. Paths and bodies match brain/topg/app.py.
 import { api, delHeader, qs } from './client';
 import type { ChatDetail, ChatListItem, ChatMessage, MemoryPage, ProjectDetail, ProjectFile, ProjectListItem, QueueState, Settings, SkillItem, VmInfo } from './types';
 

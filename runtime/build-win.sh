@@ -2,7 +2,7 @@
 # TOP G가 Docker·WSL 없이 도는 실행 환경(Windows x64)을 만듦: dist/runtime-win-x64/  (Mac에서 만듦. Windows 프로그램을 돌리지는 않음)
 # 들어가는 것: 옮겨도 도는 Python 3.12와 패키지, Codex(OpenAI, Apache-2.0), agent-browser(Apache-2.0), Node 22와 문서용 패키지,
 #             Git for Windows 휴대용(GPL-2.0: bash·git·grep·find. Claude Code가 명령을 돌릴 때 이 bash를 씀).
-# 넣지 않는 것: Claude Code·Antigravity는 재배포 허락이 없음. 처음 쓸 때 각 회사 공식 경로에서 받음 (brain/rise/clis.py)
+# 넣지 않는 것: Claude Code·Antigravity는 재배포 허락이 없음. 처음 쓸 때 각 회사 공식 경로에서 받음 (brain/topg/clis.py)
 # 자리: 앱 폴더\runtime\ (이것) 과 앱 폴더\program\ (두뇌 코드). python/…/topg.pth 가 둘을 상대 경로로 이으므로 앱 폴더째 어디로 옮겨도 됨.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -86,19 +86,19 @@ say "5/5 명령 (bin/)"
 w() { printf '#!/bin/sh\nR="$(cd "$(dirname "$0")/.." && pwd)"\n%s\n' "$2" > "$OUT/bin/$1"; chmod +x "$OUT/bin/$1"; }
 w python3 'exec "$R/python/python.exe" "$@"'
 cp "$OUT/bin/python3" "$OUT/bin/python"
-for n in claude agy; do w $n 'exec "$R/python/python.exe" -m rise.clis run '$n' "$@"'; done
+for n in claude agy; do w $n 'exec "$R/python/python.exe" -m topg.clis run '$n' "$@"'; done
 w markitdown 'exec "$R/python/python.exe" -m markitdown "$@"'
 w node 'exec "$R/node/node.exe" "$@"'
 w npm 'exec "$R/node/node.exe" "$R/node/node_modules/npm/bin/npm-cli.js" "$@"'
 w npx 'exec "$R/node/node.exe" "$R/node/node_modules/npm/bin/npx-cli.js" "$@"'
 w ffmpeg 'exec "$("$R/python/python.exe" -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())" | tr -d "\r")" "$@"'
-w rise-changes 'exec "$R/python/python.exe" "$R/../program/brain/rise/changes.py" "$@"'
-w rise-recall 'exec "$R/python/python.exe" "$R/../program/brain/rise/recall.py" "$@"'
-w rise-stocks 'export RISE_DSA="$(cygpath -m "$R/extras/dsa")" PYTHONPATH="$(cygpath -w "$R/extras/stocks")"; cd "${TEMP:-/tmp}" && exec "$R/python/python.exe" "$(cygpath -w "$R/../program/brain/rise/stocks.py")" "$@"'
+w rise-changes 'exec "$R/python/python.exe" "$R/../program/brain/topg/changes.py" "$@"'
+w rise-recall 'exec "$R/python/python.exe" "$R/../program/brain/topg/recall.py" "$@"'
+w rise-stocks 'export RISE_DSA="$(cygpath -m "$R/extras/dsa")" PYTHONPATH="$(cygpath -w "$R/extras/stocks")"; cd "${TEMP:-/tmp}" && exec "$R/python/python.exe" "$(cygpath -w "$R/../program/brain/topg/stocks.py")" "$@"'
 w sherlock 'export PYTHONPATH="$(cygpath -w "$R/extras/web")"; exec "$R/python/python.exe" -m sherlock_project "$@"'
 w agent-reach 'export PYTHONPATH="$(cygpath -w "$R/extras/web")"; exec "$R/python/python.exe" -c "import sys; from importlib.metadata import entry_points; sys.argv[0] = \"agent-reach\"; sys.exit(next(e for e in entry_points(group=\"console_scripts\") if e.name == \"agent-reach\").load()())" "$@"'
-w rise-sim 'exec "$R/python/python.exe" "$R/../program/brain/rise/rise_sim.py" "$@"'
-w agent-browser 'exec "$R/python/python.exe" "$R/../program/brain/rise/vmrun.py" agent-browser "$@"'
+w rise-sim 'exec "$R/python/python.exe" "$R/../program/brain/topg/topg_sim.py" "$@"'
+w agent-browser 'exec "$R/python/python.exe" "$R/../program/brain/topg/vmrun.py" agent-browser "$@"'
 
 {
   echo "built $(date -u +%Y-%m-%dT%H:%MZ) win-x64"

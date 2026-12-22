@@ -3,7 +3,7 @@
 # 들어가는 것: 옮겨도 도는 Python 3.12와 패키지(두뇌·문서·표·그림), Codex(OpenAI, Apache-2.0),
 #             Node 22와 문서용 패키지, 이들을 부르는 짧은 명령(bin/). 모든 컴퓨터가 여기서 만든 똑같은 파일을 씀.
 # 넣지 않는 것: Claude Code(Anthropic)·Antigravity(Google)는 재배포 허락이 없음. bin/claude·bin/agy 는 처음 쓸 때 각 회사 공식
-#             경로에서 받아 설치 폴더의 tools/ 에 두고 그것을 부름 (brain/rise/clis.py, 체크섬 확인).
+#             경로에서 받아 설치 폴더의 tools/ 에 두고 그것을 부름 (brain/topg/clis.py, 체크섬 확인).
 # 경로를 적어 넣지 않음: bin/ 의 명령은 자기 위치에서 나머지를 찾으므로 폴더째 어디로 옮겨도 됨.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -88,7 +88,7 @@ cp "$OUT/bin/python3" "$OUT/bin/python"
 # Claude Code·Antigravity: 설치 폴더(RISE_HOME)의 tools/ 에 없으면 공식 경로에서 받고(진행은 stderr) 부름
 for n in claude agy; do
   w $n 'T="${RISE_HOME:-$HOME}/tools/'$n'"
-[ -x "$T" ] || "$R/bin/python3" -m rise.clis ensure '$n' || exit 1
+[ -x "$T" ] || "$R/bin/python3" -m topg.clis ensure '$n' || exit 1
 exec "$T" "$@"'
 done
 w codex 'exec "$R/bin/codex-bin" -c cli_auth_credentials_store=\"file\" "$@"'   # 로그인은 파일로 (앱 전용 홈 안): 사용자가 따로 쓰는 Codex와 섞이지 않음
@@ -97,23 +97,23 @@ w node 'exec "$R/node/bin/node" "$@"'
 w npm 'exec "$R/node/bin/node" "$R/node/lib/node_modules/npm/bin/npm-cli.js" "$@"'
 w npx 'exec "$R/node/bin/node" "$R/node/lib/node_modules/npm/bin/npx-cli.js" "$@"'
 w ffmpeg "exec \"\$(env $PYENV \"\$R/python/bin/python3.12\" -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')\" \"\$@\""
-w rise-changes "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/rise/changes.py\" \"\$@\""
-w rise-recall "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/rise/recall.py\" \"\$@\""
-w rise-stocks 'cd "${TMPDIR:-/tmp}" && exec env RISE_DSA="$R/extras/dsa" PYTHONPATH="$R/extras/stocks" PYTHONDONTWRITEBYTECODE=1 "$R/python/bin/python3.12" "$RISE_PROG/brain/rise/stocks.py" "$@"'
+w rise-changes "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/topg/changes.py\" \"\$@\""
+w rise-recall "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/topg/recall.py\" \"\$@\""
+w rise-stocks 'cd "${TMPDIR:-/tmp}" && exec env RISE_DSA="$R/extras/dsa" PYTHONPATH="$R/extras/stocks" PYTHONDONTWRITEBYTECODE=1 "$R/python/bin/python3.12" "$RISE_PROG/brain/topg/stocks.py" "$@"'
 w sherlock 'exec env PYTHONPATH="$R/extras/web" PYTHONDONTWRITEBYTECODE=1 "$R/python/bin/python3.12" -m sherlock_project "$@"'
 w agent-reach 'exec env PYTHONPATH="$R/extras/web" PYTHONDONTWRITEBYTECODE=1 "$R/python/bin/python3.12" -c "import sys; from importlib.metadata import entry_points; sys.argv[0] = \"agent-reach\"; sys.exit(next(e for e in entry_points(group=\"console_scripts\") if e.name == \"agent-reach\").load()())" "$@"'
 # LibreOffice는 넣지 않음 (약 800MB). 이 Mac에 깔려 있으면 문서 스킬이 씀
 w soffice 'S=/Applications/LibreOffice.app/Contents/MacOS/soffice; [ -x "$S" ] && exec "$S" "$@"; echo "LibreOffice is not installed on this computer (https://www.libreoffice.org)" >&2; exit 127'
-w rise-sim "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/rise/rise_sim.py\" \"\$@\""
+w rise-sim "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/topg/topg_sim.py\" \"\$@\""
 # vmrun.py 는 첫 인자로 명령 이름을 받음 (Docker 판에서는 같은 파일을 이름만 바꿔 걸어 둠)
-w rise-computer "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/rise/vmrun.py\" rise-computer \"\$@\""
-w agent-browser "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/rise/vmrun.py\" agent-browser \"\$@\""
+w rise-computer "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/topg/vmrun.py\" rise-computer \"\$@\""
+w agent-browser "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/topg/vmrun.py\" agent-browser \"\$@\""
 # 두뇌 켜기: 앱이 이것 하나를 부름 (포트는 RISE_PORT, 이 컴퓨터 안에서만 열림)
 # git: Mac에 개발자 도구가 없으면 /usr/bin/git 이 "설치할까요" 창을 띄움 → 있는 git만 부르고, 없으면 조용히 실패
 w git 'for g in /opt/homebrew/bin/git /usr/local/bin/git; do [ -x "$g" ] && exec "$g" "$@"; done
 if /usr/bin/xcode-select -p >/dev/null 2>&1; then exec /usr/bin/git "$@"; fi
 echo "git is not installed on this Mac" >&2; exit 127'
-w brain "exec env $PYENV \"\$R/python/bin/python3.12\" -m uvicorn rise.app:app --host 127.0.0.1 --port \"\${RISE_PORT:-8765}\" --timeout-graceful-shutdown 3"
+w brain "exec env $PYENV \"\$R/python/bin/python3.12\" -m uvicorn topg.app:app --host 127.0.0.1 --port \"\${RISE_PORT:-8765}\" --timeout-graceful-shutdown 3"
 
 # 무엇이 들어갔는지 (판 번호): 설치 화면과 문제 확인에 씀
 {

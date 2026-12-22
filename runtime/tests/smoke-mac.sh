@@ -1,7 +1,7 @@
 #!/bin/bash
 # Docker 없는 Mac 실행 환경 점검: 명령과 두뇌가 실제로 도는지. ./runtime/tests/smoke-mac.sh  (로그인·AI 사용 없음. 임시 폴더에서만 돎)
 cd "$(dirname "$0")/../.."; ROOT=$PWD; R=$ROOT/dist/runtime-mac-$(uname -m); H=$(mktemp -d); PORT=8798; bad=0
-trap 'pkill -f "rise.app:app --host 127.0.0.1 --port $PORT"; sleep 1; rm -rf "$H"' EXIT
+trap 'pkill -f "topg.app:app --host 127.0.0.1 --port $PORT"; sleep 1; rm -rf "$H"' EXIT
 mkdir -p "$H"/{home,vault/wiki,vault/raw/chats,data,share}
 printf '# 김민수\n- 3월에 부산으로 이사함\n' > "$H/vault/wiki/김민수.md"; printf 'Budget meeting moved to Friday\n' > "$H/vault/raw/chats/2026-12-01.md"
 E=(env -i HOME="$H/home" PATH="$R/bin:/usr/bin:/bin" RISE_PROG="$ROOT" RISE_VAULT="$H/vault" HOST_HOME="$H" RISE_HOME="$H" RISE_DATA="$H/data"

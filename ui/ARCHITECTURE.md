@@ -1,6 +1,6 @@
 # RISE UI architecture (React + Astryx)
 
-Status: foundation phase. The classic page (`brain/rise/index.html`) is still the product until this UI reaches parity.
+Status: foundation phase. The classic page (`brain/topg/index.html`) is still the product until this UI reaches parity.
 Read `ui/PARITY.md` for the feature checklist and the work packages. This file is the rulebook.
 
 ## 1. Build, run, check
@@ -8,7 +8,7 @@ Read `ui/PARITY.md` for the feature checklist and the work packages. This file i
 | Command (run in `ui/`) | What it does |
 |---|---|
 | `npm ci` | Install the pinned dependencies (exact versions in `package.json`). |
-| `npm run build` | Typecheck, then Vite build into `../brain/rise/ui-dist/` (base `/ui/`). The brain serves it at `/` and `/ui/*`. |
+| `npm run build` | Typecheck, then Vite build into `../brain/topg/ui-dist/` (base `/ui/`). The brain serves it at `/` and `/ui/*`. |
 | `npm run dev` | Vite dev server at `http://localhost:5173/ui/`. `/api`, `/fonts`, `/icons`, `/logo.png`, `/files` are proxied to the preview brain (`127.0.0.1:8766`). |
 | `npm run typecheck` | `tsc --noEmit`. |
 | `npm run check:bridge` | Bridge check (section 6). Fails when a shell global or a page message kind is missing from `src/`. |
@@ -23,7 +23,7 @@ Pinned versions (verified in npm, all at least two weeks old except `@astryxdesi
 ```
 ui/
   index.html              entry; placeholders __BRAND__ __BOOT__ __LANG__ are replaced by the brain
-  vite.config.ts          base /ui/, outDir ../brain/rise/ui-dist, StyleX plugin, dev proxy
+  vite.config.ts          base /ui/, outDir ../brain/topg/ui-dist, StyleX plugin, dev proxy
   scripts/check-bridge.mjs
   src/
     main.tsx              entry: bridge globals first, then Astryx CSS, then App
@@ -52,7 +52,7 @@ ui/
       dictionary.ts       GENERATED once from classic: EN (317), KO_TITLES (45), LABEL_KO (13)
       extra.ts            strings the new screens added (EN_EXTRA)
     theme/
-      riseTheme.ts        the ONLY colour definitions (Astryx tokens + localTokens for classic-only colours)
+      topgTheme.ts        the ONLY colour definitions (Astryx tokens + localTokens for classic-only colours)
       useThemeMode.ts     light / dark / system, persisted as rise-theme
       breakpoints.ts      classic width breakpoints
     components/
@@ -84,7 +84,7 @@ Dependency direction: `components`, `pages`, `shell`, `chat`, `panels` may impor
 3. **State lives in stores.** Use `createStore` in `state/`. A component reads with `store.useStore(selector)`. Selectors must return existing references or primitives: never build a new object inside a selector (see `chatOf` and `EMPTY_CHAT`).
 4. **No direct `window.webkit` or `window.riseX` calls in screens.** Native messages go through `bridge/native.ts` helpers. Native events arrive through `useShellEvent(name, fn)`.
 5. **Styling.** Use StyleX (`stylex.create`, `stylex.props`) for page styles. Colours are `var(--color-…)` Astryx tokens or `var(--rise-…)` local tokens. No hex literals in screens. Media queries go in StyleX `@media` rules using the widths in `theme/breakpoints.ts`.
-6. **Standard controls are Astryx.** Buttons, dialogs, menus, tabs, tooltips, toasts, inputs, lists, markdown. Import from `@astryxdesign/core/<Component>` (for example `@astryxdesign/core/Button`). Restyle through `riseTheme.ts` tokens or `xstyle`, not with a second stock look. Use `npx @astryxdesign/cli docs <topic>` for the component API.
+6. **Standard controls are Astryx.** Buttons, dialogs, menus, tabs, tooltips, toasts, inputs, lists, markdown. Import from `@astryxdesign/core/<Component>` (for example `@astryxdesign/core/Button`). Restyle through `topgTheme.ts` tokens or `xstyle`, not with a second stock look. Use `npx @astryxdesign/cli docs <topic>` for the component API.
    Since 2026-11-25 every control is Astryx (owner: "Astryx everywhere"): no raw `<button>`, `<select>`, `<details>`, `<kbd>` or `title=` hint. Kept raw on purpose: the composer and message-edit textareas (caret and tag overlay), hidden file inputs, `<img>`/`<iframe>`, links inside rendered markdown, the slash-menu option rows (they pick on mousedown), drag handles and the sidebar rename input. Hooks in `global.css`: `rise-fold` / `rise-fold-group` (Collapsible triggers at the classic 14 px muted size), `rise-row` (a Button or ToggleButton used as a left-aligned row), `rise-set-card` (gap between settings cards). A choice card is `SelectableCard` (not a ToggleButton: its fixed height breaks two-line content). Controls over the always-black computer screen sit in `<Theme mode="dark">`. On/off settings that apply at once are `Switch`.
 7. **Copy.** Korean UI copy is informal 반말 (-다, -해라), never 존댓말. English is the default. No explanatory sentences: labels and states only. One Connect button per plugin.
 8. **Narrow screens.** Behave like the web layout: one line, shrink text, never hide. Check 375, 420, 768 and 1280 with no horizontal page scroll.
@@ -93,7 +93,7 @@ Dependency direction: `components`, `pages`, `shell`, `chat`, `panels` may impor
 
 ## 4. API client and wire formats
 
-- Source of truth for shapes: `brain/rise/chats.py`, `agent.py`, `app.py`. `api/types.ts` mirrors them. Keep them in sync.
+- Source of truth for shapes: `brain/topg/chats.py`, `agent.py`, `app.py`. `api/types.ts` mirrors them. Keep them in sync.
 - Headers: JSON bodies send `Content-Type: application/json` (`need_json` rejects anything else). `X-Rise: 1` is required on uploads, the profile photo, `/api/fs/*`, `/api/vm*`. Use `api.*({rise: true})` or the `rise` option.
 - Errors: `ApiError(status, message)`. The message is FastAPI `detail` when present.
 - `GET /api/chats` returns `X-Rise-Boot`. When it differs from `BOOT` (a brain restart), the page reloads, unless the composer has text (`state/draft.ts`).
@@ -117,7 +117,7 @@ To add a store: `export const thing = createStore({...})`, then actions as plain
 
 ## 6. Native bridge
 
-Two directions. The contract is fixed by the shells (`app/RISE.swift`, `TOP G/app-win/*.cs`, `pagetools.js`).
+Two directions. The contract is fixed by the shells (`app/TOPG.swift`, `TOP G/app-win/*.cs`, `pagetools.js`).
 
 **Page to shell** (`bridge/native.ts`). `postNative(message)` sends through `window.webkit.messageHandlers.rise` (the Windows app shims the same name). Every kind is in the `PageMessage` union. The classic page sends exactly these kinds: `speak`, `notify`, `mac`, `browser`, `codex`, `obsidian`, `lang`, `theme`, `hotkey`, `macPerm`, `myPhone`, `call`, `panel`, `voice`. A new kind needs a shell case first, then a union entry, then a helper.
 
@@ -140,7 +140,7 @@ Shell-only behaviour that is not a page message (Windows `usage`, `codexModels`,
 
 ## 8. Theme
 
-- `theme/riseTheme.ts` is the only place colours are defined. It `extends` the neutral base theme and sets each classic colour as a `[light, dark]` token. `localTokens` hold the classic colours with no Astryx token (`--rise-bubble`, `--rise-code`, `--rise-skill`, `--rise-skill-bg`).
+- `theme/topgTheme.ts` is the only place colours are defined. It `extends` the neutral base theme and sets each classic colour as a `[light, dark]` token. `localTokens` hold the classic colours with no Astryx token (`--rise-bubble`, `--rise-code`, `--rise-skill`, `--rise-skill-bg`).
 - The mode (`light`, `dark`, `system`) comes from `themeMode` and goes to `<Theme mode>`. Default is light (classic).
 - The neutral base theme is only a starting point. Its Figtree font is not loaded: `--font-family-*` are set to the classic system stacks, so no external font request is made.
 - Runtime injection is fine for this single-page app (no SSR). Verified: tokens are live, no external requests.
@@ -173,7 +173,7 @@ Shell-only behaviour that is not a page message (Windows `usage`, `codexModels`,
 - Notification permission: classic asks for browser notification permission on the first send (L2221). The new UI does not ask, to match the owner's "no permission prompts at launch" rule. Confirm before shipping.
 - Toast position: Astryx ToastViewport supports bottom-start/end only; classic centres its toast 110 px above the input. Lead to fix under foundation item F13 in PARITY.md.
 - Build: one JS chunk of about 0.9 MB (minified). Split later with dynamic imports for the heavy pages.
-- Korean display font (Tmon Monsori) is not in the preview copy (`brain/rise/fonts/` has only the Porscha files).
+- Korean display font (Tmon Monsori) is not in the preview copy (`brain/topg/fonts/` has only the Porscha files).
 
 ## 13. Wiring (final)
 

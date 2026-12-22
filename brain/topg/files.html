@@ -179,7 +179,7 @@ async function model(x, e, b) {   // 3D: three.js 로 돌려 볼 수 있게 (glb
   (function loop() { if (!on) return; ren.render(scene, cam); requestAnimationFrame(loop); })();
   stop3d = () => { on = false; ro.disconnect(); ren.dispose(); };
 }
-// ---------- 물리 실험: *.sim.json 다시 틀기 (rise_sim.py가 씀) + 살아 있는 MuJoCo 모델(.xml, WASM) ----------
+// ---------- 물리 실험: *.sim.json 다시 틀기 (topg_sim.py가 씀) + 살아 있는 MuJoCo 모델(.xml, WASM) ----------
 const SIMT = KO ? { play:"재생", pause:"멈춤", reset:"처음", speed:"속도", err:"시뮬 기록이 아님", ver:"지원하지 않는 버전" }
                 : { play:"Play", pause:"Pause", reset:"Reset", speed:"Speed", err:"Not a simulation recording", ver:"Unsupported version" };
 const isSim = name => /\.sim\.json$/i.test(name);

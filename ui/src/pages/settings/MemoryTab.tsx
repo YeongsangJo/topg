@@ -1,5 +1,5 @@
 // Settings > 기억: the facts RISE keeps about the user. Each "- " line in a wiki page is one fact. Edit inline, delete (asks
-// first), add to a page. Writes go through /api/memory, which only touches the wiki folder (brain/rise/memory.py).
+// first), add to a page. Writes go through /api/memory, which only touches the wiki folder (brain/topg/memory.py).
 // Loads on open and after each change; no timer.
 import { useEffect, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';

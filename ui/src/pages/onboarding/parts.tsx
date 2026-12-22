@@ -1,5 +1,5 @@
 // Pieces of the first-run card: title, option card, dots and the navigation row (classic .ob CSS, L389-592 and 446-453, 506, 568-577).
-// Colours are theme tokens (riseTheme.ts) and the accent (--hl, theme/accent.ts). The classic page forces black; this follows the theme.
+// Colours are theme tokens (topgTheme.ts) and the accent (--hl, theme/accent.ts). The classic page forces black; this follows the theme.
 import * as stylex from '@stylexjs/stylex';
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { Button } from '@astryxdesign/core/Button';

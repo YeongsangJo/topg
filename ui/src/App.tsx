@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Theme } from '@astryxdesign/core/theme';
-import { riseTheme } from './theme/riseTheme';
+import { topgTheme } from './theme/topgTheme';
 import { AppShell } from './shell/AppShell';
 import { initRoute } from './state/route';
 import { refreshChats } from './state/resources';
@@ -39,7 +39,7 @@ export function App() {
   const mode = themeMode.useStore(s => s.mode);
   useConnect();
   return (
-    <Theme theme={riseTheme} mode={mode}>
+    <Theme theme={topgTheme} mode={mode}>
       <AppShell />
     </Theme>
   );

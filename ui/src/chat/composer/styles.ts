@@ -1,4 +1,4 @@
-// Composer styles (StyleX). Colours are Astryx tokens or the local --rise-skill tokens only (theme/riseTheme.ts).
+// Composer styles (StyleX). Colours are Astryx tokens or the local --rise-skill tokens only (theme/topgTheme.ts).
 import * as stylex from '@stylexjs/stylex';
 
 const rot = stylex.keyframes({ from: { transform: 'rotate(0deg)' }, to: { transform: 'rotate(360deg)' } });

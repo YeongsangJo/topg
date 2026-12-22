@@ -9,7 +9,7 @@ War Room과 다른 점: 차례로 토론하지 않고 병렬로 답함. 모두 �
 저장: user → agent(멤버마다 하나, state: done | error | stopped | skipped) → assistant(정리)"""
 import asyncio, re, time
 
-from rise import agent, chats, projects
+from topg import agent, chats, projects
 
 MAX = 8          # 한 번에 부를 수 있는 멤버
 KEEP = 6         # 다음 질문에 넘기는 지난 질문 수

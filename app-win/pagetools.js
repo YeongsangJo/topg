@@ -1,4 +1,4 @@
-// TOP G Windows 앱: 오른쪽 패널 브라우저에서 AI가 쓰는 도구 (Mac 앱 RISE.swift의 pageTools와 같음)
+// TOP G Windows 앱: 오른쪽 패널 브라우저에서 AI가 쓰는 도구 (Mac 앱 TOPG.swift의 pageTools와 같음)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const SEL = 'a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=radio],[role=option],[role=combobox],[role=textbox],[role=switch],[contenteditable=""],[contenteditable="true"],[onclick]';
 const shown = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05; };

@@ -37,7 +37,7 @@ let enUI: [String: String] = [
     "[셸 종료됨. 아무 키나 누르면 새로 열기]": "[Shell exited. Press any key to start a new one]",
 ]
 /// 보이는 프로그램 이름: Info.plist의 이름 (원본 RISE, 배포용 TOP G). 글자 속 'RISE'는 이 이름으로 바꿔 보여 줌
-let APP = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "RISE"
+let APP = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "TOP G"
 func tr(_ s: String) -> String { ((UserDefaults.standard.string(forKey: "lang") ?? "en") == "en" ? (enUI[s] ?? s) : s).replacingOccurrences(of: "RISE", with: APP) }
 
 var wakeProblem = ""   // 두뇌를 켜다 막힌 마지막 이유 한 줄 (대기 화면 아래에 작게)
@@ -996,7 +996,7 @@ final class Term: NSObject, WKScriptMessageHandler {
         var env = ProcessInfo.processInfo.environment
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
-        env["TERM_PROGRAM"] = "RISE"
+        env["TERM_PROGRAM"] = "TOPG"
         env["LANG"] = env["LANG"] ?? "ko_KR.UTF-8"
         // fork 뒤 자식에서는 메모리를 새로 잡으면 안 돼서, 넘길 문자열을 미리 만들어 둠
         let path = strdup(shell), home = strdup(NSHomeDirectory())
@@ -2448,7 +2448,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             p.standardError = FileHandle.nullDevice
             guard (try? p.run()) != nil else { return }
             DispatchQueue.global().asyncAfter(deadline: .now() + 10) { if p.isRunning { p.terminate() } }  // 답이 없으면 10초 뒤 끝냄
-            let ask = [#"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"rise","title":"RISE","version":"0.1"}}}"#,
+            let ask = [#"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"topg","title":"TOP G","version":"0.1"}}}"#,
                        #"{"method":"initialized"}"#, #"{"id":2,"method":""# + method + #"","params":{}}"#].joined(separator: "\n") + "\n"
             input.fileHandleForWriting.write(Data(ask.utf8))
             var buf = Data(), found: Any?

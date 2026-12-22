@@ -15,7 +15,7 @@ import { startCouncil, startWarRoom } from '../WarRoom';
 export const hasNativeCommands = isNativeApp;
 
 export interface SkillRow { name: string; label?: string; description?: string; ko?: string; en?: string; notes?: Record<string, string> }
-// The easy one-line note shown beside a skill name (brain/rise/skill_notes.json), in the screen language.
+// The easy one-line note shown beside a skill name (brain/topg/skill_notes.json), in the screen language.
 export const skillNote = (s: SkillRow): string => s.notes?.[LANG] || (KO ? s.ko : s.en) || s.label || '';
 export const skillList = createStore<{ items: SkillRow[] }>({ items: [] });
 

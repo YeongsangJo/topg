@@ -44,12 +44,12 @@ RUN uv pip install --python /app/.venv/bin/python mujoco==4.0.1 imageio==2.38.1 
     && ln -s "$(/app/.venv/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg
 RUN ln -s /app/.venv/lib/python3.12/site-packages/claude_agent_sdk/_bundled/claude /usr/local/bin/claude
 COPY rise ./rise
-RUN ln -s /app/rise/changes.py /usr/local/bin/rise-changes
-# 에이전트 컴퓨터로 가는 명령 (vmrun.py 의 다른 이름들) · 물리 실험 기록기 (어느 스크립트에서나 import rise_sim)
-RUN for n in agent-browser agent-reach sherlock rise-computer; do ln -s /app/rise/vmrun.py /usr/local/bin/$n; done \
-    && ln -s /app/rise/rise_sim.py /app/.venv/lib/python3.12/site-packages/rise_sim.py \
-    && printf '#!/bin/sh\nexec /app/.venv/bin/python /app/rise/rise_sim.py "$@"\n' > /usr/local/bin/rise-sim && chmod +x /usr/local/bin/rise-sim
-RUN printf '#!/bin/sh\ncd /tmp && exec /opt/dsa/.venv/bin/python /app/rise/stocks.py "$@"\n' > /usr/local/bin/rise-stocks && chmod +x /usr/local/bin/rise-stocks
+RUN ln -s /app/topg/changes.py /usr/local/bin/rise-changes
+# 에이전트 컴퓨터로 가는 명령 (vmrun.py 의 다른 이름들) · 물리 실험 기록기 (어느 스크립트에서나 import topg_sim)
+RUN for n in agent-browser agent-reach sherlock rise-computer; do ln -s /app/topg/vmrun.py /usr/local/bin/$n; done \
+    && ln -s /app/topg/topg_sim.py /app/.venv/lib/python3.12/site-packages/topg_sim.py \
+    && printf '#!/bin/sh\nexec /app/.venv/bin/python /app/topg/topg_sim.py "$@"\n' > /usr/local/bin/rise-sim && chmod +x /usr/local/bin/rise-sim
+RUN printf '#!/bin/sh\ncd /tmp && exec /opt/dsa/.venv/bin/python /app/topg/stocks.py "$@"\n' > /usr/local/bin/rise-stocks && chmod +x /usr/local/bin/rise-stocks
 # rise-recall: 기억 검색. 처음 쓸 때 gbrain을 만들고, 쓸 때마다 메모 보관함을 다시 읽어 들인 뒤 찾음 (키 없이 낱말 검색)
 RUN printf '#!/bin/sh\n[ -d "$HOME/.gbrain" ] || gbrain init --pglite --no-embedding >/dev/null 2>&1\ngbrain import "$RISE_VAULT" --no-embed >/dev/null 2>&1\nexec gbrain search "$@" 2>/dev/null\n' > /usr/local/bin/rise-recall && chmod +x /usr/local/bin/rise-recall
 # 바탕화면 저장소는 사용자 소유라 git이 거부함: 읽기(git log)만 쓰므로 모두 허용
@@ -59,4 +59,4 @@ RUN useradd -m rise && mkdir /home/rise/.claude && chown rise /home/rise/.claude
 USER rise
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 # --timeout-graceful-shutdown: 열려 있는 실시간 알림 연결(/api/live)을 기다리느라 끄기·다시 켜기가 멈추지 않게
-CMD ["uvicorn", "rise.app:app", "--host", "0.0.0.0", "--port", "8765", "--timeout-graceful-shutdown", "3"]
+CMD ["uvicorn", "topg.app:app", "--host", "0.0.0.0", "--port", "8765", "--timeout-graceful-shutdown", "3"]

@@ -67,7 +67,7 @@ export function splitFiles(content: string): [string, string[]] {
 
 const isImage = (name: string) => /\.(png|jpe?g|gif|webp|heic|bmp|svg)$/i.test(name);
 const extOf = (name: string) => (name.includes('.') ? name.split('.').pop()! : pick('파일', 'FILE')).toUpperCase().slice(0, 6);
-// Icon background by file type (riseTheme localTokens --rise-file-*).
+// Icon background by file type (topgTheme localTokens --rise-file-*).
 function fileColor(name: string): string {
   const e = extOf(name).toLowerCase();
   if (e === 'pdf') return 'var(--rise-file-pdf)';

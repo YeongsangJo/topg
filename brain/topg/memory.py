@@ -2,7 +2,7 @@
 목차(index.md)와 일지(log.md)는 비서가 관리해서 여기서 안 다룸. 경로는 이름 하나만 받고 위키 폴더 밖은 안 열림."""
 import os, re
 
-from rise import agent
+from topg import agent
 
 SKIP = ("index.md", "log.md")
 NAME = re.compile(r"^[^\\/.][^\\/]*\.md$")  # 이름만: 슬래시·점으로 시작하는 이름(..) 안 됨

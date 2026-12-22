@@ -11,7 +11,7 @@ export default defineConfig({
     react(),
   ],
   build: {
-    outDir: '../brain/rise/ui-dist',
+    outDir: '../brain/topg/ui-dist',
     emptyOutDir: true,
     sourcemap: false,
     assetsDir: 'assets',

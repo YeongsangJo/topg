@@ -7,7 +7,7 @@ import asyncio, json, time, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime
 from pathlib import Path
 
-from rise import agent, plugins
+from topg import agent, plugins
 
 PROVIDERS = {"app": f"{plugins.BRAND} 앱", "bland": "Bland"}
 BLAND = "https://api.bland.ai/v1"
@@ -236,7 +236,7 @@ def place(message, context=""):
     if c["provider"] == "app":
         ring = {"id": uuid.uuid4().hex, "title": f"{agent.assistant_name()}의 전화", "text": message, "at": time.time()}
         RINGS.append(ring)
-        from rise import chats
+        from topg import chats
         chats.notify_safe("ring")  # 화면에 바로 알림 (실시간 통로)
         log(f"({plugins.BRAND} 앱으로 전화) {message}", "")
         return {"provider": "app", "id": ring["id"]}
@@ -362,7 +362,7 @@ def due():
     return go
 
 
-if __name__ == "__main__":  # 점검: python -m rise.phone
+if __name__ == "__main__":  # 점검: python -m topg.phone
     assert not ready({"provider": "bland", "key": "k"}) and ready({"provider": "app"})
     assert ready({"provider": "bland", "key": "k", "to": "+12125551234"})
     assert digits("+1 (212) 555-1234") == digits("12125551234") and norm("+1 (212) 555-1234") == "+12125551234" and norm("") == ""

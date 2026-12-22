@@ -28,7 +28,7 @@ def argv(cmd):
 def login_argv(cmd):
     """로그인 창에서 부를 명령: Claude Code·Antigravity는 없으면 먼저 받고(진행이 그 창에 보임) 이어서 로그인."""
     if WIN and cmd[0] in ("claude", "agy"):
-        return [sys.executable, "-m", "rise.clis", "run", *cmd]
+        return [sys.executable, "-m", "topg.clis", "run", *cmd]
     return argv(cmd)
 
 

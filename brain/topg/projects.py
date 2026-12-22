@@ -4,7 +4,7 @@
 import json, os, re, shutil, time, uuid
 from pathlib import Path
 
-from rise import agent, winos
+from topg import agent, winos
 
 ROOT = Path(os.environ.get("RISE_DATA", "/tmp/rise-data")) / "projects"
 TRASH = ROOT.parent / "trash"

@@ -7,7 +7,7 @@
 import json, os, re, shutil, signal, socket, sqlite3, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 from pathlib import Path
 
-from rise import winos
+from topg import winos
 
 WIN = winos.WIN
 OK = os.environ.get("RISE_NATIVE") == "1" and sys.platform in ("darwin", "win32")

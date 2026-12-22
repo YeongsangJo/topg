@@ -1,4 +1,4 @@
-// Plugin wire shapes (brain/rise/plugins.py status(), detail(), start()). WP D owns these; the shared hook keeps unknown[]
+// Plugin wire shapes (brain/topg/plugins.py status(), detail(), start()). WP D owns these; the shared hook keeps unknown[]
 // and the screens cast at their boundary (flow.ts readPlugins).
 
 export interface PluginInfo {

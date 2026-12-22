@@ -57,7 +57,7 @@ def browser_cmd(args, tabs="/tmp/rise-tabs"):
 def native_browser(args):
     """Docker 없는 판의 agent-browser: 이 컴퓨터의 전용 브라우저(창 없이 뜸)에 붙어서 조작. 대화마다 자기 탭인 것은 같음."""
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from rise import nbrowser, winos
+    from topg import nbrowser, winos
     tool = shutil.which("agent-browser-bin")
     if not tool:
         sys.exit("agent-browser is not installed here")
@@ -119,7 +119,7 @@ def main():
     act, rest = args[0], args[1:]
     if act == "mac":  # rise-computer mac <동작…>: Mac 가상 머신 (켜져 있을 때만). 화면은 /tmp/mac.png 로
         sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        from rise import macvm
+        from topg import macvm
         if not rest:
             sys.exit(__doc__)
         act, rest = rest[0], rest[1:]

@@ -1,9 +1,9 @@
 import {defineTheme} from '@astryxdesign/core/theme';
 import {neutralTheme} from '@astryxdesign/theme-neutral';
 
-// Classic RISE colours (brain/rise/index.html :root and :root[data-theme=dark]) mapped onto Astryx tokens.
+// Classic RISE colours (brain/topg/index.html :root and :root[data-theme=dark]) mapped onto Astryx tokens.
 // Each value is [light, dark]. This is the ONLY place colours are defined; screens use Astryx tokens.
-export const riseTheme = defineTheme({
+export const topgTheme = defineTheme({
   name: 'rise',
   extends: neutralTheme,
   // Classic colours with no Astryx token. Read as var(--rise-*) in screen styles.

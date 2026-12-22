@@ -65,7 +65,7 @@ def login(bid, want):
 
 
 def browser():
-    from rise import nbrowser
+    from topg import nbrowser
     nbrowser.ensure(url="https://example.com")
     try:
         assert nbrowser.up() and nbrowser.proc(), "not up"
@@ -79,7 +79,7 @@ def browser():
 
 
 def guard():
-    from rise import agent
+    from topg import agent
     for p in (own / ".claude/.credentials.json", agent.HOME / "AppData/Local/x", agent.HOME / ".ssh/id"):
         assert agent.RULES.secret(str(p), str(vault)), p
         assert agent.readguard.check(f"cat '{p.as_posix()}'", str(vault), agent.RULES) == "secret", p
@@ -94,7 +94,7 @@ def codex_sandbox():
 
 def codex_config():
     """로그인 없이: 우리가 주는 설정(샌드박스 등)을 Codex가 받는지, 그 샌드박스에서 명령이 도는지."""
-    from rise import winos
+    from topg import winos
     base = winos.argv(["codex", "-c", 'windows.sandbox="unelevated"'])
     p = subprocess.run([*base, "login", "status"], capture_output=True, text=True, timeout=60)
     assert "not logged in" in (p.stdout + p.stderr).lower(), p.stdout + p.stderr
@@ -105,7 +105,7 @@ def codex_config():
 def claude_turn():
     """로그인 없이 대화 한 번: 긴 지침(4만 자)을 넘겨 Claude Code가 켜지고 '로그인 필요'까지 오는지."""
     import asyncio
-    from rise import agent
+    from topg import agent
 
     async def go():
         out = []
@@ -122,7 +122,7 @@ def claude_turn():
 
 
 def clis():
-    from rise import clis, winos
+    from topg import clis, winos
     clis.ensure("claude"); clis.ensure("agy")
     return [subprocess.run(winos.argv([n, "--version"]), capture_output=True, text=True, timeout=90, check=True).stdout.strip() for n in ("claude", "agy")]
 

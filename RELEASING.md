@@ -5,10 +5,10 @@
 ## 0. 올리기 전에 정할 것
 - **라이선스:** MIT (`LICENSE`, 2026-11-27 결정). 함께 넣은 프로그램은 각자 원래 조건을 따른다.
 - **공식 프로그램:** Claude Code(All rights reserved)와 Antigravity(Google 독점)는 재배포 허락이 없어 zip에 넣지 않는다.
-  처음 로그인할 때 각 회사 공식 경로에서 받아 `~/TOP G/tools`에 둔다 (`brain/rise/clis.py`, 체크섬 확인).
+  처음 로그인할 때 각 회사 공식 경로에서 받아 `~/TOP G/tools`에 둔다 (`brain/topg/clis.py`, 체크섬 확인).
   Codex는 Apache-2.0이라 넣는다. 판은 하나뿐이다 (공개용·친구용을 나누지 않음).
 - **함께 넣은 것의 라이선스:** `THIRD_PARTY_NOTICES.md`에 정리 (2026-11-28 확인). 로고는 연결 대상 표시용(출처
-  `brain/rise/icons/SOURCES.txt`), 목소리 샘플은 Qwen3-TTS(Apache-2.0)로 만든 합성 목소리, 스킬은 Anthropic(Apache-2.0)·
+  `brain/topg/icons/SOURCES.txt`), 목소리 샘플은 Qwen3-TTS(Apache-2.0)로 만든 합성 목소리, 스킬은 Anthropic(Apache-2.0)·
   Emil Kowalski(MIT)·직접 만든 것. ffmpeg은 GPL 판이라 고지 파일에 원본 소스 주소를 적음. 새 프로그램을 넣으면 이 파일에 한 줄 추가.
 
 ## 1. 저장소 만들기
@@ -51,4 +51,4 @@ curl -fsSL https://raw.githubusercontent.com/이름/topg/main/install/install.sh
 ```bash
 cd ui && npm ci && npm run build && npm run check:bridge
 ```
-`brain/rise/ui-dist`에 새 화면이 생긴다. 이것까지 커밋한다.
+`brain/topg/ui-dist`에 새 화면이 생긴다. 이것까지 커밋한다.

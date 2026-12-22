@@ -1,5 +1,5 @@
 // Light / dark / system (classic settings › General). Persisted as localStorage `rise-theme`; default light.
-// The colours live in theme/riseTheme.ts; this only chooses the mode passed to <Theme mode>.
+// The colours live in theme/topgTheme.ts; this only chooses the mode passed to <Theme mode>.
 import { createStore } from '../state/store';
 import { nativeSetTheme } from '../bridge/native';
 

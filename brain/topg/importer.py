@@ -8,7 +8,7 @@ import json, os, re, shutil, threading, time, tomllib, uuid
 from datetime import datetime
 from pathlib import Path
 
-from rise import agent, chats, plugins, projects
+from topg import agent, chats, plugins, projects
 
 HOME = agent.HOME
 SOURCES = {"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI"}

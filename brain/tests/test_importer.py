@@ -7,7 +7,7 @@ for d in ("own", "vault", "Desktop/app", "Desktop/other"):
 os.environ.update(HOST_HOME=str(T), RISE_VAULT=str(T / "vault"), RISE_DATA=str(T / "data"), RISE_HOME=str(T), RISE_NATIVE="1", HOME=str(T / "own"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from fastapi.testclient import TestClient
-from rise import agent, app, chats, importer
+from topg import agent, app, chats, importer
 
 
 def put(path, *lines):

@@ -26,7 +26,7 @@ import { showToast } from '../components/Toast';
 import { openCookies } from './CookiePicker';
 import type { ReactNode } from 'react';
 import { Theme } from '@astryxdesign/core/theme';
-import { riseTheme } from '../theme/riseTheme';
+import { topgTheme } from '../theme/topgTheme';
 
 export { showComputer, takeOver } from './actions';
 
@@ -148,7 +148,7 @@ function useMacStep() {
 // The computer screen is always black: the words and buttons over it use the dark theme, whatever the app's mode.
 function OnScreen({ children }: { children: ReactNode }) {
   return (
-    <Theme theme={riseTheme} mode="dark">
+    <Theme theme={topgTheme} mode="dark">
       <div {...stylex.props(styles.off)}>{children}</div>
     </Theme>
   );

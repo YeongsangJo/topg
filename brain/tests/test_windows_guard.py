@@ -2,7 +2,7 @@
 import json, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import importlib.util
-spec = importlib.util.spec_from_file_location("readguard", pathlib.Path(__file__).resolve().parents[1] / "rise/readguard.py")
+spec = importlib.util.spec_from_file_location("readguard", pathlib.Path(__file__).resolve().parents[1] / "topg/readguard.py")
 g = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(g)
 

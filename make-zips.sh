@@ -9,7 +9,7 @@ built=$(date +%s)   # 이 판을 만든 시각: 푼 폴더가 여러 개일 때 
 rm -rf "$stage" && mkdir -p "$stage/mac" "$stage/win/TOP G"
 git ls-files -co --exclude-standard | while IFS= read -r f; do [ -e "$f" ] && echo "$f"; done \
   | grep -v -E '^(SHARE-PLAN\.md|make-zips\.sh|make-public\.sh|README\.md|INSTALL\.md|RELEASING\.md|\.private-words|dist/|ui/)' > dist/files.txt
-mkdir -p "$stage/win/TOP G/install" && cp install/windows.ps1 install/rise.ico LICENSE THIRD_PARTY_NOTICES.md "$stage/win/TOP G/install/"
+mkdir -p "$stage/win/TOP G/install" && cp install/windows.ps1 install/topg.ico LICENSE THIRD_PARTY_NOTICES.md "$stage/win/TOP G/install/"
 # Windows 앱 (C# · .NET Framework 4.8 · WebView2). Mac에서 만들어짐: ~/.dotnet/dotnet (설치: dotnet-install.sh)
 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 "${DOTNET:-$HOME/.dotnet/dotnet}" build app-win/TOPG.csproj -c Release -nologo -v q -o "$stage/win/TOP G/windows-app"
 rm -rf app-win/bin app-win/obj
@@ -17,7 +17,7 @@ wa="$stage/win/TOP G/windows-app"
 [ -f "$wa/TOP G.exe" ] || { echo "❌ Windows 앱을 만들지 못했어요."; exit 1; }
 # 앱 폴더 안에 실행 환경과 두뇌 코드를 같이 넣음 (Docker 없는 판. Mac 앱의 Resources/runtime·program 과 같은 자리)
 [ -f dist/runtime-win-x64/python/python.exe ] || ./runtime/build-win.sh
-mkdir -p "$wa/program" && grep -E '^(brain/(rise/|pyproject)|skills/|LICENSE$|THIRD_PARTY_NOTICES\.md$)' dist/files.txt | rsync -a --files-from=- ./ "$wa/program/"
+mkdir -p "$wa/program" && grep -E '^(brain/(topg/|pyproject)|skills/|LICENSE$|THIRD_PARTY_NOTICES\.md$)' dist/files.txt | rsync -a --files-from=- ./ "$wa/program/"
 rsync -a dist/runtime-win-x64/ "$wa/runtime/"
 git rev-parse --short HEAD > "$wa/program/VERSION"
 if [ -z "${WIN_ONLY:-}" ]; then   # WIN_ONLY=1: Windows zip만 (자동 점검용)
@@ -32,10 +32,10 @@ if find "$stage" -name apps.json | grep . || { [ -n "$OWN_APPS" ] && grep -r -l 
 fi
 # 만드는 사람의 개인정보 검사 단어: 저장소에 올리지 않는 .private-words (1줄: 글 파일용, 2줄: 실행 파일 안까지). 없으면 이 검사는 건너뜀
 TEXT_RE=$(sed -n 1p .private-words 2>/dev/null || true); BIN_RE=$(sed -n 2p .private-words 2>/dev/null || true)
-if [ -n "$TEXT_RE" ] && grep -r -l -I -E "$TEXT_RE" "$stage" | grep -v '/install/' | grep -v -E '/brain/rise/(extra_plugins\.json|icons/klutch\.svg)$|/_CodeSignature/CodeResources$'; then   # Klutch 플러그인(주소·아이콘)은 일부러 넣음 (2026-11-25)
+if [ -n "$TEXT_RE" ] && grep -r -l -I -E "$TEXT_RE" "$stage" | grep -v '/install/' | grep -v -E '/brain/topg/(extra_plugins\.json|icons/klutch\.svg)$|/_CodeSignature/CodeResources$'; then   # Klutch 플러그인(주소·아이콘)은 일부러 넣음 (2026-11-25)
   echo "❌ 개인정보가 들어 있어요 (위 파일). zip을 만들지 않았어요."; exit 1
 fi
-if [ -n "$BIN_RE" ] && grep -r -l -a -E "$BIN_RE" "$stage" | grep -v -E '/brain/rise/(extra_plugins\.json|icons/klutch\.svg)$|/_CodeSignature/CodeResources$' | grep .; then   # Klutch 플러그인 주소(content.k1utch.com)는 일부러 넣음   # 실행 파일 안(빌드 경로 등)까지
+if [ -n "$BIN_RE" ] && grep -r -l -a -E "$BIN_RE" "$stage" | grep -v -E '/brain/topg/(extra_plugins\.json|icons/klutch\.svg)$|/_CodeSignature/CodeResources$' | grep .; then   # Klutch 플러그인 주소(content.k1utch.com)는 일부러 넣음   # 실행 파일 안(빌드 경로 등)까지
   echo "❌ 실행 파일 안에 개인정보가 들어 있어요 (위 파일). zip을 만들지 않았어요."; exit 1
 fi
 cp install/windows.bat "$stage/win/TOP G Setup.bat" && cp install/README-windows.txt "$stage/win/README.txt"

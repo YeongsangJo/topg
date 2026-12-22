@@ -1,4 +1,4 @@
-/* Page-level rules only. Colours, spacing and type come from Astryx tokens (theme/riseTheme.ts) and StyleX in components. */
+/* Page-level rules only. Colours, spacing and type come from Astryx tokens (theme/topgTheme.ts) and StyleX in components. */
 
 /* English display font (titles, menus, the TOP G name): Audiowide (OFL) stretched 1.3x wide, lowercase drawn as capitals, one file
    (brain app.py DISPLAY). Latin text only; Korean falls back to the system font. */
@@ -13,7 +13,7 @@ body {
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   word-break: keep-all;   /* Korean breaks at spaces, not inside a word (long URLs wrap via overflow-wrap) */
-  background: var(--color-background-surface);   /* Astryx token on :root (theme/riseTheme.ts): light and dark follow the mode */
+  background: var(--color-background-surface);   /* Astryx token on :root (theme/topgTheme.ts): light and dark follow the mode */
   color: var(--color-text-primary);
 }
 /* Resets sit in Astryx's lowest layer (astryx.css declares `reset, astryx-base, astryx-theme`). Unlayered rules beat every
@@ -54,7 +54,7 @@ body {
 [data-rise-md] > :first-child { margin-top: 0; }
 [data-rise-md] > :last-child { margin-bottom: 0; }
 
-/* Menus (classic .menu, brain/rise/index.html L465-476). Hooks: components/Menu.tsx (rise-menu, rise-menu-row, rise-menu-danger,
+/* Menus (classic .menu, brain/topg/index.html L465-476). Hooks: components/Menu.tsx (rise-menu, rise-menu-row, rise-menu-danger,
    rise-menu-divider). Unlayered on purpose: Astryx's menu classes are precompiled into a layer above StyleX, so a StyleX
    override does not win there. The popover (the parent of .rise-menu) carries the classic pop shadow. */
 .rise-menu { --_dropdown-menu-radius: 12px; --_dropdown-menu-padding: 6px; }
