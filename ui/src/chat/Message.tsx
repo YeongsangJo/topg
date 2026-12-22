@@ -17,6 +17,7 @@ import { Markdown } from './Markdown';
 import { ToolRow, StatPair } from './ToolRow';
 import { undoTo } from '../panels/WorkPanel';
 import { LIST_TOOLS } from './TaskList';
+import { jobName, resultName, verdictName } from './loop';
 import { showWork } from '../panels/actions';
 import { setConversationPlan } from './composer/conversation';
 import { chats, chatOf, sendText } from '../state/chats';
@@ -131,6 +132,13 @@ const s = stylex.create({
   actIcon: { width: 17, height: 17, display: 'flex', color: 'var(--color-text-secondary)' },
   grow: { flex: 1 },
   go: { marginTop: 10 },
+  loop: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2, marginBottom: 10, fontSize: 13, color: 'var(--color-text-secondary)' },
+  loopGood: { color: 'var(--color-success)' },
+  loopBad: { color: 'var(--color-error)' },
+  loopSoft: { color: 'var(--color-text-primary)' },
+  jobRow: { marginBlock: -7 },   // folded roles sit closer together than whole answers
+  jobBody: { paddingTop: 8, paddingBottom: 10 },
+  jobErr: { fontSize: 14, color: 'var(--color-error)', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' },
 });
 
 // Icon-only action button with an accessible name (classic aria-label).
@@ -255,8 +263,40 @@ function UserMessage({ m, index, editable, wrap, visible }: Props & { wrap: Wrap
   );
 }
 
+// Coding loop: how the run ended (decided by the brain from what was really run), how long it took and what it cost.
+function LoopLine({ m }: { m: Extract<ChatMessage, { role: 'assistant' }> }) {
+  const l = m.loop!;
+  const good = l.result === 'pass';
+  const u = m.usage;
+  return (
+    <div {...stylex.props(s.loop)} data-result={l.result}>
+      {(good || l.result === 'fail') && <Icon name={good ? 'icon_check' : 'icon_x'} size={14} />}
+      <strong {...stylex.props(good ? s.loopGood : l.result === 'fail' ? s.loopBad : s.loopSoft)}>{resultName(l.result)}</strong>
+      <span>{pickf('{n}바퀴', l.rounds > 1 ? '{n} rounds' : '{n} round', { n: l.rounds })}{m.secs != null && ` · ${timeText(m.secs)}`}{u && ` · ${pickf('토큰 {n} · 캐시에서 읽음 {p}%', '{n} tokens · {p}% read from cache', { n: (u.in + u.out).toLocaleString(), p: u.in ? Math.round((u.cached ?? 0) / u.in * 100) : 0 })}`}</span>
+    </div>
+  );
+}
+
+// Coding loop: what one role said, folded to its name and verdict (the report below is what the user reads first).
+function JobMessage({ m }: { m: Extract<ChatMessage, { role: 'agent' }> }) {
+  const tools = (m.tools ?? []).filter(x => !LIST_TOOLS.has(x.name));
+  const [open, setOpen] = useState(!!m.error);
+  const sub = [jobName(m.job!), (m.round ?? 0) > 1 && pickf('{n}번째 바퀴', 'Round {n}', { n: m.round! }), m.error ? t('오류') : verdictName(m.verdict)].filter(Boolean).join(' · ');
+  return (
+    <div {...stylex.props(s.msg, s.jobRow)} data-job-said={m.job}>
+      <Collapsible isOpen={open} onOpenChange={setOpen} chevronPosition="start" className="rise-fold" trigger={<Who provider={m.provider} name={m.name} sub={sub} />}>
+        <div {...stylex.props(s.jobBody)}>
+          {tools.length > 0 && <WorkFold tools={tools} />}
+          {m.error ? <div {...stylex.props(s.jobErr)}>{m.error}</div> : <Markdown text={m.content || verdictName(m.verdict)} />}
+        </div>
+      </Collapsible>
+    </div>
+  );
+}
+
 function AnswerMessage({ m, isLast, war, agentName, wrap, visible }: Props & { wrap: WrapProps; visible: boolean }) {
   if (m.role !== 'assistant' && m.role !== 'agent') return null;
+  if (m.role === 'agent' && m.job) return <JobMessage m={m} />;
   const tools = (m.tools ?? []).filter(x => !LIST_TOOLS.has(x.name));
   const changed = changedFiles(tools);
   const isMember = m.role === 'agent';
@@ -264,9 +304,11 @@ function AnswerMessage({ m, isLast, war, agentName, wrap, visible }: Props & { w
   return (
     <div {...stylex.props(s.msg)} {...wrap}>
       {m.role === 'agent' && <Who provider={m.provider} name={m.name} />}
-      {m.role === 'assistant' && war && <Who provider="rise" name={agentName} sub={pick('정리', 'Summary')} />}
+      {m.role === 'assistant' && m.loop && <Who provider={m.provider ?? 'rise'} name={m.name ?? agentName} sub={jobName('report')} />}
+      {m.role === 'assistant' && war && !m.loop && <Who provider="rise" name={agentName} sub={pick('정리', 'Summary')} />}
       {m.role === 'assistant' && m.thinking && <ThinkFold text={m.thinking} />}
       {tools.length > 0 && <WorkFold secs={m.role === 'assistant' ? m.secs : undefined} tools={tools} usage={m.role === 'assistant' ? m.usage : undefined} />}
+      {m.role === 'assistant' && m.loop && <LoopLine m={m} />}
       <Markdown text={m.content} />
       {changed.length > 0 && <ChangedFiles files={changed} />}
       {isLast && m.role === 'assistant' && <GoAhead />}
@@ -289,13 +331,15 @@ function GoAhead() {
   return <div {...stylex.props(s.go)}><Button label={pick('이대로 진행', 'Go ahead')} variant="primary" size="sm" onClick={() => void go()} /></div>;
 }
 
+const timeText = (secs: number): string => (secs >= 60
+  ? pickf('{m}분 {s}초', '{m}m {s}s', { m: Math.floor(secs / 60), s: secs % 60 })
+  : pickf('{s}초', '{s}s', { s: secs }));
+
 // "Worked for 1m 5s · 3 steps" (fold of the tool rows). Classic L889-899.
 function WorkFold({ secs, tools, usage }: { secs?: number; tools: ToolCall[]; usage?: { in: number; out: number; cached?: number } }) {
   const [open, setOpen] = useState(false);
   const n = tools.length;
-  const time = secs == null ? '' : secs >= 60
-    ? pickf('{m}분 {s}초', '{m}m {s}s', { m: Math.floor(secs / 60), s: secs % 60 })
-    : pickf('{s}초', '{s}s', { s: secs });
+  const time = secs == null ? '' : timeText(secs);
   const summary = secs != null
     ? pickf('{time} 동안 작업 · 작업 {n}개', 'Worked for {time} · {n} steps', { time, n })
     : pickf('작업 {n}개', '{n} steps', { n });

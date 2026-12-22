@@ -31,6 +31,10 @@ export interface UserMessage {
   snap?: string;   // coding chat: how the folder looked before this question (undo)
 }
 
+export type LoopJob = 'lead' | 'code' | 'review' | 'verify' | 'report';
+export type LoopVerdict = 'OK' | 'FIX' | 'PASS' | 'FAIL' | 'UNSURE' | 'CODE' | 'STOP' | 'ANSWER' | '';
+export type LoopResult = 'pass' | 'reviewed' | 'unsure' | 'fail' | 'ask' | 'coded';
+
 export interface AssistantMessage {
   role: 'assistant';
   content: string;
@@ -38,6 +42,9 @@ export interface AssistantMessage {
   tools?: ToolCall[];
   usage?: { in: number; out: number; cached?: number };   // tokens of this answer; cached: the part read cheaply from the prompt cache
   thinking?: string;   // 생각 글 (Claude만, 없으면 빈 칸)
+  name?: string;       // coding loop: the lead that wrote the report
+  provider?: string;
+  loop?: { result: LoopResult; rounds: number };   // coding loop: how the run ended, decided by the brain from what was run
   checked?: boolean;   // Council: the summary was compared with the full answers (false = that check failed)
 }
 
@@ -48,6 +55,9 @@ export interface AgentMessage {
   name: string;
   content: string;
   tools?: ToolCall[];
+  job?: LoopJob;       // coding loop: this one's role, the round, and its verdict
+  round?: number;
+  verdict?: LoopVerdict;
   // Council only (council.py Pane.message)
   agent?: string;
   model?: string;
@@ -77,6 +87,7 @@ export interface WarAgent {
   effort?: string;
   id: string;
   name: string;
+  role?: 'code' | 'review' | 'verify';   // coding loop (loop.py); the lead is the chat's own model
 }
 
 // GET /api/chats/{id}
@@ -96,6 +107,7 @@ export interface ChatDetail {
   origin?: { from: string; at: number; n: number; cwd?: string };   // imported chat: where from, when, its messages then
   queuePaused?: boolean; // the user stopped the turn: the queue waits for Resume
   plan?: boolean;        // coding chat: plan mode (read only)
+  rounds?: number;       // coding loop: how often it may go round
   folder?: string;       // the project folder it works in ('' = none)
 }
 
@@ -117,8 +129,9 @@ export type ChatEvent =
   | { type: 'picked'; id: string }          // the agent took the queued message at its next step
   | { type: 'unsent'; id: string; v: string }   // stopped before the agent took it: the text goes back to the composer
   | { type: 'done'; answer?: string }
-  | { type: 'speaker'; agent?: string; name: string; provider: string }
-  | { type: 'spoke' }
+  | { type: 'speaker'; agent?: string; name: string; provider: string; job?: LoopJob }
+  | { type: 'spoke'; verdict?: LoopVerdict }
+  | { type: 'loop'; step: LoopJob; round: number; rounds: number }   // coding loop: which role works now
   | { type: 'note'; v: string }
   | { type: 'wait'; v: string }
   | { type: 'vmhelp'; v: string; target?: string }   // the agent handed its computer to the user (CAPTCHA, login) and waits   // computer tool waiting for another chat (seat.py)

@@ -63,6 +63,10 @@ for n in codex codex-code-mode-host codex-command-runner codex-windows-sandbox-s
   tar -xzf "$TMP/$n.tgz" -C "$TMP"
   mv "$TMP/$n-x86_64-pc-windows-msvc.exe" "$OUT/bin/$n.exe"
 done
+# ripgrep (MIT/Unlicense): Codex가 파일을 찾을 때 먼저 쓰는 rg (build-mac.sh와 같은 판)
+get "$TMP/rg.zip" "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-14.1.1-x86_64-pc-windows-msvc.zip"
+echo "d0f534024c42afd6cb4d38907c25cd2b249b79bbe6cc1dbee8e3e37c2b6e25a1  $TMP/rg.zip" | shasum -a 256 -c - >/dev/null || { echo "❌ ripgrep 체크섬이 다름"; exit 1; }
+unzip -q "$TMP/rg.zip" -d "$TMP" && mv "$TMP/ripgrep-14.1.1-x86_64-pc-windows-msvc/rg.exe" "$OUT/bin/rg.exe"
 get "$OUT/bin/agent-browser-bin.exe" "https://github.com/vercel-labs/agent-browser/releases/download/v0.42.0/agent-browser-win32-x64.exe"
 
 # GitHub CLI (MIT): GitHub 플러그인이 씀 (Docker 판에는 이미지 안에 있었음)

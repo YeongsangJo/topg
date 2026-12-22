@@ -231,6 +231,8 @@ export function TurnRowView({ r, agentName }: { r: TurnRow; agentName: string })
     case 'speaker':
     case 'spoke':
       return <WarRoomRow row={r} />;
+    case 'loop':
+      return r.step === 'code' && r.round > 1 ? <NoteLine>{pickf('{n}번째 바퀴', 'Round {n}', { n: r.round })}</NoteLine> : null;
     case 'note':
       return <NoteLine>{agentName} · {r.text}</NoteLine>;
     case 'wait':

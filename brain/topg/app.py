@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket,
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from topg import agent, chats, clis, council, memory, phone, plugins, macvm, projects, seat, selfupdate, winos, work
+from topg import agent, chats, clis, council, loop, memory, phone, plugins, macvm, projects, seat, selfupdate, winos, work
 
 if not winos.WIN:
     import fcntl, pty, termios
@@ -440,7 +440,7 @@ def chat_detail(cid: str):
 
 @app.post("/api/chats/{cid}/code")
 async def code_create(cid: str):
-    """새 코딩 대화: 처음엔 에이전트 없이 (주 비서 혼자). 입력창 아래에서 에이전트를 부르면 요청 정리 → 차례로 협업."""
+    """새 코딩 대화: 처음엔 고른 모델 혼자. 입력창 아래에서 역할을 나누면 지휘 → 코딩 → 검토 → 검증 루프 (loop.py)."""
     c = chat_or_404(cid, create=True)
     if c.kind != "code" and not c.messages:
         c.kind, c.agents = "code", []
@@ -1485,7 +1485,9 @@ async def chat_rename(cid: str, req: Request):
         c.plan = bool(body["plan"])
     if "pinned" in body:
         c.pinned = bool(body["pinned"])
-    if isinstance(body.get("agents"), list) and c.kind in ("war", "code", "council"):
+    if c.kind == "code" and {"loop", "agents", "rounds"} & set(body):
+        loop.change(c, body)
+    if isinstance(body.get("agents"), list) and c.kind in ("war", "council"):
         keep, new = {a["id"]: a for a in c.agents}, []
         for x in body["agents"][:8]:  # {"id": 기존 멤버} 또는 "모델 이름"(새로 부름)
             if isinstance(x, dict) and x.get("id") in keep:

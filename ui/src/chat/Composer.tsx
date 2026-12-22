@@ -20,6 +20,7 @@ import { currentHotkey, voice } from './composer/dictation';
 import { PlusMenu } from './composer/PlusMenu';
 import { SlashMenu } from './composer/SlashMenu';
 import { WarMembers } from './WarRoom';
+import { LoopBar } from './LoopBar';
 import { QueuedList } from './QueuedList';
 import { ProjectPicker } from './ProjectPicker';
 import { TaskList } from './TaskList';
@@ -342,7 +343,7 @@ export function Composer() {
       </div>
       {/* Who answers: under the box, so the models never take room from the message. */}
       <div {...stylex.props(styles.models)} data-models>
-        {isCode ? <><WarMembers conv={conv} /><WorkChip /></> : isWar || isCouncil ? <WarMembers /> : <div {...stylex.props(styles.modelAlone)}><ModelChip conv={conv} cat={cat} /></div>}
+        {isCode ? <><LoopBar conv={conv} cat={cat} /><WorkChip /></> : isWar || isCouncil ? <WarMembers /> : <div {...stylex.props(styles.modelAlone)}><ModelChip conv={conv} cat={cat} /></div>}
       </div>
       {isNativeApp && (
         <div {...stylex.props(styles.hint)}>

@@ -1,6 +1,7 @@
 // Turns the live progress events of the running turn into rows for the view. Pure: no React, no DOM.
 // Port of classic `apply` (index.html L922-938): text after a tool starts a new block; approvals and decisions pair by id.
-import type { ChatEvent } from '../api/types';
+import type { ChatEvent, LoopJob, LoopVerdict } from '../api/types';
+import { jobDoing, withoutVerdict } from './loop';
 
 export type TurnRow =
   | { kind: 'text'; text: string }
@@ -8,8 +9,9 @@ export type TurnRow =
   | { kind: 'tool'; id: string; name: string; args: string; out?: string; err?: string; running: boolean }
   | { kind: 'approve'; id: string; tool: string; input?: unknown; always?: boolean; who?: string; decided?: 'allow' | 'always' | 'deny' | 'timeout' }
   | { kind: 'plugin'; plugin: string; reason?: string; card?: string; wait?: boolean; state?: 'connected' | 'skip' | 'timeout' }
-  | { kind: 'speaker'; name: string; provider: string }
+  | { kind: 'speaker'; name: string; provider: string; job?: LoopJob; verdict?: LoopVerdict }
   | { kind: 'spoke' }
+  | { kind: 'loop'; step: LoopJob; round: number }
   | { kind: 'note'; text: string }
   | { kind: 'wait' }
   | { kind: 'vmhelp'; text: string }
@@ -69,9 +71,17 @@ export function buildTurn(events: ChatEvent[]): TurnRow[] {
         break;
       }
       case 'speaker':
-        rows.push({ kind: 'speaker', name: e.name, provider: e.provider });
+        rows.push({ kind: 'speaker', name: e.name, provider: e.provider, job: e.job });
+        break;
+      case 'loop':
+        rows.push({ kind: 'loop', step: e.step, round: e.round });
         break;
       case 'spoke':
+        for (let i = rows.length - 1; e.verdict !== undefined && i >= 0; i--) {   // coding loop: the verdict line becomes a label beside the name
+          const row = rows[i];
+          if (row.kind === 'text') row.text = withoutVerdict(row.text);
+          if (row.kind === 'speaker') { row.verdict = e.verdict; break; }
+        }
         rows.push({ kind: 'spoke' });
         break;
       case 'note':
@@ -116,6 +126,8 @@ export function waitingText(rows: TurnRow[], running: boolean): string | null {
   if (!running) return null;
   const last = rows[rows.length - 1];
   if (!last) return '생각하는 중';
+  const loop = rows.filter(r => r.kind === 'loop').pop();
+  if (loop?.kind === 'loop' && ['loop', 'spoke', 'speaker', 'user'].includes(last.kind)) return jobDoing(loop.step);
   if (last.kind === 'user') return '생각하는 중';
   if (last.kind === 'speaker') return last.provider === 'rise' ? '정리하는 중' : '생각하는 중';
   if (last.kind === 'spoke') return '이어서 진행하는 중';

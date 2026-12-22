@@ -60,6 +60,11 @@ for n in codex codex-code-mode-host; do
 done
 mv "$TMP/codex-$CODEX-apple-darwin" "$OUT/bin/codex-bin"
 mv "$TMP/codex-code-mode-host-$CODEX-apple-darwin" "$OUT/bin/codex-code-mode-host"
+# ripgrep (MIT/Unlicense): Codex가 파일을 찾을 때 먼저 쓰는 rg. Codex 공식 설치본에는 들어 있는데 위의 낱개 파일에는 없음
+case "$ARCH" in arm64) RG_SHA=24ad76777745fbff131c8fbc466742b011f925bfa4fffa2ded6def23b5b937be ;; *) RG_SHA=fc87e78f7cb3fea12d69072e7ef3b21509754717b746368fd40d88963630e2b3 ;; esac
+curl -fsSL --retry 5 --retry-all-errors -o "$TMP/rg.tgz" "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-14.1.1-$CODEX-apple-darwin.tar.gz"
+echo "$RG_SHA  $TMP/rg.tgz" | shasum -a 256 -c - >/dev/null || { echo "❌ ripgrep 체크섬이 다름"; exit 1; }
+tar -xzf "$TMP/rg.tgz" -C "$TMP" && mv "$TMP/ripgrep-14.1.1-$CODEX-apple-darwin/rg" "$OUT/bin/rg"
 
 
 # agent-browser (vercel-labs, Apache-2.0, 실행 파일 하나): 에이전트가 웹을 조작하는 도구. Docker 판의 에이전트 컴퓨터에 든 것과 같은 판

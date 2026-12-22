@@ -30,7 +30,7 @@ export const styles = stylex.create({
   },
   formInFrame: { marginInline: -1, marginBottom: -1, width: 'calc(100% + 2px)' },
   // Under the box, in line with its text: the model, or the members of a room. They wrap; the box keeps its size.
-  models: { width: '100%', maxWidth: 768, margin: '10px auto 0', paddingInline: 10, boxSizing: 'border-box', display: 'flex', flexWrap: 'wrap', alignItems: 'center', rowGap: 8, minWidth: 0 },
+  models: { width: '100%', maxWidth: 768, margin: '10px auto 0', paddingInline: 10, boxSizing: 'border-box', display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 8, minWidth: 0 },
   modelAlone: { marginInlineStart: -12, minWidth: 0 },   // no border around it: its logo lines up with the text above
   // The bottom row inside the box: + on the left; permission, mic and send on the right.
   tools: { flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 },

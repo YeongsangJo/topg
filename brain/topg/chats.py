@@ -163,7 +163,8 @@ def notify_event(e):
 
 class Chat:
     def __init__(self, id, title="", messages=None, session="", updated=0.0, kind="chat", agents=None, full=False, model="", effort="", project="",
-                 queue=None, paused=False, pinned=False, origin=None, plan=False, base=""):
+                 queue=None, paused=False, pinned=False, origin=None, plan=False, base="", rounds=3):
+        self.rounds = rounds   # 코딩 루프의 최대 바퀴 (loop.py)
         self.plan = plan   # 계획 모드: 읽기만 하고 계획을 내놓음
         self.base = base   # 이 대화가 시작될 때의 폴더 스냅샷 (work.py)
         self.id, self.title, self.messages, self.session, self.updated = id, title, messages or [], session, updated
@@ -196,6 +197,9 @@ class Chat:
                 **({"origin": self.origin["from"]} if self.origin and self.origin.get("n") == len(self.messages) else {})}   # 이어 쓰면 보통 대화
 
     def detail(self):
+        if self.kind == "code":
+            from topg import loop
+            loop.tidy(self)
         for a in self.agents:   # 이 계정에 없는 모델의 멤버: 실제로 쓸 모델과 이름으로 보임 (다음 차례에 저장됨)
             if (m := usable(a["model"])) != a["model"]:
                 a.update(model=m, base=NAMES.get(m, m), name=NAMES.get(m, m))
@@ -203,7 +207,7 @@ class Chat:
                 "kind": self.kind, "agents": self.agents, "full": self.id in agent.FULL, "title": self.title,
                 "model": usable(self.model) if self.model else main_brain()[0], "effort": "" if self.model and no_effort(usable(self.model)) else self.effort or main_brain()[1],
                 "project": self.project, "projectName": projects.name(self.project), "queue": self.queue, "queuePaused": self.paused,
-                "plan": self.plan, "folder": folder_of(self),
+                "plan": self.plan, "folder": folder_of(self), "rounds": self.rounds,
                 **({"origin": self.origin} if self.origin else {})}
 
     def save(self):
@@ -213,7 +217,7 @@ class Chat:
         d = {"id": self.id, "title": self.title, "messages": self.messages, "session": self.session, "updated": self.updated,
              "kind": self.kind, "agents": self.agents, "full": self.id in agent.FULL, "model": self.model, "effort": self.effort,
              "project": self.project, "queue": self.queue, "paused": self.paused, "pinned": self.pinned,
-             **({"plan": True} if self.plan else {}), **({"base": self.base} if self.base else {}),
+             **({"plan": True} if self.plan else {}), **({"rounds": self.rounds} if self.rounds != 3 else {}), **({"base": self.base} if self.base else {}),
              **({"origin": self.origin} if self.origin else {})}
         agent.write_json(DATA / f"{self.id}.json", d)
 
@@ -388,12 +392,14 @@ def start(chat, text, voice, auto=False):
     chat.title = chat.title if chat.title and chat.title not in ("War Room", "Council") else text[:40]
     chat.updated, chat.events = time.time(), []
     chat.save()
-    team = chat.kind == "war" or (chat.kind == "code" and chat.agents)   # 코딩: 에이전트를 불렀으면 협업, 아니면 주 비서 혼자
     if chat.kind == "council":
         from topg import council  # council이 chats를 불러오므로 쓸 때 불러옴
         chat.task = asyncio.create_task(council.turn(chat))
+    elif chat.kind == "code" and chat.agents:   # 코딩: 역할을 나눴으면 루프, 아니면 고른 모델 혼자
+        from topg import loop
+        chat.task = asyncio.create_task(loop.turn(chat))
     else:
-        chat.task = asyncio.create_task(war_turn(chat) if team else turn(chat, voice))
+        chat.task = asyncio.create_task(war_turn(chat) if chat.kind == "war" else turn(chat, voice))
     chat.task.add_done_callback(lambda _t: after_turn(chat))
 
 
@@ -432,17 +438,21 @@ def queue_take(chat, qid):
     return None
 
 
-async def relay(chat, events, keep_session=True, who=None, think=None):
+async def relay(chat, events, keep_session=True, who=None, think=None, held=None):
     """agent.run 이벤트를 화면에 보내며 답과 쓴 도구를 모음. who: War Room에서 승인을 묻는 에이전트 이름."""
     seg, final, tools = "", "", []  # tools: 이번 답에 쓴 도구 (화면의 "작업 N개"에서 펼쳐 봄)
     async for e in events:
         if e["type"] == "session":
             if keep_session:
                 chat.session = e["id"]
+            if held is not None:   # 세션을 대화가 아니라 부른 쪽이 가짐 (코딩 루프의 멤버마다)
+                held["id"] = e["id"]
             continue
         if e["type"] == "final":
             final = e["v"]
             continue
+        if e["type"] == "error" and held is not None:
+            held["error"] = str(e["v"])
         if e["type"] == "usage":
             chat.last_usage = e["v"]
         if e["type"] == "tool":
@@ -715,8 +725,8 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
     return text or log, False
 
 
-async def cli_turn(chat, provider, model, effort, think=None):
-    """메인 대화를 GPT·Gemini로: 정체·기억·앞 대화를 글 하나로 넘겨 답을 받음 (두 CLI는 세션을 이어가지 않음). (답, 쓴 도구)"""
+def progress(chat, think=None):
+    """cli_ask가 알려 주는 진행을 화면에 보내며 모음. (쓴 도구 목록, 받을 함수)"""
     tools = []
 
     def on(e):   # GPT의 진행 (명령·파일 변경·검색·할 일)을 Claude처럼 보여 줌. Gemini CLI는 진행을 알려 주지 않음
@@ -732,7 +742,12 @@ async def cli_turn(chat, provider, model, effort, think=None):
             chat.last_usage = e["v"]
         if e["type"] in ("tool", "tool_result", "thinking"):
             chat.publish(e)
+    return tools, on
 
+
+async def cli_turn(chat, provider, model, effort, think=None):
+    """메인 대화를 GPT·Gemini로: 정체·기억·앞 대화를 글 하나로 넘겨 답을 받음 (두 CLI는 세션을 이어가지 않음). (답, 쓴 도구)"""
+    tools, on = progress(chat, think)
     text, err = await cli_ask(provider, agent.codex_prompt(chat.messages, full=chat.id in agent.FULL, project=projects.note(chat.project) + coding_note(chat), folder=folder_of(chat), look=chat.plan),
                               model, effort, write=True, full=chat.id in agent.FULL, chat_id=chat.id, folder=folder_of(chat), look=chat.plan, on=on)
     chat.publish({"type": "error" if err else "text", "v": text})
@@ -760,23 +775,6 @@ def war_prompt(chat, a, goal):
                 f"\n- You run through your CLI in {BRAND}. " + ("You may change files in the Desktop folder." if chat.id in agent.FULL else
                 "Your sandbox is read-only: read files freely, but if something must be changed, say exactly what, "
                 "and a Claude agent will do it with the user's approval."))
-    if chat.kind == "code":
-        return (f"# Coding team — {chat.title}\n"
-                f"Participants: the user (who sets the task), you ({a['name']}), other agents: {others}, "
-                f"and {agent.assistant_name()} (the user's personal assistant, who wrote the brief and will summarize).\n"
-                f"The user's request: {goal}\n"
-                + projects.note(chat.project) + coding_note(chat) +
-                "\nTeam rules:\n"
-                f"- {agent.assistant_name()}'s brief in the discussion restates the user's request. Do exactly that: add no requirements, "
-                "features or technology choices the user did not ask for. If something needed is unclear, say so in one line "
-                "instead of guessing.\n"
-                "- Work as one team toward the best code. Whoever goes first reads the relevant code and proposes a concrete plan; "
-                "the others review it, correct it and implement. Make real changes with your tools instead of describing them.\n"
-                "- Read files before changing them. Review what the others changed (read the diff) and fix their mistakes; don't redo "
-                "finished work. After changes, run the project's tests or build and report what passed, failed or was not run.\n"
-                "- Keep each message short: what you did, what you found, what is next. Speak only as yourself; never write lines "
-                "for other participants. " + agent.lang_note() + "\n" + agent.call_note() + gpt_note +
-                f"\n\n--- Team log so far ---\n{war_log(chat)}\n\n--- Your turn, {a['name']} ---")
     return (f"# War Room — {chat.title}\n"
             f"Participants: the user (who sets the goal), you ({a['name']}), other agents: {others}, "
             f"and {agent.assistant_name()} (the user's personal assistant, who moderates and summarizes).\n"
@@ -816,10 +814,7 @@ async def speak(chat, a, goal):
                                   folder=folder_of(chat), look=chat.plan)
         chat.publish({"type": "error" if err else "text", "v": text})
         return (f"({a['name']} 오류) " if err else "") + text, []
-    who = (f"You are {a['name']}, an AI agent on the user's coding team with other AI agents, led by {agent.assistant_name()}, the user's "
-           "personal assistant. " + agent.call_note() + agent.lang_note() + f" You are not {agent.assistant_name()}."
-           if chat.kind == "code" else
-           f"You are {a['name']}, an AI agent taking part in the user's War Room: a group discussion with other AI agents "
+    who = (f"You are {a['name']}, an AI agent taking part in the user's War Room: a group discussion with other AI agents "
            f"(Claude and GPT models), moderated by {agent.assistant_name()}, the user's personal assistant. " + agent.call_note()
            + agent.lang_note() + f" You are not {agent.assistant_name()}.")
     text, tools = await relay(chat, agent.run([{"role": "user", "content": prompt}], None, chat.id, False,
@@ -844,10 +839,7 @@ async def brain_ask(prompt):
 
 async def moderate(chat, goal):
     """RISE가 목표가 이뤄졌는지 판단. (끝났나, 아직 남은 것)"""
-    when = ("Is the coding task done? It is done when the requested change is implemented and checked (tests or build run) "
-            "with no open bug or missing piece worth another round, when the agents are waiting on an answer from the user, "
-            "or when another round would add nothing new. " if chat.kind == "code" else
-            "Has the goal been achieved? It is achieved when the question is answered or a concrete plan is agreed with no open "
+    when = ("Has the goal been achieved? It is achieved when the question is answered or a concrete plan is agreed with no open "
             "disagreement or missing piece worth another round, or when another round would add nothing new. ")
     raw = await brain_ask(
         f"You moderate a team of AI agents working for the user. The user's goal: {goal}\n" + projects.note(chat.project)
@@ -865,8 +857,6 @@ async def moderate(chat, goal):
 async def war_turn(chat):
     goal = chat.messages[-1]["content"]
     try:
-        if chat.agents:
-            await checkpoint(chat)
         if any(a["provider"] not in connected() for a in chat.agents):  # 연결이 끊긴 두뇌의 멤버는 빼고, 아무도 안 남으면 기본 멤버로
             chat.agents = [a for a in chat.agents if a["provider"] in connected()] or (make_agents(default_agents()) if chat.kind == "war" else [])
             chat.save()
@@ -875,23 +865,6 @@ async def war_turn(chat):
             if any(m["role"] == "agent" for m in chat.messages):
                 chat.session = None   # 에이전트가 말한 기록이 있음: 이어지는 세션엔 그 발언이 없으니 앞 대화를 글로 다시 붙임
             return await turn(chat, False)
-        if chat.kind == "code":   # 코딩: RISE가 먼저 요청을 그대로 정리해 에이전트에게 넘김
-            chat.publish({"type": "speaker", "agent": "rise", "name": agent.assistant_name(), "provider": "rise"})
-            brief = await brain_ask(
-                f"You are {agent.assistant_name()}, leading a team of coding agents ({', '.join(a['name'] for a in chat.agents)}) for the user.\n"
-                + projects.note(chat.project) +
-                f"\nConversation so far:\n{war_log(chat)}\n\n"
-                "Restate the user's latest request for the agents exactly as the user meant it. Do not guess: add no requirements, "
-                "features, files or technology choices the user did not state, and do not decide anything the user left open. "
-                f"Write, in {agent.lang_name()}, short and plain:\n"
-                "1. Goal: the request in the user's own terms.\n2. Requirements: only what the user stated.\n"
-                "3. Unclear: anything the request leaves open (as questions; write 'none' if nothing).\n"
-                "4. Order: which agent goes first and what each one does, by name.")
-            if brief:
-                chat.messages.append({"role": "agent", "agent": "rise", "name": agent.assistant_name(), "provider": "rise", "content": brief})
-                chat.save()
-                chat.publish({"type": "text", "v": brief})
-                chat.publish({"type": "spoke"})
         down = set()   # 이번 차례에 오류 난 멤버 (로그인·계정 문제 등): 남은 바퀴에서 다시 부르지 않음
         for rnd in range(WAR_MAX):
             # 토론 중 보낸 메시지는 기다림: 에이전트들은 하던 이야기를 끝까지 하고, 정리 뒤에 그 메시지에 따로 답함 (아래)
@@ -923,10 +896,7 @@ async def war_turn(chat):
         settle(chat)
         chat.publish({"type": "speaker", "agent": "rise", "name": agent.assistant_name(), "provider": "rise"})
         # 정리 요청은 영어로 쓰고 답할 언어를 따로 일러 줌 (요청이 한국어면 설정과 상관없이 한국어로 답했음)
-        ask = (f"(Coding team work)\n{war_log(chat)}\n\nThe work is finished. Sum it up for the user's request ({goal}): what was "
-               "done in one or two sentences, the changed files, the check results (passed, failed, not run) and anything the user "
-               "must answer or do (if any). Keep it short. " + agent.lang_note() if chat.kind == "code" else
-               f"(War Room discussion)\n{war_log(chat)}\n\nThe discussion is over. If the user asked for something to be done "
+        ask = (f"(War Room discussion)\n{war_log(chat)}\n\nThe discussion is over. If the user asked for something to be done "
                "(made, changed, run, checked, sent) and the agents did not finish it, do the remaining work now with your tools "
                "before you answer; never promise to do it later or say you will start it. Then give the conclusion for the user's "
                f"goal ({goal}): the conclusion in one or two sentences, what was done, what was agreed, what is still disputed (if "

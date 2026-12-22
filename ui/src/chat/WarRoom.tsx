@@ -24,7 +24,8 @@ import type { WarAgent } from '../api/types';
 import { KO, pick, t } from '../i18n';
 import { Avatar, Who } from './parts';
 import type { TurnRow } from './turns';
-import { setConversationModel, useModelCatalog, type Conversation } from './composer/conversation';
+import { jobName, verdictName } from './loop';
+import { useModelCatalog } from './composer/conversation';
 import { modelTree } from './composer/Chips';
 import {
   brainOn, brandOf, defaultEffort, effortFor, effortName, effortsOf, modelGroups, modelName, type Brand, type ModelCatalog,
@@ -38,8 +39,6 @@ const BRAND_TITLE: Record<Brand, string> = { claude: 'Claude', gpt: 'GPT · Code
 
 const s = stylex.create({
   row: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, minWidth: 0 },
-  noShrink: { flexShrink: 0, maxWidth: 'none' },
-  lead: { backgroundColor: 'transparent', color: 'inherit', cursor: 'pointer', height: 30, ':hover': { backgroundColor: 'var(--color-background-muted)' } },   // the row scales as a whole instead of cutting a name   // coding chat: its own row under the chips, scaled to fit one line (Composer useZoomFit)
   edit: { paddingBlock: 0, paddingInline: 0, paddingRight: 4, gap: 0, height: 30 },
   editBtn: { height: 28, minWidth: 0, flex: '0 1 auto', borderRadius: 8 },
   leadInner: { display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 },
@@ -101,6 +100,7 @@ const s = stylex.create({
 // Speaker line: who speaks next, with the summary labelled (classic apply `speaker`, L930-933). The waiting line is A's.
 export function WarRoomRow({ row }: { row: Extract<TurnRow, { kind: 'speaker' | 'spoke' }> }): ReactNode {
   if (row.kind === 'spoke') return null;
+  if (row.job) return <Who provider={row.provider} name={row.name} sub={[jobName(row.job), verdictName(row.verdict)].filter(Boolean).join(' · ')} />;
   return <Who provider={row.provider} name={row.name} sub={row.provider === 'rise' ? t('정리') : undefined} />;
 }
 
@@ -165,8 +165,7 @@ export async function startCouncil(): Promise<void> {
   closeSideIfNarrow();
 }
 
-// A coding chat (sidebar 코딩): the main assistant codes alone until agents are called under the input; then the
-// assistant restates the request and the agents work on it in turn (chats.py war_turn, kind "code").
+// A coding chat (sidebar 코딩): one model codes alone until the roles are split under the input (LoopBar.tsx, brain loop.py).
 export async function startCoding(project = ''): Promise<void> {
   const id = crypto.randomUUID();
   let d: Awaited<ReturnType<typeof ep.createCodeChat>>;
@@ -199,7 +198,7 @@ export function useWarTitle(id: string): string {
 // PATCH the open room (classic patchChat, L1195-1211). Failures show a toast; the room keeps its last good answer.
 // One PATCH at a time: a body built from the member list (a function) is made only when the PATCH before it has
 // answered, so two members added quickly both stay (the second used to be built from the list before the first).
-type WarPatch = { agents?: unknown[]; full?: boolean; title?: string };
+type WarPatch = { agents?: unknown[]; full?: boolean; title?: string; loop?: boolean; rounds?: number };
 let warQueue: Promise<void> = Promise.resolve();
 export function patchWarRoom(body: WarPatch | (() => WarPatch)): Promise<void> {
   const id = chats.get().current;
@@ -211,7 +210,7 @@ async function sendWarPatch(id: string, body: WarPatch): Promise<void> {
   try {
     const d = await ep.patchChat(id, body);
     chats.set(st => ({
-      cache: { ...st.cache, [id]: { ...chatOf(st, id), agents: d.agents, full: d.full, model: d.model, effort: d.effort } },
+      cache: { ...st.cache, [id]: { ...chatOf(st, id), agents: d.agents, full: d.full, model: d.model, effort: d.effort, rounds: d.rounds } },
     }));
     if (body.title) void refreshChats();
   } catch (err) {
@@ -261,10 +260,10 @@ export function callAgentMenu(cat: ModelCatalog): MenuEntry[] {
   }];
 }
 
-function MemberChip({ a, cat, fixed }: { a: WarAgent; cat: ModelCatalog; fixed?: boolean }) {
+function MemberChip({ a, cat }: { a: WarAgent; cat: ModelCatalog }) {
   const effort = effortName(a.model, effortFor(cat, a.model, a.effort));
   return (
-    <span {...stylex.props(s.member, fixed && s.noShrink)}>
+    <span {...stylex.props(s.member)}>
       <Avatar provider={a.provider || brandOf(a.model)} />
       <span {...stylex.props(s.memberName)}>
         {a.name}
@@ -322,43 +321,18 @@ function CouncilChip({ a, cat, only }: { a: WarAgent; cat: ModelCatalog; only: b
 }
 
 // Members and "+ Call agent" (classic renderBar war branch, L1225-1229 and drawMembers, L1278-1284). Renders nothing outside a War Room.
-// Coding chat: the main agent leads the member row as a chip like the others (click: model and depth; no ×).
-function LeadChip({ conv, cat }: { conv: Conversation; cat: ModelCatalog }) {
-  const effort = conv.effort ? effortName(conv.model, conv.effort) : '';
-  return (
-    <Menu
-      items={modelTree(cat, conv.model, conv.effort, (m, k) => void setConversationModel(conv.id, m, k))}
-      placement="above"
-      renderTrigger={p => (
-        <Button {...p} label={t('모델 · 생각 깊이')} variant="ghost" size="sm" xstyle={[s.member, s.noShrink, s.lead]}>
-          {/* One inline row: Astryx's Button puts its children in a block box, which stacked the avatar over the name. */}
-          <span {...stylex.props(s.leadInner)}>
-            <Avatar provider={brandOf(conv.model)} />
-            <span {...stylex.props(s.memberName)}>
-              {modelName(cat, conv.model)}
-              {effort && <small {...stylex.props(s.memberEffort)}>{effort}</small>}
-            </span>
-            <span aria-hidden="true" {...stylex.props(s.memberEffort)}>▾</span>
-          </span>
-        </Button>
-      )}
-    />
-  );
-}
-
-export function WarMembers({ conv }: { conv?: Conversation } = {}) {
+export function WarMembers() {
   const id = chats.useStore(st => st.current);
   const kind = chats.useStore(st => chatOf(st, st.current).kind);
   const agents = chats.useStore(st => chatOf(st, st.current).agents);
   const cat = useModelCatalog();
-  if (kind !== 'war' && kind !== 'code' && kind !== 'council') return null;
+  if (kind !== 'war' && kind !== 'council') return null;
   const shown = agents.filter(a => brainOn(cat, a.provider || brandOf(a.model)));
   return (
     <div {...stylex.props(s.row)} data-room={id}>
-      {kind === 'code' && conv && <LeadChip conv={conv} cat={cat} />}
       {shown.map(a => (kind === 'council'
         ? <CouncilChip key={a.id} a={a} cat={cat} only={shown.length === 1} />
-        : <MemberChip key={a.id} a={a} cat={cat} fixed={kind === 'code'} />))}
+        : <MemberChip key={a.id} a={a} cat={cat} />))}
       {!(kind === 'council' && agents.length >= COUNCIL_MAX) && <Menu
         items={callAgentMenu(cat)}
         renderTrigger={p => (

@@ -9,7 +9,7 @@ E=(env -i HOME="$H/home" PATH="$R/bin:/usr/bin:/bin" RISE_PROG="$ROOT" RISE_VAUL
 t() { local want=$1; shift; local out; out=$("${E[@]}" "$@" 2>&1); if grep -qE "$want" <<<"$out"; then echo "ok   $*"; else echo "FAIL $* → ${out:0:300}"; bad=1; fi; }
 t '김민수.md' rise-recall "민수가 이사한 곳"; t '2026-12-01.md' rise-recall "budget friday"; t 'no matches' rise-recall zzzqqq
 t '0\.16|Sherlock' sherlock --version; t 'agent-reach channels' agent-reach --help; t 'gh version' gh --version; t 'codex' codex --version
-t '[0-9]+\.[0-9]+' agent-browser --version; t 'v22' node --version; t '^[0-9]+' npm --version; t 'ffmpeg version' ffmpeg -version; t 'usage' markitdown --help
+t '[0-9]+\.[0-9]+' agent-browser --version; t 'v22' node --version; t '^[0-9]+' npm --version; t 'ripgrep 14' rg --version; t 'ffmpeg version' ffmpeg -version; t 'usage' markitdown --help
 [ -n "${OFFLINE:-}" ] || t '"daily"' rise-stocks AAPL
 "${E[@]}" brain > "$H/log" 2>&1 &
 for i in $(seq 40); do curl -sf -m 2 "http://127.0.0.1:$PORT/api/info" >/dev/null && break; sleep 0.5; done

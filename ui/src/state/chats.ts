@@ -32,6 +32,7 @@ export interface ChatState {
   origin?: ChatDetail['origin'];   // imported from another AI
   queuePaused?: boolean; // stopped while messages were queued: they wait for Resume
   plan?: boolean;        // coding chat: plan mode (read only)
+  rounds?: number;       // coding loop: at most this many rounds
   folder?: string;       // coding chat: the folder it works in
 }
 
@@ -121,7 +122,7 @@ async function syncRunning(id: string): Promise<void> {
 
 function detailFields(d: ChatDetail): Partial<ChatState> {
   return { messages: d.messages, kind: d.kind, agents: d.agents, full: d.full, model: d.model, effort: d.effort, project: d.project ?? '', projectName: d.projectName ?? '', origin: d.origin,
-           queue: d.queue ?? [], queuePaused: !!d.queuePaused, plan: !!d.plan, folder: d.folder ?? '' };
+           queue: d.queue ?? [], queuePaused: !!d.queuePaused, plan: !!d.plan, rounds: d.rounds, folder: d.folder ?? '' };
 }
 
 // Open a room: fetch its detail (unless it is streaming here already) and follow it if it is running.

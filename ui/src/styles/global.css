@@ -82,6 +82,8 @@ body {
 /* Folds (Astryx Collapsible): thinking, work summary, tool rows, login log (rise-fold) and sidebar groups (rise-fold-group).
    Astryx's trigger is 17 px primary text; classic folds are 14 px muted text that darkens on hover. */
 .rise-fold > .astryx-collapsible-trigger { font-size: 14px; line-height: 1.7; min-height: 28px; gap: 6px; padding: 0; max-width: 100%; color: var(--color-text-secondary); }
+.rise-tool { min-width: 0; max-width: 100%; }
+.rise-tool:not([data-council-body] *) > .astryx-collapsible-trigger > span:last-child { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }   /* a long path is cut, never wider than the thread */
 .rise-fold > .astryx-collapsible-trigger:hover { color: var(--color-text-primary); }
 .rise-fold-group > .astryx-collapsible-trigger { font-size: 12px; font-weight: 500; min-height: 24px; padding: 0; color: var(--color-text-secondary); }
 

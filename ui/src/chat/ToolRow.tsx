@@ -117,7 +117,7 @@ export function ToolRow({ name, args, out, running = false }: ToolRowProps) {
         isOpen={open}
         onOpenChange={setOpen}
         chevronPosition="start"
-        className="rise-fold"
+        className="rise-fold rise-tool"
         trigger={
           <>
             <span {...stylex.props(s.label, running && s.running)}>{title}</span>

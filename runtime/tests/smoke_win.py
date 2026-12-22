@@ -137,7 +137,7 @@ check("files panel", files)
 check("file guard", guard)
 check("vault git log", lambda: subprocess.run([str(rt / "git/cmd/git.exe"), "-c", "safe.directory=*", "-C", str(vault), "status", "--short"], check=True, capture_output=True) and "")
 for cmd, want in (('rise-recall "민수가 이사한 곳"', "김민수.md"), ("git --version", "git version"), ("node --version", "v22"), ("npm --version", "."), ("npx --version", "."),
-                  ("gh --version", "gh version"), ("ffmpeg -version", "ffmpeg version"), ("markitdown --help", "usage"), ("agent-reach --help", "agent-reach channels"),
+                  ("gh --version", "gh version"), ("rg --version", "ripgrep 14"), ("ffmpeg -version", "ffmpeg version"), ("markitdown --help", "usage"), ("agent-reach --help", "agent-reach channels"),
                   ("sherlock --version", "0.16.2"), ("rise-changes", "#"), ("rise-stocks AAPL", '"daily"'), ("python3 -c 'import mujoco, numpy, docx, pptx, openpyxl, matplotlib; print(1234)'", "1234"),
                   ("find . -maxdepth 1 | head -2; grep -c x /dev/null", "0")):
     check(cmd[:40], lambda c=cmd, w=want: sh(c, w))

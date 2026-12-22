@@ -10,6 +10,7 @@ Each license text travels with the component (the path in the last column) unles
 | Python 3.12 (python-build-standalone) | PSF-2.0 and the licenses of its bundled libraries | `python/lib/python3.12/LICENSE.txt` |
 | Node.js 22 | MIT and the licenses of its bundled libraries | `node/LICENSE` |
 | Codex CLI (OpenAI) | Apache-2.0 | https://github.com/openai/codex |
+| ripgrep | MIT / Unlicense | https://github.com/BurntSushi/ripgrep |
 | agent-browser (Vercel Labs) | Apache-2.0 | https://github.com/vercel-labs/agent-browser |
 | Python packages in `site/` (FastAPI, Claude Agent SDK, MuJoCo, markitdown and others) | MIT, BSD, Apache-2.0, PSF, MPL-2.0 (certifi), ZPL-2.1 (zope.interface) | each package's `*.dist-info/` folder |
 | whisper.cpp (speech to text) | MIT | `LICENSE-whisper.cpp.txt` in the app |
