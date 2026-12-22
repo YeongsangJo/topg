@@ -1,14 +1,22 @@
-name: No-Docker builds
+# main에 푸시하면: 시험 → Mac·Windows 설치 파일 만들기 → Windows에서 돌려 보기 → 새 번호로 공개 (Releases의 최신 판).
+# 하나라도 실패하면 공개하지 않고, 사람들은 지금 최신 판을 계속 받음. 빌릴 Mac이 없어 시작도 못 한 것은 retry.yml이 다시 돌림.
+name: Build and release
 on:
   push:
     branches: ["**"]
+    paths-ignore: ["README.md", "INSTALL.md", "RELEASING.md", "docs/**"]
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true   # 연달아 푸시하면 마지막 것만
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -16,6 +24,14 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 8.0.x }
+      - name: Pick the version
+        id: version
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          python3 runtime/next-version.py test
+          v=$(python3 runtime/next-version.py "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)")
+          git update-index --assume-unchanged brain/topg/version.py app-win/TOPG.csproj app/Info.plist
+          echo "version=$v" >> "$GITHUB_OUTPUT"; echo "This build is $v"
       - run: uv run --no-project --python 3.12 python brain/tests/test_windows_guard.py
       - run: uv run --project brain --frozen --python 3.12 python brain/tests/test_council.py
       - run: uv run --project brain --frozen --with httpx --python 3.12 python brain/tests/test_importer.py
@@ -24,9 +40,22 @@ jobs:
       - run: uv run --project brain --frozen --with httpx --python 3.12 python brain/tests/test_loop.py
       - run: ./runtime/build-mac.sh arm64
       - run: OFFLINE=1 ./runtime/tests/smoke-mac.sh
-      - run: DOTNET="$(command -v dotnet)" WIN_ONLY=1 ./make-zips.sh
+      - run: DOTNET="$(command -v dotnet)" ./make-zips.sh
+      - name: Check the Mac package
+        run: |
+          mkdir -p "$RUNNER_TEMP/app" && ditto -x -k dist/release/TOP-G-Mac-AppleSilicon.zip "$RUNNER_TEMP/app"
+          a="$RUNNER_TEMP/app/TOP G-Mac/TOP G.app"
+          codesign --verify --deep "$a"
+          [ "$(plutil -extract CFBundleShortVersionString raw "$a/Contents/Info.plist")" = "${{ steps.version.outputs.version }}" ]
+          [ "$(lipo -archs "$a/Contents/MacOS/TOPG")" = "x86_64 arm64" ]
+          [ -x "$a/Contents/Resources/runtime/bin/rg" ] && [ -x "$a/Contents/Resources/whisper-server" ] && [ -f "$RUNNER_TEMP/app/TOP G-Mac/install.sh" ]
+          (cd dist/release && shasum -a 256 *.zip | tee SHA256SUMS)
       - uses: actions/upload-artifact@v4
-        with: { name: windows, path: dist/release/TOP-G-Windows.zip, retention-days: 3 }
+        with: { name: windows, path: "dist/release/TOP-G-Windows.zip", retention-days: 3, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: "dist/release/TOP-G-Mac-AppleSilicon.zip", retention-days: 3, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: sums, path: "dist/release/SHA256SUMS", retention-days: 3 }
   windows:
     needs: build
     runs-on: windows-latest
@@ -40,3 +69,28 @@ jobs:
           & "$env:SystemRoot\System32\tar.exe" -xf zip\TOP-G-Windows.zip -C zip
           powershell -NoProfile -ExecutionPolicy Bypass -File runtime\tests\smoke-win.ps1 "$PWD\zip\TOP G-Windows"
           exit $LASTEXITCODE
+  release:
+    needs: [build, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - run: cd files && ls -l && sha256sum -c SHA256SUMS
+      - name: Publish
+        run: |
+          last=$(gh release view --json tagName -q .tagName)
+          { echo "**What changed**"; echo
+            git log --reverse --no-merges --format='%s%n%b' "$last..HEAD" | grep -viE '^(co-authored-by|signed-off-by):' | sed -E '/^$/d; s/^Version [0-9.]+: //; s/^([^-*])/- \1/'
+            cat .github/release-notes-end.md; } > notes.md
+          cat notes.md
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "TOP G ${TAG#v}" --notes-file notes.md --latest files/TOP-G-Mac-AppleSilicon.zip files/TOP-G-Windows.zip
+          gh release view "$TAG" --json isDraft,assets -q '.isDraft,(.assets[]|.name+" "+.digest)'

@@ -43,8 +43,12 @@ curl -fsSL https://raw.githubusercontent.com/이름/topg/main/install/install.sh
 설치 → 첫 안내 → Google·Slack 연결 준비 화면까지 확인.
 
 ## 다음 판을 낼 때
-코드는 공개 저장소에서 바로 고치거나, 이 폴더에서 고친 뒤 3·4번을 다시 (새 사본은 기록이 끊기므로 첫 공개 뒤에는
-공개 저장소를 원본으로 쓰는 편이 낫다). 새 zip은 새 릴리스로 올린다.
+`main`에 푸시하면 끝난다 (2026-12-22부터). GitHub이 시험을 돌리고, Mac·Windows 설치 파일을 만들고, Windows에서 실제로 켜 본 뒤
+Releases의 최신 판으로 올린다 (`.github/workflows/no-docker.yml`). 하나라도 떨어지면 올리지 않는다.
+- **번호:** 공개된 판의 마지막 숫자 + 1 (`runtime/next-version.py`). 1.1.0처럼 크게 올리려면 세 파일의 번호를 직접 고쳐 푸시한다.
+- **설명글:** 지난 판 뒤의 커밋 글이 그대로 들어가므로, 커밋은 사용자가 읽을 영어로 쓴다.
+- 설명서(README 등)만 고친 푸시는 새 판을 만들지 않는다.
+- 빌릴 Mac이 없어 시작도 못 한 빌드는 `retry.yml`이 다시 돌린다.
 
 ## 화면 고치기
 화면 원본은 `ui/src` (React). 고친 뒤:
