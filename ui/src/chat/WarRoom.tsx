@@ -152,7 +152,7 @@ export async function startCouncil(): Promise<void> {
   try {
     d = await ep.createCouncil(id);
   } catch {
-    showToast(pick('Council 만들기 실패', "Couldn't create the Council"));
+    showToast(pick('의회 만들기 실패', "Couldn't create the Council"));
     return;
   }
   chats.set(st => ({
@@ -192,7 +192,7 @@ export async function startCoding(project = ''): Promise<void> {
 
 // Title of a room from the sidebar list (the dialog's name field starts with it).
 export function useWarTitle(id: string): string {
-  return chats.useStore(st => st.list.find(r => r.id === id)?.title ?? '') || 'War Room';
+  return chats.useStore(st => st.list.find(r => r.id === id)?.title ?? '') || t('War Room');
 }
 
 // PATCH the open room (classic patchChat, L1195-1211). Failures show a toast; the room keeps its last good answer.

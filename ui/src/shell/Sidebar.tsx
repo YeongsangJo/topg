@@ -409,7 +409,7 @@ export function Sidebar() {
         </div>
         <div {...stylex.props(styles.rowsWrap)}>
           <ActionRow icon="newWar" label={t('War Room')} onClick={() => void startWarRoom()} />
-          <ActionRow icon="council" label="Council" onClick={() => void startCouncil()} />
+          <ActionRow icon="council" label={t('Council')} onClick={() => void startCouncil()} />
           <ActionRow icon="code" label={t('코딩')} onClick={() => void startCoding()} />
           <ActionRow icon="newChat" label={t('새 대화')} onClick={newChat} />
           <ActionRow icon="search" label={t('채팅 검색')} onClick={openSearch} />

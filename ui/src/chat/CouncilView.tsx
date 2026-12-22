@@ -375,7 +375,7 @@ export function CouncilView({ id }: { id: string }) {
         onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}
         {...stylex.props(s.scroll)}
       >
-        {fresh && <div {...stylex.props(s.hello)}><RoomHello icon="council" title="Council" sub={status} /></div>}
+        {fresh && <div {...stylex.props(s.hello)}><RoomHello icon="council" title={t('Council')} sub={status} /></div>}
         {rounds.map(r => {
           const isLast = r === last, open = isLast && !c.running;
           const failed = open && !r.sum;

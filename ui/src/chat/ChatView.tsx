@@ -98,7 +98,7 @@ export function ChatView() {
   const helloText = userName
     ? pickf('{name}, 오늘의 목표는?', "What's the move, {name}?", { name: userName })
     : pick('오늘의 목표는?', "What's the move?");
-  const heading = c.kind === 'war' ? 'War Room' : code ? pick('Coding', 'Coding') : helloText;
+  const heading = c.kind === 'war' ? t('War Room') : code ? t('Coding') : helloText;
 
   useEffect(() => { loadTagSources(); }, []);
 
