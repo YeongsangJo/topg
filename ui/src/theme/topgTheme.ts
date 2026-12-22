@@ -33,22 +33,15 @@ export const topgTheme = defineTheme({
     '--rise-file-slide': ['#ff8a00', '#ff8a00'],
     '--rise-file-media': ['#a855f7', '#a855f7'],
     '--rise-file-other': ['#8e8e8e', '#8e8e8e'],
-    '--rise-logo-tile': ['#ffffff', '#ffffff'],               // classic .pl-ic: white tile in both themes so the logos read
     '--rise-avatar': ['#5b4bd6', '#5b4bd6'],                  // classic .me-av fill (index.html L311, L316)
     '--rise-white': ['#ffffff', '#ffffff'],                   // classic #fff labels on solid fills
     '--rise-swatch-ring': ['rgba(0,0,0,.12)', 'rgba(0,0,0,.12)'],  // classic .hl-pick ring
-    '--rise-av-claude-bg': ['#f5ede6', '#3a2a22'],           // classic .av-claude (index.html L268-269)
-    '--rise-av-claude-ink': ['#d97757', '#d97757'],
-    '--rise-av-gpt-bg': ['#0d0d0d', '#ffffff'],              // classic .av-gpt
-    '--rise-av-gpt-ink': ['#ffffff', '#0d0d0d'],
     '--rise-status-ok': ['#2e9e5b', '#2e9e5b'],              // classic .ph-status dots (index.html L436)
     '--rise-status-bad': ['#d64545', '#d64545'],
     '--rise-status-wait': ['#e0a020', '#e0a020'],
     '--rise-status-off': ['#9aa0a6', '#9aa0a6'],
     '--rise-danger': ['#d5001c', '#d5001c'],                  // classic --danger (index.html L203): the red of .btn-s.danger and .pill.danger
     '--rise-on-danger': ['#ffffff', '#ffffff'],               // classic label on a danger button (#fff, !important)
-    '--rise-logo-ring': ['rgba(0,0,0,.08)', 'rgba(0,0,0,.08)'],  // classic .pl-ic inset ring
-    '--rise-logo-ink': ['#555555', '#555555'],                // classic .pl-ic icon colour
     '--rise-scrim': ['rgba(0,0,0,.2)', 'rgba(0,0,0,.2)'],     // narrow-screen sidebar scrim (classic)
     '--rise-vm-bg': ['#000000', '#000000'],                   // classic .vwrap: black behind the Computer view
     // Onboarding forces the classic dark look whatever the theme is (classic .ob, index.html L546). Used only inside OnboardingPage.

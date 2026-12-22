@@ -20,6 +20,7 @@ export const SOURCE: Record<string, { name: string; provider: string }> = {
   claude: { name: 'Claude Code', provider: 'claude' },
   codex: { name: 'Codex', provider: 'gpt' },
   gemini: { name: 'Gemini CLI', provider: 'gemini' },
+  antigravity: { name: 'Antigravity', provider: 'gemini' },
 };
 
 const s = stylex.create({
@@ -184,7 +185,7 @@ export function ImportPanel({ onClose, preview }: { onClose?: () => void; previe
           {line(pickf('대화 {n}개 · 설정 {m}개', '{n} chats · {m} settings', { n: r.added + r.updated, m: r.settings }))}
           {r.have > 0 && line(pickf('이미 있던 대화 {n}개는 그대로 뒀어요', '{n} chats were already here and stay as they are', { n: r.have }))}
           {(r.failed > 0 || r.missed.length > 0) && <div {...stylex.props(s.error)}>{pickf('못 가져온 것 {n}개', '{n} could not be imported', { n: r.failed + r.missed.length })}{r.missed.length > 0 && `: ${r.missed.join(', ')}`}</div>}
-          {r.added + r.updated > 0 && line(pick('왼쪽 목록의 Claude Code · Codex · Gemini CLI 폴더에 있어요. 이어서 물어보면 내 대화로 올라와요', 'They are in the Claude Code, Codex and Gemini CLI folders on the left. Continue one and it moves up to your own chats'))}
+          {r.added + r.updated > 0 && line(pick('왼쪽 목록에 프로그램마다 폴더로 들어 있어요. 이어서 물어보면 내 대화로 올라와요', 'They are on the left, in one folder for each program. Continue one and it moves up to your own chats'))}
         </div>
         {onClose && <div {...stylex.props(s.foot)}><Button variant="primary" size="sm" label={t('완료')} onClick={onClose} /></div>}
       </div>
@@ -212,7 +213,7 @@ export function ImportPanel({ onClose, preview }: { onClose?: () => void; previe
 
   return (
     <div {...stylex.props(s.root)}>
-      {line(pick('이 컴퓨터의 Claude Code, Codex, Gemini CLI에서 대화와 설정을 찾아요. 찾은 뒤에 고를 수 있어요', 'Finds chats and settings of Claude Code, Codex and Gemini CLI on this computer. You choose what to bring'))}
+      {line(pick('이 컴퓨터의 Claude Code, Codex, Gemini CLI, Antigravity에서 대화와 설정을 찾아요. 찾은 뒤에 고를 수 있어요', 'Finds chats and settings of Claude Code, Codex, Gemini CLI and Antigravity on this computer. You choose what to bring'))}
       {st.phase === 'error' && <div {...stylex.props(s.error)}>{st.error}</div>}
       {problem}
       <div {...stylex.props(s.foot)}>

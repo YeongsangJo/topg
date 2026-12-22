@@ -34,6 +34,7 @@ const s = stylex.create({
   },
   // Classic `.perm` (L269): plain 13 px text button, no border.
   perm: {
+    marginInlineStart: -22,   // the button's and the text's own padding: the icon lines up with the fields above
     height: 30,
     borderWidth: 0,
     borderRadius: 8,

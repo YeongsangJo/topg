@@ -5,6 +5,9 @@ import { getInfo } from '../../api/endpoints';
 import { BRAND, isWinApp, isNativeApp } from '../../config';
 import { Card, Row, SettingsTitle } from './shared';
 
+// A folder path has no spaces: without this it ran over the label.
+const path = { overflowWrap: 'anywhere', textAlign: 'end', minWidth: 0 } as const;
+
 interface Info { model: string; effort: string; vault: string; data: string }
 
 export function AboutTab() {
@@ -26,8 +29,8 @@ export function AboutTab() {
         {info ? (
           <>
             <Row label="두뇌"><small>{`${info.model} · ${pick('생각 깊이', 'Effort')} ${info.effort}`}</small></Row>
-            <Row label="기억(볼트)"><small>{info.vault}</small></Row>
-            <Row label="대화 기록"><small>{info.data}</small></Row>
+            <Row label="기억"><small style={path}>{info.vault}</small></Row>
+            <Row label="대화 기록"><small style={path}>{info.data}</small></Row>
             <Row label="화면"><small>{screen}</small></Row>
           </>
         ) : (

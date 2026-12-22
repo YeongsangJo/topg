@@ -27,7 +27,7 @@ import type { TurnRow } from './turns';
 import { setConversationModel, useModelCatalog, type Conversation } from './composer/conversation';
 import { modelTree } from './composer/Chips';
 import {
-  brainOn, brandOf, defaultEffort, effortName, effortsOf, modelGroups, modelName, type Brand, type ModelCatalog,
+  brainOn, brandOf, defaultEffort, effortFor, effortName, effortsOf, modelGroups, modelName, type Brand, type ModelCatalog,
 } from './composer/models';
 
 export const COUNCIL_MAX = 8;   // council.py MAX
@@ -264,7 +264,7 @@ export function callAgentMenu(cat: ModelCatalog): MenuEntry[] {
 }
 
 function MemberChip({ a, cat, fixed }: { a: WarAgent; cat: ModelCatalog; fixed?: boolean }) {
-  const effort = effortName(a.model, a.effort || defaultEffort(cat, a.model));
+  const effort = effortName(a.model, effortFor(cat, a.model, a.effort));
   return (
     <span {...stylex.props(s.member, fixed && s.noShrink)}>
       <Avatar provider={a.provider || brandOf(a.model)} />
@@ -288,7 +288,7 @@ function MemberChip({ a, cat, fixed }: { a: WarAgent; cat: ModelCatalog; fixed?:
 // Council member: the chip opens the model and depth menu, so a member can be changed after it was called.
 function CouncilChip({ a, cat, only }: { a: WarAgent; cat: ModelCatalog; only: boolean }) {
   const brand = brandOf(a.model);
-  const effort = brand === 'gemini' ? '' : a.effort || defaultEffort(cat, a.model);   // Gemini: the depth is in the model name
+  const effort = effortFor(cat, a.model, a.effort);
   const change = (model: string, k: string) => void patchWarRoom(() => ({
     agents: currentAgents().map(x => (x.id === a.id ? { id: x.id, model, effort: k, name: modelName(cat, model) } : { id: x.id })),
   }));

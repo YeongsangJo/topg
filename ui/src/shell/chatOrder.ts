@@ -11,10 +11,10 @@ export interface SideGroup {
   label: string;
   fixed: boolean;   // a fixed group's label goes through t()
   items: ChatListItem[];
-  origin?: string;  // chats imported from another AI (claude | codex | gemini): a folder that starts closed
+  origin?: string;  // chats imported from another AI (claude | codex | gemini | antigravity): a folder that starts closed
 }
 
-const ORIGINS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI' };
+const ORIGINS: Record<string, string> = { claude: 'Claude Chat', codex: 'Codex Chat', gemini: 'Gemini Chat', antigravity: 'Antigravity Chat' };
 
 export function sidebarGroups(
   list: ChatListItem[],
@@ -33,7 +33,7 @@ export function sidebarGroups(
   const head: Record<string, ChatListItem[]> = { 'War Rooms': [], Council: [], Coding: [] };
   const tail: Record<string, ChatListItem[]> = { Today: [], Past: [] };
   const projects = new Map<string, SideGroup>();
-  const from: Record<string, ChatListItem[]> = { claude: [], codex: [], gemini: [] };
+  const from: Record<string, ChatListItem[]> = { claude: [], codex: [], gemini: [], antigravity: [] };
   for (const it of rows) {
     if (it.origin && from[it.origin]) from[it.origin].push(it);   // until it is continued here
     else if (it.project) {

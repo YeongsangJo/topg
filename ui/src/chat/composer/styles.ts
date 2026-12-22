@@ -247,18 +247,12 @@ export const styles = stylex.create({
   plIcon: {
     width: 22,
     height: 22,
-    borderRadius: 6,
     flex: 'none',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
-    // Classic .pl-ic (CSS L186): a white tile with a 1 px inset ring; the logo is 62 % of the tile.
-    backgroundColor: 'var(--rise-logo-tile)',
-    boxShadow: 'inset 0 0 0 1px var(--rise-logo-ring)',
-    color: 'var(--rise-logo-ink)',
+    color: 'var(--color-text-secondary)',
   },
-  plImg: { width: 14, height: 14, display: 'block' },
   // Chips under the box.
   // Classic .dockbar: members (War Room) on the left; the model and permission chips are pushed to the right edge by
   // their wrapper's auto margin (classic .perm margin-left: auto), 6 px apart.

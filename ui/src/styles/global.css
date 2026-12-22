@@ -57,14 +57,14 @@ body {
 /* Menus (classic .menu, brain/topg/index.html L465-476). Hooks: components/Menu.tsx (rise-menu, rise-menu-row, rise-menu-danger,
    rise-menu-divider). Unlayered on purpose: Astryx's menu classes are precompiled into a layer above StyleX, so a StyleX
    override does not win there. The popover (the parent of .rise-menu) carries the classic pop shadow. */
-.rise-menu { --_dropdown-menu-radius: 12px; --_dropdown-menu-padding: 6px; }
+.rise-menu { --_dropdown-menu-radius: 12px; --_dropdown-menu-padding: 6px; scrollbar-width: thin; scrollbar-color: var(--color-border-emphasized, var(--color-border)) transparent; }
 .astryx-popover:has(> .rise-menu) {
   border-radius: 12px;
   box-shadow: 0 8px 30px light-dark(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.5)), 0 0 0 1px light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.06));
 }
 .rise-menu-row { min-height: 34px; padding-block: 6px; padding-inline: 10px; gap: 10px; border-radius: 8px; font-size: 13px; line-height: 1.6; }
 .rise-menu-row.rise-menu-danger, .rise-menu-row.rise-menu-danger * { color: var(--rise-danger); }
-.rise-menu-divider { margin: 6px 4px; border-top: 1px solid var(--color-border); }
+.rise-menu-divider { width: auto; margin: 6px 4px; border-top: 1px solid var(--color-border); }
 
 /* Folds (Astryx Collapsible): thinking, work summary, tool rows, login log (rise-fold) and sidebar groups (rise-fold-group).
    Astryx's trigger is 17 px primary text; classic folds are 14 px muted text that darkens on hover. */

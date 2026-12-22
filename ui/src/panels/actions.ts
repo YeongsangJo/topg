@@ -87,7 +87,7 @@ export function setNativePanel(tab: string, open: boolean): void {
 }
 
 // One side panel at a time, web (Files, Computer) or the Mac app's (browser, terminal): two at once leave the chat too narrow,
-// and under 900 px a web panel then covers the chat and its header buttons. The Mac app closes its panel if one is open
+// and under 900 px a web panel then covers the chat. The Mac app closes its panel if one is open
 // (asked every time: the page may not know, e.g. right after a reload). The Windows app has no such panels.
 function closeNative(): void {
   nativePanelClose();

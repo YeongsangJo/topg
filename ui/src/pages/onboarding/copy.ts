@@ -13,15 +13,15 @@ export interface ObBrain {
 export const OB_BRAINS: readonly ObBrain[] = [
   {
     id: 'claude', name: 'Claude', plan: 'Claude Pro · Max 구독', icon: 'icon_claude',
-    how: "아래 '로그인 페이지 열기'를 눌러 Claude에 로그인하고 승인하세요. 나온 코드를 복사해 아래 칸에 붙여 넣고 '연결'을 누르면 돼요.",
+    how: "브라우저에 열린 페이지에서 Claude에 로그인하고 승인하세요. 끝나면 저절로 이어져요.",
   },
   {
     id: 'gpt', name: 'ChatGPT', plan: 'ChatGPT Plus · Pro 구독', icon: 'icon_openai',
-    how: "아래 '로그인 페이지 열기'를 눌러 ChatGPT에 로그인하고 계속을 누르면 돼요. 브라우저가 'localhost'로 돌아오며 자동으로 마무리돼요.",
+    how: "브라우저에 열린 페이지에서 ChatGPT에 로그인하고 계속을 누르세요. 끝나면 저절로 이어져요.",
   },
   {
     id: 'gemini', name: 'Gemini', plan: 'Google AI Pro · Ultra 구독', icon: 'icon_gemini',
-    how: "'로그인 페이지 열기'를 눌러 Google에 로그인하세요. 나온 코드를 복사해 아래 칸에 붙여 넣고 '연결'을 누르세요 (60초 안에). 시간이 지나면 '처음부터'를 누르면 돼요.",
+    how: "브라우저에 열린 페이지에서 Google에 로그인하세요. 코드가 나오면 60초 안에 아래 칸에 붙여 넣고 '연결'을 누르세요.",
   },
 ];
 

@@ -19,7 +19,7 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { Menu } from '../../components/Menu';
 import { useModelCatalog } from '../../chat/composer/conversation';
 import { modelTree } from '../../chat/composer/Chips';
-import { brainOn, effortName, modelName } from '../../chat/composer/models';
+import { brainOn, effortFor, effortName, modelName, type ModelCatalog } from '../../chat/composer/models';
 import type { Settings } from '../../api/types';
 
 // Classic .perm.model (L276-280), .member chips (L270-273, 537), .add-agent (L274-275). Latin text in Porsche.
@@ -42,8 +42,6 @@ const local = stylex.create({
     width: 22, height: 22, borderRadius: '50%', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center',
     fontSize: 11, backgroundColor: 'transparent', color: 'var(--color-text-primary)',
   },
-  avatarClaude: { backgroundColor: 'var(--rise-av-claude-bg)', color: 'var(--rise-av-claude-ink)' },
-  avatarGpt: { backgroundColor: 'var(--rise-av-gpt-bg)', color: 'var(--rise-av-gpt-ink)' },
   mark: { width: 12, height: 12, display: 'flex' },
   remove: {
     width: 20, height: 20, flex: 'none', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -69,15 +67,15 @@ function brandOf(model: string, provider?: string): string {
   if (provider) return provider;
   return model.startsWith('gpt') ? 'gpt' : model.startsWith('gemini') ? 'gemini' : 'claude';
 }
-function Member({ agent, onRemove }: { agent: Agent; onRemove: () => void }) {
+function Member({ agent, cat, onRemove }: { agent: Agent; cat: ModelCatalog; onRemove: () => void }) {
   const brand = brandOf(agent.model);
   const mark = brand === 'gpt' ? 'icon_openai' : brand === 'gemini' ? 'icon_gemini' : 'icon_claude';
   return (
     <span {...stylex.props(local.chip)}>
-      <span {...stylex.props(local.avatar, brand === 'gpt' ? local.avatarGpt : brand === 'claude' && local.avatarClaude)} aria-hidden="true">
-        <span className="rise-icon" style={{ width: 12, height: 12 }} dangerouslySetInnerHTML={{ __html: ICONS[mark] ?? '' }} />
+      <span {...stylex.props(local.avatar)} aria-hidden="true">
+        <span className="rise-icon" style={{ width: 16, height: 16 }} dangerouslySetInnerHTML={{ __html: ICONS[mark] ?? '' }} />
       </span>
-      <span {...stylex.props(local.chipName, LANG === 'en' && local.letterEn)}>{agent.name} <small {...stylex.props(local.chipEffort)}>{effortName(agent.model, agent.effort)}</small></span>
+      <span {...stylex.props(local.chipName, LANG === 'en' && local.letterEn)}>{agent.name} <small {...stylex.props(local.chipEffort)}>{effortName(agent.model, effortFor(cat, agent.model, agent.effort))}</small></span>
       <IconButton variant="ghost" size="sm" label={`${agent.name} ${t('빼기')}`} icon={<Icon name="x" />} xstyle={local.remove} onClick={onRemove} />
     </span>
   );
@@ -120,7 +118,7 @@ function DefaultsForm({ data }: { data: Settings }) {
             items={modelTree(cat, chat.model || DEFAULT_MODEL, chat.effort, (model, effort) => setChat({ ...chat, model, effort }))}
             renderTrigger={p => (
               <Button {...p} variant="ghost" size="sm" label={modelName(cat, chat.model || DEFAULT_MODEL)} xstyle={[local.permModel, LANG === 'en' && local.letterEn]} style={pillFont}>
-                {modelName(cat, chat.model || DEFAULT_MODEL)} <small {...stylex.props(local.permSmall)}>{effortName(chat.model || DEFAULT_MODEL, chat.effort)}</small> ▾
+                {modelName(cat, chat.model || DEFAULT_MODEL)} <small {...stylex.props(local.permSmall)}>{effortName(chat.model || DEFAULT_MODEL, effortFor(cat, chat.model, chat.effort))}</small> ▾
               </Button>
             )}
           />
@@ -133,7 +131,7 @@ function DefaultsForm({ data }: { data: Settings }) {
         <Row label="War Room 멤버">
           <div {...stylex.props(local.members)}>
             {war.agents.map((a, i) => brainOn(cat, brandOf(a.model)) && (   // a disconnected brain's member waits until it is connected again
-              <Member key={`${a.model}-${i}`} agent={a} onRemove={() => setWar({ ...war, agents: war.agents.filter((_, j) => j !== i) })} />
+              <Member key={`${a.model}-${i}`} agent={a} cat={cat} onRemove={() => setWar({ ...war, agents: war.agents.filter((_, j) => j !== i) })} />
             ))}
             <Menu
               items={modelTree(cat, '', '', (model, effort) => setWar({ ...war, agents: [...war.agents, { model, effort, name: modelName(cat, model) }] }))}

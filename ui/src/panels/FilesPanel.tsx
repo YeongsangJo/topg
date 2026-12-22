@@ -21,7 +21,7 @@ const styles = stylex.create({
     // Classic .fpanel border-left (index.html L80). A box-shadow line, not a border: the Astryx reset layer sets every
     // border to 0 and beats StyleX border values on this element (see global.css note); box-shadow is not reset.
     '@media (min-width: 901px)': { boxShadow: 'inset 1px 0 0 var(--color-border)', maxWidth: 'calc(100vw - 360px)' },
-    '@media (max-width: 900px)': { position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, width: 'auto', maxWidth: 'none', minWidth: 0, zIndex: 60 },
+    '@media (max-width: 900px)': { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: 'auto', height: 'auto', maxWidth: 'none', minWidth: 0 },
   },
   hidden: { display: 'none' },
   frame: { width: '100%', height: '100%', borderWidth: 0, display: 'block' },

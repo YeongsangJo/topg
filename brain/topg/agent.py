@@ -1003,7 +1003,7 @@ async def run(history, session=None, conv="", voice=False, model=MODEL, who=None
     # Ultracode: Claude Code가 여러 에이전트(Workflow)로 가장 꼼꼼하게 일함. 고른 사람이 정한 것이라 Workflow·Task는 묻지 않고,
     # 그 안의 에이전트가 파일을 바꾸거나 명령을 돌릴 때는 여느 때처럼 승인을 받음. 안 되는 모델이면 가장 높은 단계(max)로
     ultra = effort == "ultracode" and model in ULTRACODE
-    effort = None if ultra else ("max" if effort == "ultracode" else effort)
+    effort = None if ultra or not effort else ("max" if effort == "ultracode" else effort)   # 빈 값: effort를 안 받는 모델
     team = ["Workflow", "Task"] if ultra else []
 
     async def queued(inp, tool_use_id, ctx):
@@ -1103,7 +1103,7 @@ async def run(history, session=None, conv="", voice=False, model=MODEL, who=None
 
 async def ask(prompt, model=MODEL, effort="low", timeout=120):
     """도구 없이 한 번 묻고 답 글만 (War Room 진행 판단). 2분 안에 답이 없으면 빈 글 (멈춘 채 '답하는 중'으로 남지 않게)."""
-    opts = ClaudeAgentOptions(model=model, effort=effort, system_prompt="", tools=[], max_turns=1, setting_sources=[])
+    opts = ClaudeAgentOptions(model=model, effort=effort or None, system_prompt="", tools=[], max_turns=1, setting_sources=[])
     out = ""
 
     async def go():

@@ -34,7 +34,7 @@ const s = stylex.create({
     backgroundColor: 'var(--color-background-surface)',
     zIndex: 25,
     '@media (min-width: 901px)': { boxShadow: 'inset 1px 0 0 var(--color-border)', maxWidth: 'calc(100vw - 360px)' },
-    '@media (max-width: 900px)': { position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, width: 'auto', maxWidth: 'none', minWidth: 0, zIndex: 60 },
+    '@media (max-width: 900px)': { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: 'auto', height: 'auto', maxWidth: 'none', minWidth: 0 },
   },
   hidden: { display: 'none' },
   head: { display: 'flex', flexDirection: 'column', gap: 8, paddingInline: 14, paddingBlock: 10, minWidth: 0 },

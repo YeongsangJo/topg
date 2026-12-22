@@ -659,10 +659,9 @@ async def settings_set(req: Request):
             d["chat"] = {**d["chat"], "model": ""}
     if d.get("subs") and d.get("brain") not in d["subs"]:  # 주 두뇌는 켠 두뇌 중 하나
         d["brain"] = d["subs"][0]
-    effort_ok = lambda e: e in agent.EFFORTS + agent.GPT_EFFORTS
     if isinstance(c := body.get("chat"), dict):
         d["chat"] = {"model": c["model"] if chats.valid_model(str(c.get("model") or "")) else "",
-                     "effort": c.get("effort") if effort_ok(c.get("effort")) else "medium", "full": bool(c.get("full"))}
+                     "effort": c["effort"] if chats.effort_known(str(c.get("model") or ""), c.get("effort")) else "medium", "full": bool(c.get("full"))}
     if isinstance(w := body.get("war"), dict):
         d["war"] = {"agents": [{"model": a["model"], "effort": a["effort"], "name": a["base"]} for a in chats.make_agents((w.get("agents") or [])[:8])],
                     "full": bool(w.get("full"))}
@@ -864,7 +863,7 @@ async def gemini_check():
 async def brain_status(bid):
     if bid in CLI and not clis.ready(CLI[bid]):   # 프로그램을 아직 안 받음: 띄우면 받기가 시작되므로 띄우지 않음.
         # 받는 중이면 지난번 연결 상태를 그대로 (로그인 정보는 전용 홈에 남아 있음), 아니면 연결 안 됨 (로그인 창에서 받음)
-        return {"id": bid, "name": BRAINS[bid]["name"], "loggedIn": bid in FETCHING and bid in agent.settings().get("subs", [])}
+        return {"id": bid, "name": BRAINS[bid]["name"], "loggedIn": bid in FETCHING and bool((d := agent.settings()).get("onboarded")) and bid in d.get("subs", [])}   # 첫 안내 중이면 아직 로그인 전
     if bid == "gemini":   # agy는 한 번에 하나 (chats.AGY). 답하는 중이면 연결된 것
         ok = bool(chats.GEMINI_RUNS[0]) or (await agy("models"))[0] == 0
         if ok and not GEMINI_CHECKED[0] and not chats.GEMINI_RUNS[0]:
@@ -986,6 +985,44 @@ async def win_login(ws, bid):
         await asyncio.to_thread(term.close)   # 로그인 중 창을 닫으면 그 로그인은 버림
         out.cancel()
         login_done(bid)
+
+
+PREPARING: dict = {}   # 두뇌 → 지금 받는 작업 (처음 쓰는 사람: 고르는 순간부터 받아 둠). FETCHING과 다름: 그쪽은 이미 연결해 둔 두뇌
+PREPARE_ERR: dict = {}
+
+
+async def prepare_cli(b):
+    PREPARE_ERR.pop(b, None)
+    try:
+        p = await asyncio.create_subprocess_exec(sys.executable, "-m", "topg.clis", "ensure", CLI[b], stdin=asyncio.subprocess.DEVNULL,
+                                                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+        _, err = await p.communicate()
+        if p.returncode:
+            PREPARE_ERR[b] = err.decode("utf-8", errors="replace").strip().splitlines()[-1][:300] if err.strip() else "failed"
+    except OSError as ex:
+        PREPARE_ERR[b] = str(ex)
+    finally:
+        PREPARING.pop(b, None)
+
+
+@app.get("/api/brains/{bid}/prepare")
+@app.post("/api/brains/{bid}/prepare")
+async def brain_prepare(bid: str, req: Request):
+    """로그인 프로그램이 준비됐는지와 받은 양. POST면 아직 없을 때 받기 시작함 (약 300MB라, 로그인을 누른 뒤에 받으면 1분쯤 빈 화면이었음).
+    opens: 로그인 프로그램이 브라우저 페이지를 스스로 여는지 (Docker 안에서는 못 엶)."""
+    if bid not in BRAINS:
+        raise HTTPException(404)
+    ready = bid not in CLI or clis.ready(CLI[bid])
+    if req.method == "POST" and not ready and bid not in PREPARING:
+        PREPARING[bid] = asyncio.create_task(prepare_cli(bid))
+    got = {}
+    if not ready:
+        try:
+            got = json.loads((clis.DIR / f".{CLI[bid]}.progress").read_text())
+        except (OSError, ValueError):
+            pass
+    return {"ready": ready, "busy": bid in PREPARING, "done": got.get("done") or 0, "total": got.get("total") or 0,
+            "error": "" if ready or bid in PREPARING else PREPARE_ERR.get(bid, ""), "opens": agent.NATIVE}
 
 
 @app.websocket("/api/brains/{bid}/login")
@@ -1336,7 +1373,7 @@ async def chat_rename(cid: str, req: Request):
     m = str(body.get("model") or "")
     if chats.valid_model(m):
         c.model = m  # GPT·Gemini 모델 목록은 각 공식 CLI가 알려 줌 (/api/models)
-    if body.get("effort") in (agent.GPT_EFFORTS if c.model.startswith("gpt-") else agent.EFFORTS):
+    if chats.effort_known(c.model, body.get("effort")):
         c.effort = body["effort"]
     if "project" in body:  # 대화를 프로젝트에 넣기 (빈 값 = 프로젝트 밖)
         pid = str(body.get("project") or "")

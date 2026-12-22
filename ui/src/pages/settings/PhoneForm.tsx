@@ -1,6 +1,7 @@
 // Phone section (classic phoneForm L1750-1827, phoneStatus 1766, phLogin 1799, phOff 1805, phSave 1809, phTest 1819).
 // Shared with package F: the onboarding phone step uses this with onboarding={true} and calls save() through the ref.
 // No timer: the Bland approval is picked up on window focus and by the "다시 확인" button (PARITY 4.6, E22).
+import { ServiceLogo } from '../../components/ServiceLogo';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { t, pick, pickf } from '../../i18n';
@@ -42,10 +43,9 @@ const styles = stylex.create({
   },
   optRow: { display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, textAlign: 'start', color: 'var(--color-text-primary)' },
   optImg: { width: 30, height: 30, borderRadius: 4, flex: 'none', objectFit: 'cover' },
-  optNone: { width: 30, height: 30, borderRadius: 4, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--rise-bubble)', color: 'var(--color-text-secondary)' },
-  // classic .pl-ic.bland: the red tile with the Bland mark filling it (34px)
-  optBland: { width: 34, height: 34, borderRadius: 6, flex: 'none', overflow: 'hidden', display: 'block', backgroundColor: 'var(--rise-logo-tile)', boxShadow: 'inset 0 0 0 1px var(--rise-logo-ring)' },
-  optBlandImg: { width: '100%', height: '100%', display: 'block' },
+  optNone: { width: 30, height: 30, borderRadius: 4, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-secondary)' },
+  // classic .pl-ic.bland: the Bland mark alone, no tile
+  optBland: { width: 30, height: 30, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' },
   optText: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' },
   optName: { fontFamily: porsche, fontSize: 14, fontWeight: 600, lineHeight: 1.7 },
   optDesc: { display: 'block', marginTop: 9.5, fontSize: 12.5, lineHeight: 1.4, color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' },
@@ -243,7 +243,7 @@ export const PhoneForm = forwardRef<PhoneFormHandle, PhoneFormProps>(function Ph
   };
 
   const optionIcon = (id: string) => {
-    if (id === 'bland') return <span {...stylex.props(styles.optBland)}><img src="/icons/bland.svg" alt="" {...stylex.props(styles.optBlandImg)} /></span>;
+    if (id === 'bland') return <span {...stylex.props(styles.optBland)}><ServiceLogo id="bland" size={26} /></span>;
     if (id === 'app') return <img src="/logo.png" alt="" {...stylex.props(styles.optImg)} />;
     return <span {...stylex.props(styles.optNone)} aria-hidden="true"><Icon name="x" /></span>;
   };

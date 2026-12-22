@@ -18,7 +18,7 @@ import { PluginCard } from '../plugins/PluginCard';
 import type { PluginInfo } from '../plugins/types';
 import { useBrains, refreshBrains, usePlugins, refreshAfterLogin, recheckGemini } from '../../state/resources';
 import { settings } from '../../state/settings';
-import { profilePhotoUrl, getInfo } from '../../api/endpoints';
+import { profilePhotoUrl, getInfo, prepareBrain } from '../../api/endpoints';
 import { useShellEvent } from '../../bridge/useShellEvent';
 import { LANG, pick, t } from '../../i18n';
 import { ImportPanel } from '../import/ImportPanel';
@@ -96,7 +96,10 @@ export function StepBody({ st }: { st: ObState }) {
 type Nav = (p: { back?: boolean; next: string; nextDisabled?: boolean }) => ReactNode;
 
 function Subs({ st, nav }: { st: ObState; nav: Nav }) {
-  const toggle = (id: string) => ob.set(s => ({ subs: s.subs.includes(id) ? s.subs.filter(x => x !== id) : [...s.subs, id] }));
+  const toggle = (id: string) => {
+    if (!st.preview && !st.subs.includes(id)) void prepareBrain(id).catch(() => undefined);   // picked: its sign-in program starts downloading now
+    ob.set(s => ({ subs: s.subs.includes(id) ? s.subs.filter(x => x !== id) : [...s.subs, id] }));
+  };
   return (
     <>
       <ObTitle>{t('쓰는 AI를 모두 고르세요.')}</ObTitle>

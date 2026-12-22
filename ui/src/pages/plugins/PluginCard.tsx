@@ -7,6 +7,7 @@ import { Card } from '@astryxdesign/core/Card';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Icon } from '../../components/Icon';
+import { ServiceLogo } from '../../components/ServiceLogo';
 import { t, pickf } from '../../i18n';
 import { LANG } from '../../config';
 import * as ep from '../../api/endpoints';
@@ -30,18 +31,13 @@ const s = stylex.create({
   logo: {
     width: 34,
     height: 34,
-    borderRadius: 6,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     flex: 'none',
-    overflow: 'hidden',
-    backgroundColor: 'var(--rise-logo-tile)',   // classic .pl-ic: white tile in both themes so the logos read
-    boxShadow: 'inset 0 0 0 1px var(--rise-logo-ring)',
-    color: 'var(--rise-logo-ink)',
+    color: 'var(--color-text-secondary)',
   },
-  logoImg: { width: '62%', height: '62%', objectFit: 'contain' },
-  logoFlat: { width: 32, height: 32, borderRadius: 8 },
+  logoFlat: { width: 32, height: 32 },
   card: {
     borderWidth: 1, borderStyle: 'solid', borderColor: 'var(--color-border)',
     borderRadius: 6,
@@ -109,7 +105,7 @@ const s = stylex.create({
 export function PluginLogo({ id, logo, flat }: { id: string; logo?: boolean; flat?: boolean }) {
   return (
     <span {...stylex.props(s.logo, flat && s.logoFlat)}>
-      {logo || PL_LOGOS.includes(id) ? <img src={`/icons/${id}.svg`} alt="" {...stylex.props(s.logoImg)} /> : <Icon name="plug" />}
+      {logo || PL_LOGOS.includes(id) ? <ServiceLogo id={id} size={26} /> : <Icon name="plug" />}
     </span>
   );
 }

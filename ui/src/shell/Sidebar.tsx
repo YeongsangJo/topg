@@ -14,7 +14,6 @@ import { Icon } from '../components/Icon';
 import { Button } from '@astryxdesign/core/Button';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
-import { Kbd } from '@astryxdesign/core/Kbd';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
@@ -169,10 +168,6 @@ const styles = stylex.create({
   rowBtnOn: { backgroundColor: 'var(--color-background-muted)', boxShadow: 'inset 3px 0 0 var(--hl, var(--color-text-primary))' },
   rowInner: { position: 'relative', display: 'flex', alignItems: 'center', gap: 10, width: '100%', minWidth: 0, paddingBlock: 8, paddingLeft: 10, paddingRight: 2 },
   rowLabel: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  kbd: { marginLeft: 'auto', fontSize: 12, color: 'var(--color-text-secondary)', flex: 'none', opacity: 0, fontFamily: 'ui-monospace, Menlo, monospace', lineHeight: 1.7 },
-  kbdShown: { opacity: 1 },
-  // The shortcut shows on hover, over the end of the row: hidden, it takes no room, so every row keeps the same letter size.
-  kbdOver: { position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', backgroundColor: 'var(--color-background-muted)' },
   list: { overflowY: 'auto', flex: 1, minHeight: 0, paddingTop: 6, paddingBottom: 16, paddingInline: 8 },
   // Classic .side h4: margin 16px 10px 4px (the list adds its own 8 px).
   groupHead: { marginTop: 16, marginBottom: 4, paddingInline: 10 },
@@ -256,21 +251,18 @@ const GEAR =
 // ---- components ----
 // Every row has the same letter size (owner rule, 2026-12-22): a label must fit 270 px as it is, so keep translations short.
 // on: the page this row opens is showing. Classic .side .row-btn.on: the list tint and a 3 px orange bar on the left.
-function ActionRow({ icon, label, hint, on, onClick }: { icon: string; label: string; hint?: string; on?: boolean; onClick: () => void }) {
-  const [hover, setHover] = useState(false);
+// Shortcuts are listed in Settings, not here: over a row they covered its name.
+function ActionRow({ icon, label, on, onClick }: { icon: string; label: string; on?: boolean; onClick: () => void }) {
   return (
     <Button
       label={label}
       variant="ghost"
       xstyle={on ? [styles.rowBtn, styles.rowBtnOn] : styles.rowBtn}
       onClick={onClick}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
     >
       <span {...stylex.props(styles.rowInner)}>
         <Icon name={icon} size={18} />
         <span {...stylex.props(styles.rowLabel, styles.latin, LANG === 'en' && styles.latinEn)}>{label}</span>
-        {hint ? <Kbd keys={hint} xstyle={[styles.kbd, styles.kbdOver, hover && styles.kbdShown]} /> : null}
       </span>
     </Button>
   );
@@ -413,8 +405,8 @@ export function Sidebar() {
           <ActionRow icon="newWar" label={t('War Room')} onClick={() => void startWarRoom()} />
           <ActionRow icon="council" label="Council" onClick={() => void startCouncil()} />
           <ActionRow icon="code" label={t('코딩')} onClick={() => void startCoding()} />
-          <ActionRow icon="newChat" label={t('새 대화')} hint={keyLabel('⌘⇧O')} onClick={newChat} />
-          <ActionRow icon="search" label={t('채팅 검색')} hint={keyLabel('⌘K')} onClick={openSearch} />
+          <ActionRow icon="newChat" label={t('새 대화')} onClick={newChat} />
+          <ActionRow icon="search" label={t('채팅 검색')} onClick={openSearch} />
           <ActionRow icon="projects" label={t('프로젝트')} on={page === 'projects'} onClick={() => { navigate('projects'); closeSideIfNarrow(); }} />
           <ActionRow icon="plugins" label={t('플러그인')} on={page === 'plugins'} onClick={() => { navigate('plugins'); closeSideIfNarrow(); }} />
           <ActionRow icon="clock" label={t('예약된 작업')} on={page === 'tasks'} onClick={() => { navigate('tasks'); closeSideIfNarrow(); }} />
@@ -457,9 +449,8 @@ function GroupBlock({
       className="rise-fold-group"
       trigger={(
         <span {...stylex.props(styles.groupTrigger, styles.latin, LANG === 'en' && styles.groupEn)}>
-          {group.origin && <span {...stylex.props(styles.groupIcon)}><Icon name={group.origin === 'codex' ? 'openai' : group.origin} size={12} /></span>}
+          {group.origin && <span {...stylex.props(styles.groupIcon)}><Icon name={group.origin === 'codex' ? 'openai' : group.origin === 'antigravity' ? 'gemini' : group.origin} size={12} /></span>}
           {group.fixed ? t(group.label) : group.label}
-          {group.origin && ` ${group.items.length}`}
         </span>
       )}
     >

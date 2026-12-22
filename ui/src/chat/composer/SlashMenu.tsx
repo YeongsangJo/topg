@@ -3,6 +3,7 @@
 import * as stylex from '@stylexjs/stylex';
 import { useEffect, useRef } from 'react';
 import { Icon } from '../../components/Icon';
+import { ServiceLogo } from '../../components/ServiceLogo';
 import { t } from '../../i18n';
 import { LOGO_IDS, type MentionRow } from './plugins';
 import type { SlashGroup, SlashRow } from './slash';
@@ -12,7 +13,7 @@ export function PluginIcon({ plugin }: { plugin: MentionRow }) {
   const logo = plugin.logo || LOGO_IDS.includes(plugin.id);
   return (
     <span {...stylex.props(styles.plIcon)}>
-      {logo ? <img src={`/icons/${plugin.id}.svg`} alt="" {...stylex.props(styles.plImg)} /> : <Icon name="plug" />}
+      {logo ? <ServiceLogo id={plugin.id} size={18} /> : <Icon name="plug" />}
     </span>
   );
 }

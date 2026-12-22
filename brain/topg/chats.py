@@ -63,11 +63,24 @@ def usable(m):
     return default_of(b) if LISTS[b] and m != "gemini" and m not in {i["model"] for i in LISTS[b]} else m
 
 
+def no_effort(model):
+    """effort를 안 받는 Claude 모델 (Haiku 4.5 등): 목록이 다른 모델의 effort는 알려 주는데 이 모델 것만 비어 있음.
+    모두 비어 있으면 Claude Code가 effort를 안 알려 주는 것이라 모르는 것으로 봄."""
+    lst = LISTS["claude"]
+    return any(m.get("efforts") for m in lst) and any(m["model"] == model and not m.get("efforts") for m in lst)
+
+
+def effort_known(model, effort):
+    """화면이 보낸 effort를 받아도 되는지: 아는 이름이거나, 이 계정의 목록이 그 모델에 된다고 알려 준 것."""
+    return bool(effort) and isinstance(effort, str) and not no_effort(model) and (
+        effort in (agent.GPT_EFFORTS if brand(model) == "gpt" else agent.EFFORTS) or effort in efforts_of(model)[0])
+
+
 def efforts_of(model):
     """(그 모델이 받는 effort 목록, 기본 effort). 목록을 모르면 ([], 기본). Gemini는 생각 단계가 모델 이름에 들어 있어 effort가 없음."""
     b = brand(model)
     m = next((x for x in LISTS[b] if x["model"] == model), None)
-    if b == "gemini":
+    if b == "gemini" or no_effort(model):
         return [], ""
     if b == "gpt":
         ok = [e if isinstance(e, str) else e.get("reasoningEffort") for e in (m or {}).get("supportedReasoningEfforts") or []]
@@ -87,7 +100,7 @@ async def fit(model, effort):
     if model not in {m["model"] for m in lst} and (lst or brand(model) != b or not model):
         model = default_of(b)   # 목록을 못 받았으면 고른 모델을 그대로 써 봄
     ok, dflt = efforts_of(model)
-    if b == "gemini" or (b == "gpt" and not ok):
+    if b == "gemini" or (b == "gpt" and not ok) or no_effort(model):
         return model, ""   # 모르는 effort를 넘기지 않음 (CLI가 정함)
     if not ok:
         return model, effort or dflt
@@ -118,7 +131,7 @@ class Sub:
 def main_brain():
     """새 대화의 기본 모델·effort: 설정 › 기본값에서 고른 모델, 없으면 주 두뇌의 기본. 연결된 두뇌만."""
     if (c := agent.settings().get("chat") or {}).get("model") and brand(c["model"]) in connected():
-        return c["model"], c.get("effort") or "medium"
+        return c["model"], "" if no_effort(c["model"]) else c.get("effort") or "medium"
     m = default_of(main_brand())
     return m, efforts_of(m)[1]
 
@@ -184,7 +197,7 @@ class Chat:
                 a.update(model=m, base=NAMES.get(m, m), name=NAMES.get(m, m))
         return {"messages": self.messages, "running": self.running, "events": self.events if self.running else [],
                 "kind": self.kind, "agents": self.agents, "full": self.id in agent.FULL, "title": self.title,
-                "model": usable(self.model) if self.model else main_brain()[0], "effort": self.effort or main_brain()[1],
+                "model": usable(self.model) if self.model else main_brain()[0], "effort": "" if self.model and no_effort(usable(self.model)) else self.effort or main_brain()[1],
                 "project": self.project, "projectName": projects.name(self.project), "queue": self.queue, "queuePaused": self.paused,
                 **({"origin": self.origin} if self.origin else {})}
 
@@ -331,7 +344,7 @@ def make_agents(models):
             m, x = usable(m), {**x, "name": ""}
         known = NAMES.get(m) or next((c["name"] for c in CATALOG if c["model"] == m), None)
         base = known or str(x.get("name") or "").strip()[:40] or m
-        effort = x.get("effort") if x.get("effort") in agent.EFFORTS + agent.GPT_EFFORTS else "medium"
+        effort = "" if no_effort(m) else x["effort"] if effort_known(m, x.get("effort")) else "medium"
         n = sum(a["model"] == m for a in out)
         out.append({"provider": prov, "model": m, "base": base, "effort": effort, "id": uuid.uuid4().hex[:8],
                     "name": base + (f" ({n + 1})" if n else "")})

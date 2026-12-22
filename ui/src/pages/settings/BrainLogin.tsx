@@ -1,13 +1,16 @@
 // The in-page login terminal for one brain (classic brainLogin L1658-1697). Shared with package F (onboarding).
 // It opens WebSocket /api/brains/<id>/login (the brain runs the official CLI login there). Server bytes are shown
-// as text; the client sends {cols, rows} once, and {input} for the code. No timers: the socket close is the signal.
+// as text; the client sends {cols, rows} once, and {input} for the code. The socket close is the signal that it ended.
+// States: getting the program ready (first time only, a progress bar) → opening → the page is open: the program opens it in the
+// browser itself, once, and goes on when the user has signed in; the button here only opens it again → ended: Restart.
 import { useEffect, useRef, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
-import { t, pickf } from '../../i18n';
-import { getBrains } from '../../api/endpoints';
+import { ProgressBar } from '@astryxdesign/core/ProgressBar';
+import { t, pick, pickf } from '../../i18n';
+import { getBrains, getPrepare, prepareBrain, type BrainPrepare } from '../../api/endpoints';
 import { showToast } from '../../components/Toast';
 
 const styles = stylex.create({
@@ -32,18 +35,37 @@ export interface BrainLoginProps {
 }
 
 export function BrainLogin({ brainId, name, onDone }: BrainLoginProps) {
-  const needsCode = brainId !== 'gpt';   // Claude and Gemini show a code to paste; ChatGPT finishes in the browser
+  const [again, setAgain] = useState(false);   // the page was opened by the button: that Claude page ends with a code
+  const [prep, setPrep] = useState<BrainPrepare | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [url, setUrl] = useState('');
   const [log, setLog] = useState('');
   const [state, setState] = useState('');
   const [closed, setClosed] = useState(false);
   const [code, setCode] = useState('');
+  const ready = !!prep?.ready, opens = prep?.opens !== false;
+  const needsCode = brainId === 'gemini' || (brainId === 'claude' && (again || !opens));   // ChatGPT, and the page Claude opened itself, finish in the browser
   const socket = useRef<WebSocket | null>(null);
   const done = useRef(onDone);
   done.current = onDone;
 
+  // The sign-in program: started downloading when the brain was picked; whatever is left is shown here.
   useEffect(() => {
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = (p: Promise<BrainPrepare>) => p.then(x => {
+      if (!live) return;
+      setPrep(x);
+      if (!x.ready && !x.error) timer = setTimeout(() => look(getPrepare(brainId)), 500);
+    }).catch(e => { if (live) setPrep({ ready: false, busy: false, done: 0, total: 0, opens: true, error: e instanceof Error ? e.message : String(e) }); });
+    setPrep(null);
+    void look(prepareBrain(brainId));
+    return () => { live = false; clearTimeout(timer); };
+  }, [brainId, attempt]);
+
+  useEffect(() => {
+    if (!ready) return;
+    setAgain(false);
     setUrl('');
     setLog('');
     setState('');
@@ -82,7 +104,7 @@ export function BrainLogin({ brainId, name, onDone }: BrainLoginProps) {
       ws.close();
       if (socket.current === ws) socket.current = null;
     };
-  }, [brainId, attempt, name]);
+  }, [brainId, attempt, name, ready]);
 
   const sendCode = () => {
     const c = code.trim();
@@ -93,18 +115,36 @@ export function BrainLogin({ brainId, name, onDone }: BrainLoginProps) {
     setCode('');
   };
 
+  if (!ready) {
+    const pct = prep?.total ? Math.floor(prep.done / prep.total * 100) : 0;
+    return (
+      <div {...stylex.props(styles.box)}>
+        {prep?.error ? (
+          <>
+            <p {...stylex.props(styles.state)}>{pickf('{name} 준비 실패: {why}', 'Could not get {name} ready: {why}', { name, why: prep.error })}</p>
+            <div {...stylex.props(styles.row)}><Button variant="secondary" size="sm" label={t('다시 시도')} onClick={() => setAttempt(a => a + 1)} /></div>
+          </>
+        ) : (
+          <>
+            <ProgressBar label={pickf('{name} 준비하는 중 (처음 한 번만)', 'Getting {name} ready (first time only)', { name })} value={pct} max={100} />
+            <p {...stylex.props(styles.state)}>{prep?.total ? `${pct}% · ${Math.round(prep.done / 1e6)} / ${Math.round(prep.total / 1e6)} MB` : '…'}</p>
+          </>
+        )}
+      </div>
+    );
+  }
+  const openPage = () => {
+    window.open(url, '_blank', 'noopener');
+    setAgain(true);
+    setState(brainId === 'gpt' ? t('브라우저에서 로그인한 뒤 계속을 누르면 돼요') : t('받은 코드를 아래에 붙여 넣으세요'));
+  };
   return (
     <div {...stylex.props(styles.box)}>
       {!closed && (
         <div {...stylex.props(styles.row)}>
-          {url ? (
-            <Button variant="primary" size="sm" label={t('로그인 페이지 열기')} onClick={() => {
-              window.open(url, '_blank', 'noopener');
-              setState(t(needsCode ? '받은 코드를 아래에 붙여 넣으세요' : '브라우저에서 로그인한 뒤 계속을 누르면 돼요'));
-            }} />
-          ) : (
-            <Button variant="secondary" size="sm" label={t('로그인 페이지 준비 중…')} isDisabled onClick={() => undefined} />
-          )}
+          {opens && <span {...stylex.props(styles.state)}>{url ? pick('브라우저에 로그인 페이지를 열었어요', 'The sign-in page opened in your browser') : pick('로그인 페이지를 여는 중', 'Opening the sign-in page')}</span>}
+          {url && <Button variant={opens ? 'secondary' : 'primary'} size="sm" label={opens ? pick('안 열렸으면 다시 열기', 'No page? Open it again') : t('로그인 페이지 열기')} onClick={openPage} />}
+          {!url && !opens && <Button variant="secondary" size="sm" label={t('로그인 페이지 준비 중…')} isDisabled onClick={() => undefined} />}
         </div>
       )}
       {closed && (

@@ -98,7 +98,7 @@ export const EN: Readonly<Record<string, string>> = {
  "줄 바꿈": "New line",
  "누른 채 말하기": "Push to talk",
  "두뇌": "Brain",
- "기억(볼트)": "Memory (vault)",
+ "기억": "Memory",
  "대화 기록": "Chat history",
  "화면": "Client",
  "RISE Mac 앱": "RISE Mac app",

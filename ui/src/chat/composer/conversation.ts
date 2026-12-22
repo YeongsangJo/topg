@@ -8,7 +8,7 @@ import type { ChatKind, Settings } from '../../api/types';
 import { useAgents, useBrains, useModels } from '../../state/resources';
 import { showToast } from '../../components/Toast';
 import { t } from '../../i18n';
-import { DEFAULT_MODEL, brainOn, brandOf, defaultEffort, effortsOf, type AgentEntry, type ClaudeModel, type CodexModel, type GeminiModel, type ModelCatalog, type BrainEntry } from './models';
+import { DEFAULT_MODEL, brainOn, brandOf, effortFor, type AgentEntry, type ClaudeModel, type CodexModel, type GeminiModel, type ModelCatalog, type BrainEntry } from './models';
 
 export interface Conversation {
   id: string;
@@ -28,8 +28,7 @@ export function conversationOf(c: ChatState, id: string, s: Settings | null, cat
   const own = !!c.model && brainOn(cat, brandOf(c.model));
   const model = (own ? c.model : '') || s?.defaultModel || DEFAULT_MODEL;
   const asked = (own && c.effort) || (fresh || !own ? s?.chat?.effort : '') || '';
-  const ok = effortsOf(cat, model);   // only what this account's model accepts (the brain checks again when it runs)
-  const effort = asked && (!ok.length || ok.includes(asked)) ? asked : defaultEffort(cat, model);
+  const effort = effortFor(cat, model, asked);   // only what this account's model accepts (the brain checks again when it runs)
   return { id, kind: c.kind, model, effort, full: fresh ? !!s?.chat?.full : c.full, fresh };
 }
 

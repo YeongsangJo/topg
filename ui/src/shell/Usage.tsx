@@ -165,7 +165,7 @@ const styles = stylex.create({
   svcFirst: { paddingTop: 0, borderTop: 0 },
   name: { display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, marginBottom: 8, fontFamily: DISPLAY },
   small: { marginLeft: 'auto', fontWeight: 400, fontSize: '0.8333em', color: 'var(--color-text-secondary)', fontFamily: 'inherit' },
-  // Classic .avatar (CSS L262-266): a 20 px tile with the company mark in it, tinted per company.
+  // Classic .avatar (CSS L262-266): the company mark alone.
   avatar: {
     width: 20,
     height: 20,
@@ -174,10 +174,7 @@ const styles = stylex.create({
     alignItems: 'center',
     justifyContent: 'center',
     flex: 'none',
-    color: 'var(--rise-av-claude-ink)',
-    backgroundColor: 'var(--rise-av-claude-bg)',
   },
-  avatarGpt: { color: 'var(--rise-av-gpt-ink)', backgroundColor: 'var(--rise-av-gpt-bg)' },
   row: { marginBlock: '6px 2px' },
   rowTop: { display: 'flex', justifyContent: 'space-between', gap: 8 },
   rowLabel: { fontWeight: 500 },
@@ -246,7 +243,7 @@ export function UsagePopover() {
 
       <div {...stylex.props(styles.svc, styles.svcFirst)}>
         <div {...stylex.props(styles.name)}>
-          <span {...stylex.props(styles.avatar)}><Icon name="claude" size={12} /></span>
+          <span {...stylex.props(styles.avatar)}><Icon name="claude" size={16} /></span>
           Claude
           {claude?.at ? <span {...stylex.props(styles.small)}>{pickf('{ago} 기준', 'as of {ago}', { ago: agoText(claude.at) })}</span> : null}
         </div>
@@ -264,7 +261,7 @@ export function UsagePopover() {
 
       <div {...stylex.props(styles.svc)}>
         <div {...stylex.props(styles.name)}>
-          <span {...stylex.props(styles.avatar, styles.avatarGpt)}><Icon name="openai" size={12} /></span>
+          <span {...stylex.props(styles.avatar)}><Icon name="openai" size={16} /></span>
           Codex
           {plan ? <span {...stylex.props(styles.small)}>{`ChatGPT ${plan}`}</span> : null}
         </div>

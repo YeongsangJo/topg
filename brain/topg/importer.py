@@ -1,17 +1,17 @@
-"""다른 AI에서 가져오기: 이 컴퓨터의 Claude Code · Codex · Gemini CLI가 남긴 대화와 설정을 읽어 옴.
+"""다른 AI에서 가져오기: 이 컴퓨터의 Claude Code · Codex · Gemini CLI · Antigravity가 남긴 대화와 설정을 읽어 옴.
 원본은 읽기만 하고 고치지 않음. 읽는 곳은 아래 정해진 폴더뿐 (화면이 경로를 넘길 수 없음).
 가져오지 않는 것: 로그인·API 키, 훅, 권한 허용 설정 (다른 프로그램의 권한을 그대로 옮기면 묻지 않고 실행하는 것이 생김).
 
   scan()  대화 목록과 설정을 찾음 (대화 파일을 끝까지 한 번 읽음: 7GB에 10초쯤). 결과는 STATE에
   run()   고른 것을 가져옴. 같은 대화는 id가 늘 같아서 다시 가져와도 겹치지 않음"""
-import json, os, re, shutil, threading, time, tomllib, uuid
+import json, os, re, shutil, sqlite3, tempfile, threading, time, tomllib, urllib.parse, urllib.request, uuid
 from datetime import datetime
 from pathlib import Path
 
 from topg import agent, chats, plugins, projects
 
 HOME = agent.HOME
-SOURCES = {"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI"}
+SOURCES = {"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "antigravity": "Antigravity"}
 NS = uuid.UUID("6f1d7c1e-3f0b-4a43-9a52-70b6d5a3c9aa")
 STATE = {"phase": "idle"}   # idle | scan | ready | import | done | error (화면이 이것을 보고 그림)
 LOCK = threading.Lock()
@@ -161,12 +161,92 @@ def read_gemini(f):
     return t
 
 
-READ = {"claude": read_claude, "codex": read_codex, "gemini": read_gemini}
+def wire(b):
+    """protobuf 한 덩어리의 (칸 번호, 값)들. 설명서(.proto) 없이 읽음: 글과 덩어리는 bytes, 수는 int."""
+    i, out = 0, []
+
+    def number(i):
+        r = s = 0
+        while i < len(b) and s < 64:
+            r |= (b[i] & 127) << s
+            i, s = i + 1, s + 7
+            if b[i - 1] < 128:
+                return r, i
+        raise ValueError("protobuf")
+    while i < len(b):
+        k, i = number(i)
+        if k & 7 == 0:
+            v, i = number(i)
+        elif k & 7 in (1, 5):
+            n = 8 if k & 7 == 1 else 4
+            v, i = b[i:i + n], i + n
+        elif k & 7 == 2:
+            n, i = number(i)
+            v, i = b[i:i + n], i + n
+        else:
+            raise ValueError("protobuf")
+        if i > len(b):
+            raise ValueError("protobuf")
+        out.append((k >> 3, v))
+    return out
+
+
+def dig(b, *path):
+    """칸을 따라 들어간 첫 값 (없으면 None)."""
+    for f in path:
+        b = next((v for g, v in wire(b) if g == f), None) if isinstance(b, bytes) else None
+    return b
+
+
+def open_copy(f, folder):
+    """Antigravity가 켜져 있어도 되게 사본을 떠서 엶 (원본 폴더에는 아무 파일도 만들지 않음. -wal: 아직 합쳐지지 않은 최근 내용)."""
+    for g in (f, f.with_name(f.name + "-wal")):
+        if g.exists():
+            shutil.copy2(g, folder)
+    return sqlite3.connect(Path(folder) / f.name)
+
+
+def read_antigravity(f):
+    """대화 하나가 SQLite 파일 하나: steps의 step_type 14 = 사용자(19.2), 15 = 답(20.1), 5.1.1 = 시각(초). (Antigravity 1.x, 2026-12-22 확인)"""
+    t = Talk()
+    t.sid = f.stem
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        c = open_copy(f, d)
+        try:
+            for kind, b in c.execute("select step_type, step_payload from steps where step_type in (14, 15) order by idx"):
+                body = dig(b, 19, 2) if kind == 14 else dig(b, 20, 1)
+                if isinstance(body, bytes) and body.strip():
+                    at = dig(b, 5, 1, 1)
+                    if isinstance(at, int):
+                        t.first, t.at = t.first or at, max(t.at, at)
+                    (t.user if kind == 14 else t.answer)(body.decode("utf-8", errors="replace"))
+        finally:
+            c.close()
+        s = f.parent.parent / "conversation_summaries.db"
+        if s.is_file():
+            c = open_copy(s, d)
+            try:
+                r = c.execute("select title, workspace_uris, parent_conversation_id from conversation_summaries where conversation_id = ?", (f.stem,)).fetchone()
+            except sqlite3.Error:   # 제목은 없어도 됨
+                r = None
+            finally:
+                c.close()
+            if r:
+                if r[2]:   # 에이전트가 부른 에이전트
+                    return None
+                t.title = str(r[0] or "")
+                uri = next(iter(re.findall(r'"(file://[^"]+)"', str(r[1] or ""))), "")
+                t.cwd = urllib.request.url2pathname(urllib.parse.urlparse(uri).path) if uri else ""
+    return t
+
+
+READ = {"claude": read_claude, "codex": read_codex, "gemini": read_gemini, "antigravity": read_antigravity}
 
 
 def files():
     out = [("claude", f) for f in (HOME / ".claude/projects").glob("*/*.jsonl") if not f.name.startswith("agent-")]
     out += [("codex", f) for d in ("sessions", "archived_sessions") for f in (HOME / ".codex" / d).rglob("*.jsonl")]
+    out += [("antigravity", f) for f in (HOME / ".gemini").glob("antigravity*/conversations/*.db")]
     return out + [("gemini", f) for f in (HOME / ".gemini/tmp").glob("*/chats/*.json*") if f.suffix in (".json", ".jsonl")]
 
 

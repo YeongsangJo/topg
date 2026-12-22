@@ -27,10 +27,8 @@ const s = stylex.create({
     fontSize: 12,
     fontWeight: 700,
     overflow: 'hidden',
-    backgroundColor: 'var(--color-background-muted)',
-    color: 'var(--color-text-primary)',
+    color: 'var(--color-text-primary)',   // the mark alone, nothing behind it (owner rule, 2026-12-22)
   },
-  avatarGpt: { backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' },
   avatarImg: { objectFit: 'cover' },
   note: { color: 'var(--color-text-secondary)', fontSize: 13 },
   thinking: { display: 'flex', alignItems: 'center', gap: 10, color: 'var(--color-text-secondary)', fontSize: 15 },
@@ -47,13 +45,13 @@ const s = stylex.create({
   },
 });
 
-// Avatar: RISE logo, or the provider mark. Provider tints are theme tokens (classic used brand hex values).
+// Avatar: RISE logo, or the provider mark. The mark stands alone, in the text colour.
 export function Avatar({ provider }: { provider: string }) {
   if (provider === 'rise') return <img src="/logo.png" alt="" {...stylex.props(s.avatar, s.avatarImg)} />;
   const icon = provider === 'gpt' ? 'openai' : provider === 'gemini' ? 'gemini' : 'claude';
   return (
-    <span {...stylex.props(s.avatar, provider === 'gpt' && s.avatarGpt)}>
-      <Icon name={`icon_${icon}`} size={14} />
+    <span {...stylex.props(s.avatar)}>
+      <Icon name={`icon_${icon}`} size={18} />
     </span>
   );
 }

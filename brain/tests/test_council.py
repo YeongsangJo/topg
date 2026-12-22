@@ -58,6 +58,7 @@ async def fake_ask(prompt, model="", effort="", timeout=0):
 async def fake_fit(m, e):
     return m, e
 
+real_fit = chats.fit   # test_efforts가 진짜를 봄
 agent.run, agent.ask, chats.fit, chats.connected = fake_run, fake_ask, fake_fit, lambda: ["claude", "gpt"]
 chats.main_brain = lambda: (OPUS, "medium")
 agent.log_turn = lambda q, a: LOGGED.append(q)
@@ -214,6 +215,27 @@ async def test_members():
     d = (await app.chat_rename(cid, Req({"agents": [{"id": a[0]["id"], "model": "gpt-6", "effort": "low", "name": "GPT-6"}, {"id": a[1]["id"]}]})))["agents"]
     assert [(x["name"], x["provider"]) for x in d] == [("GPT-6", "gpt"), ("Claude Opus 5.5", "claude")], d
     assert len((await app.chat_rename(cid, Req({"agents": [{"model": OPUS}] * 12})))["agents"]) == 8
+
+
+async def test_efforts():
+    """effort를 안 받는 모델(Haiku 4.5)에는 effort를 붙이지 않고, 계정 목록이 새로 알려 준 effort는 받음."""
+    H, old = "claude-haiku-4-5", dict(chats.LISTS)
+    old_models, old_on = app.brain_models, chats.connected
+    chats.LISTS.update(claude=[{"model": OPUS, "efforts": ["low", "medium", "high"]}, {"model": H, "efforts": []}],
+                       gpt=[{"model": "gpt-9", "supportedReasoningEfforts": ["low", "persistent"], "defaultReasoningEffort": "low"}])
+    async def lists(b, fresh=False):
+        return chats.LISTS[b]
+    app.brain_models, chats.connected = lists, lambda: ["claude", "gpt"]
+    try:
+        assert await real_fit(H, "high") == (H, "") and await real_fit(OPUS, "high") == (OPUS, "high")
+        assert await real_fit("gpt-9", "persistent") == ("gpt-9", "persistent")
+        a = chats.make_agents([{"model": H, "effort": "max"}, {"model": "gpt-9", "effort": "persistent"}, {"model": OPUS, "effort": 'x"y'}])
+        assert [x["effort"] for x in a] == ["", "persistent", "medium"], a
+        chats.LISTS["claude"] = [{"model": OPUS, "efforts": []}, {"model": H, "efforts": []}]   # 아무 모델도 안 알려 줌: 모르는 것
+        assert not chats.no_effort(H) and await real_fit(H, "high") == (H, "high")
+    finally:
+        chats.LISTS.update(old)
+        app.brain_models, chats.connected = old_models, old_on
 
 
 async def main():

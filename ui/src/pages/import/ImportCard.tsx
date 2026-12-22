@@ -32,7 +32,7 @@ export function ImportCard() {
     <>
       <Card>
         {st.available && (
-          <Row label={pick('다른 AI에서 가져오기', 'Import from other AIs')} small="Claude Code · Codex · Gemini CLI">
+          <Row label={pick('다른 AI에서 가져오기', 'Import from other AIs')} small="Claude Code · Codex · Gemini CLI · Antigravity">
             <RowButton variant="secondary" label={pick('가져오기', 'Import')} onClick={() => setOpen(true)} />
           </Row>
         )}

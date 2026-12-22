@@ -377,4 +377,7 @@ export const EN_EXTRA: Readonly<Record<string, string>> = {
   "Google 클라이언트 파일이 아니에요": "That isn't a Google client file",
   "비서에게 묻기": "Ask the assistant",
   "앱 다시 넣기": "Re-enter app",
+  "브라우저에 열린 페이지에서 Claude에 로그인하고 승인하세요. 끝나면 저절로 이어져요.": "Sign in to Claude on the page that opened in your browser and approve. It goes on by itself.",
+  "브라우저에 열린 페이지에서 ChatGPT에 로그인하고 계속을 누르세요. 끝나면 저절로 이어져요.": "Sign in to ChatGPT on the page that opened in your browser and press Continue. It goes on by itself.",
+  "브라우저에 열린 페이지에서 Google에 로그인하세요. 코드가 나오면 60초 안에 아래 칸에 붙여 넣고 '연결'을 누르세요.": "Sign in to Google on the page that opened in your browser. If it shows a code, paste it below within 60 seconds and press Connect.",
 };

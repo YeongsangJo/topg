@@ -42,6 +42,10 @@ export const getAgents = () => api.get<Array<{ provider: string; model: string; 
 export const getModels = (fresh = false) => api.get<{ claude?: Array<{ model: string }>; gpt?: Array<{ model: string; name?: string }>; gemini?: Array<{ model: string; name?: string }> }>(`/api/models${fresh ? '?fresh=1' : ''}`);
 export const getSkills = () => api.get<SkillItem[]>('/api/skills');
 export const getBrains = (check = '') => api.get<Array<{ id: string; name: string; loggedIn: boolean; verify?: string; [k: string]: unknown }>>(`/api/brains${check ? `?check=${check}` : ''}`);
+// The official sign-in program: downloaded once (about 300 MB). POST starts it, GET tells how far it is.
+export interface BrainPrepare { ready: boolean; busy: boolean; done: number; total: number; error: string; opens: boolean }
+export const prepareBrain = (id: string) => api.post<BrainPrepare>(`/api/brains/${id}/prepare`);
+export const getPrepare = (id: string) => api.get<BrainPrepare>(`/api/brains/${id}/prepare`);
 export const profilePhotoUrl = (v: number) => `/api/profile-photo?v=${v}`;
 export const uploadProfilePhoto = (blob: Blob) => api.post<{ photo: number }>('/api/profile-photo', undefined, { raw: blob, rise: true, headers: { 'Content-Type': 'image/jpeg' } });
 export const removeProfilePhoto = () => api.del<unknown>('/api/profile-photo');

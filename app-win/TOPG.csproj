@@ -12,7 +12,7 @@
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationIcon>topg.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.7</Version>
+    <Version>1.0.8</Version>
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>

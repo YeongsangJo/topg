@@ -68,7 +68,8 @@ export function obSteps(s: ObState): ObStep[] {
     ...(s.place || s.step === 'place' ? ['place' as const] : []),
     'subs',
     ...(s.subs.length > 1 ? ['main' as const] : []),
-    'login', 'me', 'photo', 'agent', 'import', 'tools', 'obsidian', 'phone',
+    'me', 'photo', 'agent', 'login', 'import',   // sign in after the short questions: the sign-in program downloads meanwhile
+    'tools', 'obsidian', 'phone',
     ...(hasMacStep ? ['mac' as const] : []),
     'done',
   ];

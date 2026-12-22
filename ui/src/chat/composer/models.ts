@@ -43,7 +43,7 @@ export const brandOf = (model?: string): Brand =>
 
 // Shown through t(): Korean keeps the English names (as Codex's Korean does); other languages use Codex's own labels.
 export const effortName = (model: string | undefined, key: string): string =>
-  t(EFFORT_NAMES[brandOf(model)][key] ?? key);
+  t(EFFORT_NAMES[brandOf(model)][key] ?? key.charAt(0).toUpperCase() + key.slice(1));
 
 const gptOf = (cat: ModelCatalog, model: string) => cat.gpt.find(x => x.model === model);
 
@@ -63,6 +63,8 @@ export function effortsOf(cat: ModelCatalog, model?: string): string[] {
   if (b === 'gemini') return [];
   const m = model || DEFAULT_MODEL;
   const own = cat.claude.find(k => k.model === m)?.efforts;
+  // An empty list means this model takes none (Haiku 4.5), unless no model reports any (then Claude Code does not say).
+  if (own && !own.length && cat.claude.some(k => k.efforts?.length)) return [];
   return [...(own?.length ? own : CLAUDE_EFFORTS), ...(ULTRACODE_MODELS.includes(m) ? ['ultracode'] : [])];
 }
 
@@ -70,8 +72,17 @@ export function effortsOf(cat: ModelCatalog, model?: string): string[] {
 export function defaultEffort(cat: ModelCatalog, model?: string): string {
   if (brandOf(model) === 'gpt') return gptOf(cat, model!)?.defaultReasoningEffort || 'medium';
   if (brandOf(model) === 'gemini') return '';
+  if (!effortsOf(cat, model).length) return '';
   if (model?.startsWith('claude-fable')) return 'high';
   return 'medium';
+}
+
+// The effort to show and use: none for a model that takes none (Gemini has it in the model name), else the chosen one if
+// the model accepts it. A GPT list that did not load keeps the choice.
+export function effortFor(cat: ModelCatalog, model: string | undefined, asked?: string): string {
+  const ok = effortsOf(cat, model);
+  if (!ok.length && brandOf(model) !== 'gpt') return '';
+  return asked && (!ok.length || ok.includes(asked)) ? asked : defaultEffort(cat, model);
 }
 
 // Brains that are not logged in are hidden. An empty list means every brain is shown (classic brainOn).

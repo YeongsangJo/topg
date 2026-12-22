@@ -242,7 +242,7 @@ async def check(question, good, draft, m, e):
            + agent.lang_note())
     try:
         if chats.brand(m) == "claude":
-            raw = await agent.ask(ask, model=m, effort="low", timeout=300)
+            raw = await agent.ask(ask, model=m, effort="" if chats.no_effort(m) else "low", timeout=300)
         else:
             raw, err = await chats.cli_ask(chats.brand(m), ask, m, e, look=True)
             raw = "" if err else raw
