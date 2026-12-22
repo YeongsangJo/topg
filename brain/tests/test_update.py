@@ -128,6 +128,39 @@ def test_ultracode():
     assert ok == ["claude-opus-5-5", "claude-opus-5-6", "claude-opus-6", "claude-sonnet-5-6", "claude-fable-5-2"], ok
 
 
+def test_swap():
+    """설치 스크립트가 앱 → 두뇌 → 스크립트로, 곧 업데이트 버튼으로 돌 때: 자기를 띄운 옛 앱과 두뇌를 닫고 새 앱을 엶 (1.0.9에서 옛 앱이 남았음)."""
+    if sys.platform != "darwin":
+        return
+    import shutil, signal, subprocess, time
+    h = Path(tempfile.mkdtemp(prefix="topg-swap-")).resolve(); old, new = h / "Applications/TOP G.app/Contents", h / "dl/TOP G-Mac/TOP G.app/Contents"
+    script = h / "dl/TOP G-Mac/install.sh"
+    for c, v in ((old, "old"), (new, "new")):
+        (c / "MacOS").mkdir(parents=True); (c / "Resources/runtime/bin").mkdir(parents=True); (c / "Resources/marker").write_text(v); (c / "Resources/runtime/VERSIONS").write_text("")
+        (c / "MacOS/TOPG").write_text(f"#!/bin/bash\n'{c}/Resources/runtime/bin/brain' & wait; while :; do sleep 0.2; done\n")
+        (c / "Resources/runtime/bin/brain").write_text(   # 두뇌는 살아 있는 채로 스크립트의 부모가 됨 (selfupdate._install 과 같게)
+            f"#!{sys.executable}\nimport os, subprocess, time\nif not os.path.exists('{h}/go'):\n    open('{h}/go', 'w').close()\n"
+            f"    subprocess.Popen(['/bin/bash', '{script}'], start_new_session=True, stdin=subprocess.DEVNULL, stdout=open('{h}/log', 'w'), stderr=subprocess.STDOUT)\n"
+            "while True:\n    time.sleep(0.2)\n")
+        for f in (c / "MacOS/TOPG", c / "Resources/runtime/bin/brain"):
+            f.chmod(0o755)
+    shutil.copy(Path(__file__).resolve().parents[2] / "install/install.sh", script)
+    (h / "bin").mkdir(); (h / "bin/open").write_text(f"#!/bin/sh\necho \"$1\" >> '{h}/opened'\n"); (h / "bin/open").chmod(0o755)
+    p = subprocess.Popen([str(old / "MacOS/TOPG")], env={"HOME": str(h), "PATH": f"{h}/bin:/usr/bin:/bin:/usr/sbin:/sbin"}, start_new_session=True)
+    alive = lambda: subprocess.run(["/usr/bin/pgrep", "-f", f"{h}/Applications/TOP G.app"], capture_output=True, text=True).stdout.split()
+    try:
+        end = time.time() + 20
+        while time.time() < end and not (h / "opened").exists():
+            time.sleep(0.2); p.poll()
+        p.poll()
+        assert (h / "opened").exists(), (h / "log").read_text() if (h / "log").exists() else "설치가 안 돎"
+        assert (old / "Resources/marker").read_text() == "new" and not alive(), ("옛 앱이나 두뇌가 남음", alive())
+    finally:
+        for x in alive():
+            os.kill(int(x), signal.SIGKILL)
+        shutil.rmtree(h, ignore_errors=True)
+
+
 def test_self():
     plist, proj = (ROOT / "app/Info.plist").read_text(), (ROOT / "app-win/TOPG.csproj").read_text()
     assert plist.count(f"<string>{VERSION}</string>") == 2 and f"<Version>{VERSION}</Version>" in proj, "판 번호가 서로 다름"

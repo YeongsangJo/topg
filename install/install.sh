@@ -61,9 +61,10 @@ if [ -x "$APP/Contents/Resources/runtime/bin/brain" ]; then
     xattr -dr com.apple.quarantine "$DEST.new" 2>/dev/null || true
   fi
   # 켜져 있는 예전 판을 닫음. 두뇌는 따로 끔: 앱이 신호로 닫히면 두뇌만 남고, 새 앱이 그 옛 두뇌에 붙어 버림
-  pkill -f "$DEST/Contents/MacOS/" 2>/dev/null || true
+  # -a: 앱의 업데이트 버튼으로 돌면 그 앱과 두뇌가 이 스크립트의 부모인데, macOS의 pkill은 부모를 기본으로 건너뜀 (1.0.9에서 옛 앱이 안 닫혔음)
+  pkill -a -f "$DEST/Contents/MacOS/" 2>/dev/null || true
   for i in 1 2 3 4 5 6 7 8 9 10; do
-    pkill $([ "$i" -lt 8 ] && echo -TERM || echo -KILL) -f "$DEST/Contents/Resources/runtime/" 2>/dev/null || break
+    pkill $([ "$i" -lt 8 ] && echo -TERM || echo -KILL) -a -f "$DEST/Contents/Resources/runtime/" 2>/dev/null || break
     sleep 0.5
   done
   if [ "$APP" != "$DEST" ]; then
