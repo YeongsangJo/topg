@@ -5,6 +5,7 @@ import * as stylex from '@stylexjs/stylex';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { ChatView } from '../chat/ChatView';
+import { CouncilView } from '../chat/CouncilView';
 import { Composer } from '../chat/Composer';
 import { RightPanels } from '../panels/RightPanels';
 import { PluginsPage } from '../pages/PluginsPage';
@@ -22,6 +23,7 @@ import { ClientSetupHost } from '../pages/plugins/ClientSetup';
 import { CookiePicker } from '../panels/CookiePicker';
 import { SavedLogins } from '../panels/SavedLogins';
 import { routes } from '../state/route';
+import { chats, chatOf } from '../state/chats';
 import { ui, closeSideIfNarrow, NARROW_MAX } from '../state/ui';
 import { useShortcuts } from './shortcuts';
 import { t } from '../i18n';
@@ -71,6 +73,13 @@ function Page({ page }: { page: string }) {
   return <ProjectsRoute />;
 }
 
+// The open room: a Council has its own view (one pane per model); every other kind is one thread.
+function Room() {
+  const id = chats.useStore(s => s.current);
+  const council = chats.useStore(s => chatOf(s, s.current).kind === 'council');
+  return council ? <CouncilView key={id} id={id} /> : <ChatView />;
+}
+
 export function AppShell() {
   const route = routes.useStore(s => s.route);
   const sideOpen = ui.useStore(s => s.sideOpen);
@@ -100,7 +109,7 @@ export function AppShell() {
         <div data-rise-card {...stylex.props(styles.card, !sideOpen && styles.cardNoSide)}>
           <div {...stylex.props(styles.body)}>
             <div {...stylex.props(styles.main)}>
-              {overlay ? <Page page={page} /> : <ChatView />}
+              {overlay ? <Page page={page} /> : <Room />}
             </div>
             {!overlay && <Composer />}
           </div>

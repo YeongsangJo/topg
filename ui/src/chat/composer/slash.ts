@@ -9,7 +9,7 @@ import { nativePanel, nativeVoice } from '../../bridge/native';
 import { isNativeApp, KO, LANG } from '../../config';
 import { clearAttachments } from './attachments';
 import { filterMentions, type MentionRow } from './plugins';
-import { startWarRoom } from '../WarRoom';
+import { startCouncil, startWarRoom } from '../WarRoom';
 
 // Mac and Windows apps (classic macApp, L2319-2322): the browser and terminal panels and dictation by command.
 export const hasNativeCommands = isNativeApp;
@@ -45,6 +45,7 @@ export function commands(): Command[] {
     { name: 'new', label: '새 대화', run: newChatRoom },
     { name: 'search', label: '채팅 검색', run: () => emitShell('riseKey', 'search') },
     { name: 'war', label: 'War Room', run: () => void startWarRoom() },
+    { name: 'council', label: 'Council', run: () => void startCouncil() },
     { name: 'plugins', label: '플러그인', run: () => navigate('plugins') },
     ...(hasNativeCommands ? [
       { name: 'browser', label: '브라우저 열기', run: () => nativePanel('browser') },

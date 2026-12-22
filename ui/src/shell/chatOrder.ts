@@ -25,9 +25,9 @@ export function sidebarGroups(
     rows.unshift({ id: current, title, updated: Date.now() / 1000, running: false, pending: 0, kind: 'chat' });
   }
 
-  // War Rooms, Coding, one group per project (like Claude and Codex), then Today and Past.
+  // War Rooms, Council, Coding, one group per project (like Claude and Codex), then Today and Past.
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
-  const head: Record<string, ChatListItem[]> = { 'War Rooms': [], Coding: [] };
+  const head: Record<string, ChatListItem[]> = { 'War Rooms': [], Council: [], Coding: [] };
   const tail: Record<string, ChatListItem[]> = { Today: [], Past: [] };
   const projects = new Map<string, SideGroup>();
   for (const it of rows) {
@@ -36,6 +36,7 @@ export function sidebarGroups(
       if (!projects.has(k)) projects.set(k, { key: k, label: it.projectName || it.project, fixed: false, items: [] });
       projects.get(k)!.items.push(it);
     } else if (it.kind === 'war') head['War Rooms'].push(it);
+    else if (it.kind === 'council') head.Council.push(it);
     else if (it.kind === 'code') head.Coding.push(it);
     else if (it.updated >= start) tail.Today.push(it);
     else tail.Past.push(it);

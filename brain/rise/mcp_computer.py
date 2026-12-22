@@ -8,6 +8,7 @@ import base64, json, os, sys, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # 두뇌 코드가 있는 곳 (컨테이너: /app)
 VM_URL = os.environ.get("VM_URL", "")
 CHAT = os.environ.get("RISE_CHAT", "") or "cli"
+LOOK = os.environ.get("RISE_LOOK") == "1"   # 읽기만 하는 대화(Council): 연결된 플러그인의 도구만 내줌 (바꾸는 것은 물어볼 대화가 없어 두뇌가 거절)
 BRAIN = "http://127.0.0.1:" + (os.environ.get("RISE_BRAIN_PORT") or "8765")   # 컨테이너 안은 늘 8765, Docker 없는 판은 앱이 고른 포트
 
 SCHEMA = {"type": "object", "properties": {
@@ -112,6 +113,10 @@ def computer(a):
     return image(vm("/screenshot"), "done; screen now:")
 
 
+def looks(name):
+    return name in ("google", "slack") or "__" in name
+
+
 def reply(i, result=None, error=None):
     msg = {"jsonrpc": "2.0", "id": i, **({"error": error} if error else {"result": result})}
     sys.stdout.write(json.dumps(msg) + "\n")
@@ -131,7 +136,7 @@ def main():
             reply(i, {"protocolVersion": m.get("params", {}).get("protocolVersion", "2025-06-18"),
                       "capabilities": {"tools": {}}, "serverInfo": {"name": "rise", "version": "1"}})
         elif method == "tools/list":
-            reply(i, {"tools": ([{"name": "computer", "description": DESC, "inputSchema": SCHEMA},
+            reply(i, {"tools": [t for t in plugin_tools() if looks(t["name"])]} if LOOK else {"tools": ([{"name": "computer", "description": DESC, "inputSchema": SCHEMA},
                                  {"name": "hand_to_user", "description": HAND, "inputSchema": {"type": "object", "properties": {
                                      "reason": {"type": "string"}, "target": {"type": "string", "enum": ["linux", "mac"]}}, "required": ["reason"]}}]
                                 if VM_URL else [])
@@ -147,6 +152,8 @@ def main():
             p = m.get("params", {})
             try:
                 a = p.get("arguments") or {}
+                if LOOK and not looks(str(p.get("name"))):
+                    raise ValueError("this chat can only look; nothing may be changed here")
                 if p.get("name") == "hand_to_user":
                     back = brain("/api/vm/help", {"chat": CHAT, "reason": a.get("reason", ""), "target": a.get("target", "linux")}, timeout=660).get("back")
                     reply(i, {"content": [{"type": "text", "text": "The user handed the computer back. Take a screenshot and continue." if back

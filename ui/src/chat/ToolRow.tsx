@@ -70,7 +70,7 @@ export function toolLabel(name: string): string {
 }
 
 // Tool detail source order (classic L877-885): in-progress todo, command, file, pattern, query, url, action, args, skill.
-function toolDetail(a: Record<string, any>): string {
+export function toolDetail(a: Record<string, any>): string {
   const todo = Array.isArray(a.todos) ? a.todos.find((x: { status?: string }) => x.status === 'in_progress') : undefined;
   return todo?.content || a.command || a.file_path || a.pattern || a.query || a.url
     || (a.action ? `${a.action} ${a.url || a.text || a.id || ''}` : '')

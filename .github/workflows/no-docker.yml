@@ -17,6 +17,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 8.0.x }
       - run: uv run --no-project --python 3.12 python brain/tests/test_windows_guard.py
+      - run: uv run --project brain --frozen --python 3.12 python brain/tests/test_council.py
       - run: ./runtime/build-mac.sh arm64
       - run: OFFLINE=1 ./runtime/tests/smoke-mac.sh
       - run: DOTNET="$(command -v dotnet)" WIN_ONLY=1 ./make-zips.sh

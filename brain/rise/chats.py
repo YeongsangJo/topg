@@ -152,7 +152,7 @@ class Chat:
         self.id, self.title, self.messages, self.session, self.updated = id, title, messages or [], session, updated
         self.project = project  # 프로젝트 id (projects.py), 없으면 ""
         self.model, self.effort = model, effort  # 입력창에서 고른 모델·생각 깊이 (비면 기본: Opus 5.5 · medium)
-        self.kind, self.agents = kind, agents or []  # kind: chat | war
+        self.kind, self.agents = kind, agents or []  # kind: chat | war | code | council
         self.task, self.events, self.subs = None, [], set()  # events: 지금 도는 차례의 진행 (도구, 글, 승인…)
         self.inbox, self.delivered = [], []  # 답하는 중 보낸 메시지: 아직 전달 전 / 전달돼 이번 답 앞에 들어갈 것
         # 대기열 (Codex의 후속 메시지 '대기열에 추가'): 답하는 중 보낸 메시지를 쌓아 두고, 차례가 끝나면 맨 앞부터 하나씩 새 차례로 보냄.
@@ -336,11 +336,15 @@ def make_agents(models):
 def start(chat, text, voice, auto=False):
     # auto: 사용자가 친 글이 아니라 RISE가 이어서 하라고 넣은 것 (대화 중 플러그인을 연결한 뒤). 화면은 작은 알림 줄로 보여 줌
     chat.messages.append({"role": "user", "content": text, **({"auto": True} if auto else {})})
-    chat.title = chat.title if chat.title and chat.title != "War Room" else text[:40]
+    chat.title = chat.title if chat.title and chat.title not in ("War Room", "Council") else text[:40]
     chat.updated, chat.events = time.time(), []
     chat.save()
     team = chat.kind == "war" or (chat.kind == "code" and chat.agents)   # 코딩: 에이전트를 불렀으면 협업, 아니면 주 비서 혼자
-    chat.task = asyncio.create_task(war_turn(chat) if team else turn(chat, voice))
+    if chat.kind == "council":
+        from rise import council  # council이 chats를 불러오므로 쓸 때 불러옴
+        chat.task = asyncio.create_task(council.turn(chat))
+    else:
+        chat.task = asyncio.create_task(war_turn(chat) if team else turn(chat, voice))
     chat.task.add_done_callback(lambda _t: after_turn(chat))
 
 
@@ -495,20 +499,76 @@ async def agy_mcp():
         AGY_MCP[0] = await p.wait() == 0
 
 
-async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat_id="", folder=""):
+def codex_event(line):
+    """`codex exec --json`의 한 줄 → 화면 이벤트들 (codex-cli 0.179 형식). 모르는 줄은 빈 목록."""
+    try:
+        d = json.loads(line)
+    except ValueError:
+        return []
+    if not isinstance(d, dict):
+        return []
+    if d.get("type") == "turn.completed":
+        u = d.get("usage") or {}
+        return [{"type": "usage", "v": {"in": u.get("input_tokens") or 0, "out": u.get("output_tokens") or 0}}]
+    it = d.get("item") or {}
+    done, kind, tid = d.get("type") == "item.completed", it.get("type"), str(it.get("id"))
+    if d.get("type") not in ("item.started", "item.completed"):
+        return []
+    if kind == "reasoning" and done and it.get("text"):
+        return [{"type": "thinking", "v": it["text"] + "\n\n"}]
+    if kind == "web_search":   # 찾는 말은 끝날 때 옴
+        return [{"type": "tool", "id": tid, "name": "WebSearch", "args": json.dumps({"query": it.get("query") or ""}, ensure_ascii=False)},
+                {"type": "tool_result", "id": tid, "v": "", "error": False}] if done else []
+    if kind == "command_execution":
+        if done:
+            return [{"type": "tool_result", "id": tid, "v": str(it.get("aggregated_output") or "")[:4000], "error": bool(it.get("exit_code"))}]
+        return [{"type": "tool", "id": tid, "name": "Bash", "args": json.dumps({"command": it.get("command") or ""}, ensure_ascii=False)}]
+    if kind == "mcp_tool_call":
+        if done:
+            return [{"type": "tool_result", "id": tid, "v": "", "error": bool(it.get("error"))}]
+        return [{"type": "tool", "id": tid, "name": f"mcp__{it.get('server')}__{it.get('tool')}", "args": json.dumps(it.get("arguments") or {}, ensure_ascii=False)}]
+    return []
+
+
+async def codex_stream(p, feed, on):
+    """Codex의 진행(JSON 줄)을 읽는 대로 on에 넘김. 오류를 보여 줄 때 쓸 글만 모아 돌려줌."""
+    if feed:
+        p.stdin.write(feed)
+        await p.stdin.drain()
+        p.stdin.close()
+    log = []
+    async for raw in p.stdout:
+        line = raw.decode("utf-8", errors="replace").strip()
+        if not line.startswith("{"):
+            log.append(line)
+            continue
+        for e in codex_event(line):
+            on(e)
+        with contextlib.suppress(ValueError, AttributeError):
+            d = json.loads(line)
+            if d.get("type") in ("error", "turn.failed"):
+                log.append(str(d.get("message") or (d.get("error") or {}).get("message") or line))
+    await p.wait()
+    return "\n".join(log[-40:]).encode("utf-8")
+
+
+async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat_id="", folder="", look=False, on=None):
     """공식 CLI에 한 번 묻고 (답, 오류인지)를 돌려줌. write: 기억 폴더(vault)만 고칠 수 있음. full: 바탕화면도 (전체 허용 대화).
     chat_id: 이 대화 (에이전트 컴퓨터를 쓸 때 승인 카드·자리 잠금·브라우저 탭이 이 대화에 붙음).
-    folder: 코딩 대화의 프로젝트 폴더. 그 폴더에서 돌고 그 안은 고칠 수 있음 (사용자가 코딩하라고 고른 폴더)."""
-    write = write or bool(folder)
+    folder: 코딩 대화의 프로젝트 폴더. 그 폴더에서 돌고 그 안은 고칠 수 있음 (사용자가 코딩하라고 고른 폴더).
+    look: 읽기만 (Council). 폴더가 있어도 못 고치고, 도구 서버는 플러그인 읽기만 내줌. on: 진행 이벤트를 받을 함수."""
+    write, full = (False, False) if look else (write or bool(folder), full)
     fd, out = tempfile.mkstemp(prefix="rise-", suffix=".txt")
     os.close(fd)
     out = Path(out)
     # Gemini는 쓸 수 있는 도구를 미리 적어 줘야 함: rise 도구 서버의 도구 + 연결된 플러그인 도구 (바꾸는 것은 RISE 승인 카드가 막음)
-    allow = (["computer", "hand_to_user", "connect_plugin", "schedule_task"]
+    allow = (([] if look else ["computer", "hand_to_user", "connect_plugin", "schedule_task"])
              + [t["name"] for t in await asyncio.to_thread(agent.plugins.proxy_tools)]) if provider != "gpt" and (agent.VM_URL or chat_id) else []
-    if any("__" in n for n in allow):
+    if any("__" in n for n in allow) and not look:
         allow += ["plugin_file", "plugin_upload"]
-    win_env = ',PYTHONUTF8="1"' if winos.WIN else ""
+    win_env = (',PYTHONUTF8="1"' if winos.WIN else "") + (',RISE_LOOK="1"' if look else "")
+    # Windows의 명령 한 줄은 32,767자까지, Linux는 글 하나가 128KB까지: 긴 글은 표준 입력(Codex)이나 파일(agy)로
+    long = len(prompt.encode("utf-8")) > 100_000
     if provider == "gpt":
         # 전체 허용 대화: Codex 자체 샌드박스(bubblewrap)는 Docker 안에서 못 뜨므로 끄고 컨테이너를 경계로 삼음 (Codex 문서의 "바깥에서
         # 이미 가둔 환경" 방식. Claude의 전체 허용과 같은 범위). 그래야 셸 도구(에이전트 컴퓨터·웹 도구·주식·기억 검색)를 쓸 수 있음
@@ -516,7 +576,7 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
                # 코딩 대화(folder)도: Docker 안에서는 Codex 자체 샌드박스가 못 떠서 파일을 읽지도 못함 → 고른 폴더에서 바로 돔
                # Docker 없는 판: Codex 자체 샌드박스(macOS Seatbelt)가 다시 뜨므로 그걸 씀. 전체 허용 대화만 제한 없이
                "-s", ("danger-full-access" if full else "workspace-write" if write else "read-only") if agent.NATIVE
-               else "danger-full-access" if full or folder else "workspace-write" if write else "read-only",
+               else "read-only" if look else "danger-full-access" if full or folder else "workspace-write" if write else "read-only",
                *(["-c", 'windows.sandbox="unelevated"'] if winos.WIN else []),   # 관리자 승인 없이 되는 Codex 샌드박스
                *(["-m", model] if model != "gpt" else []),   # "gpt" = 이 계정의 Codex 기본 모델 (목록을 못 받았을 때)
                *(["-c", f'model_reasoning_effort="{effort}"'] if effort else []), "-o", str(out),
@@ -525,9 +585,10 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
                   "-c", f'mcp_servers.rise.env={{RISE_CHAT="{chat_id}",VM_URL="{agent.VM_URL}",RISE_BRAIN_PORT="{os.environ.get("RISE_BRAIN_PORT", "")}"{win_env}}}',
                   "-c", "mcp_servers.rise.tool_timeout_sec=900",
                   "-c", 'mcp_servers.rise.default_tools_approval_mode="approve"'] if agent.VM_URL or chat_id else []),   # 승인은 RISE 승인 카드가 맡음
-               "-" if winos.WIN else prompt]   # Windows의 명령 한 줄은 32,767자까지: 글은 표준 입력으로
+               *(["--json"] if on else []),   # 진행을 한 줄씩 받음 (답은 그대로 -o 파일에서)
+               "-" if winos.WIN or long else prompt]
     else:
-        if winos.WIN and len(prompt) > 20000:   # agy는 글을 명령으로만 받음: 긴 글은 파일로 두고 읽게 함
+        if long or winos.WIN and len(prompt) > 20000:   # agy는 글을 명령으로만 받음: 긴 글은 파일로 두고 읽게 함
             out.write_text(prompt, encoding="utf-8")
             prompt = f"Read the file {winos.shown(out)} completely. It holds your full instructions and the conversation. Follow it and answer the latest message in it."
             extra_dir = ["--add-dir", str(out.parent)]
@@ -538,10 +599,12 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
                *(["--mode", "accept-edits"] if write or full else []), *(["--dangerously-skip-permissions"] if full else []),  # 전체 허용: 셸 도구도 묻지 않고
                *(["--model", model] if model != "gemini" else [])]   # Gemini 생각 단계는 모델 이름에 들어 있음 (…-high)
     gemini, late = provider == "gemini", False
-    feed = prompt.encode("utf-8") if winos.WIN and not gemini else None
+    feed = prompt.encode("utf-8") if (winos.WIN or long) and not gemini else None
     try:
         async with AGY if gemini else contextlib.nullcontext():   # Gemini는 한 번에 하나 (AGY 참고)
             GEMINI_RUNS[0] += gemini
+            if gemini and on:
+                on({"type": "start"})   # 앞의 Gemini가 끝나 이제 시작함
             try:
                 if gemini and winos.WIN:
                     await asyncio.to_thread(agent.clis.ensure, "agy")
@@ -550,9 +613,13 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
                 p = await asyncio.create_subprocess_exec(*winos.argv(cmd), cwd=folder or str(agent.VAULT),
                                                          stdin=asyncio.subprocess.PIPE if feed else asyncio.subprocess.DEVNULL,
                                                          stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
-                                                         env={**os.environ, "RISE_CHAT": chat_id})
+                                                         limit=32 * 1024 * 1024,   # 명령 출력이 든 JSON 한 줄이 길 수 있음
+                                                         env={**os.environ, "RISE_CHAT": chat_id, **({"RISE_LOOK": "1"} if look else {})})
                 try:
-                    raw, _ = await asyncio.wait_for(p.communicate(feed), 900)
+                    if on and not gemini:
+                        raw = await asyncio.wait_for(codex_stream(p, feed, on), 900)
+                    else:
+                        raw, _ = await asyncio.wait_for(p.communicate(feed), 900)
                 except asyncio.TimeoutError:   # 15분 동안 답이 없음: 오류로 돌려줌 (War Room은 이 멤버만 빼고 계속)
                     p.kill()
                     await p.wait()

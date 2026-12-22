@@ -3,6 +3,7 @@
 /* English display font (titles, menus, the TOP G name): Audiowide (OFL) stretched 1.3x wide, lowercase drawn as capitals, one file
    (brain app.py DISPLAY). Latin text only; Korean falls back to the system font. */
 @font-face { font-family: "TopG Display"; src: url(/fonts/topg-display.ttf) format("truetype"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-001F, U+0021-009F, U+00A1-FFFF; }   /* 영어 글꼴: Audiowide 1.3배 (OFL). 굵기 하나라 모든 굵기에 그대로 (가짜 굵게 없이). 띄어쓰기는 시스템 글꼴 폭 */
+/* Korean, Japanese and Chinese beside this font: lib/displayFont.ts */
 
 html, body, #root { height: 100%; }
 /* 한국어 화면: 버튼·칩의 대문자 영어용 글자 간격(--rise-track)을 한글에 주지 않음 */
@@ -76,6 +77,17 @@ body {
 button.rise-row { justify-content: flex-start; text-align: start; }
 button.rise-row > span { justify-content: flex-start; min-width: 0; max-width: 100%; }
 button.rise-row > span > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: start; }
+/* Buttons whose own parts must stay inside (name, state, caret): Astryx puts the content in a plain block, where a long name pushed
+   the parts after it out of the button. Here the name shrinks with an ellipsis and the rest stays visible. */
+button.rise-fit > span, button.rise-fit > span > span { min-width: 0; max-width: 100%; }
+button.rise-fit > span > span { display: flex; align-items: center; gap: 6px; }
+button.rise-fit > span > span > :first-child { min-width: 0; }
+button.rise-row-fill > span, button.rise-row-fill > span > span { width: 100%; }   /* the row's own end part (a state, a time) sits at the right edge */
+
+/* Council panes are narrow: a long path in a tool row ends in an ellipsis instead of running under the pane's edge. */
+[data-council-body] .rise-fold { min-width: 0; max-width: 100%; }
+[data-council-body] .rise-fold > .astryx-collapsible-trigger { width: 100%; justify-content: flex-start; }
+[data-council-body] .rise-fold > .astryx-collapsible-trigger > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 7px; margin-block: -7px; }   /* Astryx trims this box to the letters: the padding keeps their tops */
 
 /* Settings cards that follow each other (pages/settings/shared.tsx Card) keep a gap. */
 .rise-set-card + .rise-set-card { margin-top: 16px; }

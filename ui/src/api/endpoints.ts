@@ -23,6 +23,8 @@ export const queueResume = (id: string) => api.post<QueueState & { running: bool
 // The connect card's "Not now": the waiting agent goes on without the plugin
 export const pluginCardSkip = (id: string, card: string) => api.post<{ ok: boolean }>(`/api/chats/${id}/plugin-card/${card}`);
 export const createWarRoom = (id: string) => api.post<ChatDetail>(`/api/chats/${id}/war`);
+export const createCouncil = (id: string) => api.post<ChatDetail>(`/api/chats/${id}/council`);
+export const wrapCouncil = (id: string) => api.post<{ ok: boolean }>(`/api/chats/${id}/council/wrap`);   // sum up now, without the members still answering
 export const createCodeChat = (id: string) => api.post<ChatDetail>(`/api/chats/${id}/code`);
 export const purgeChats = () => api.post<{ ok: boolean }>('/api/chats/purge');
 export const searchChats = (q: string) => api.get<Array<ChatListItem & { snippet?: string }>>(`/api/search${qs({ q })}`);

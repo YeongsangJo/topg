@@ -77,6 +77,7 @@ export function Composer() {
   const conv = useConversation(cat);
   const isWar = conv.kind === 'war';
   const isCode = conv.kind === 'code';
+  const isCouncil = conv.kind === 'council';
   const running = chats.useStore(s => chatOf(s, s.current).running);
   // Classic body.empty (CSS L245-246): a chat with no messages and nothing running puts the dock in the middle.
   const emptyChat = chats.useStore(s => { const c = chatOf(s, s.current); return c.messages.length === 0 && !c.running; });
@@ -109,12 +110,16 @@ export function Composer() {
   const mention = useMemo(() => tagRegex(skills, mentions.map(r => r.name)), [skills, mentions]);
   const tagged = !!mention && [...text.matchAll(mention)].length > 0;
 
-  const full = isCode
+  const full = isCouncil
+    ? pick('모두에게 질문하기  ·  각자 답하고 하나로 정리', 'Ask them all  ·  separate answers, one summary')
+    : isCode
     ? pick('만들 것 입력  ·  코딩', 'What to build  ·  coding')
     : isWar
     ? pick('목표 입력  ·  에이전트 토론', 'Set the target  ·  agents fight it out')
     : pickf('무엇이든 시켜 보세요  ·  / 스킬  ·  @ 플러그인', 'Give {assistant} your orders  ·  / for skills  ·  @ for plugins', { assistant });
-  const short = isCode
+  const short = isCouncil
+    ? pick('모두에게 질문하기', 'Ask them all')
+    : isCode
     ? pick('만들 것 입력', 'What to build')
     : isWar
     ? pick('목표 입력', 'Set the target')
@@ -255,10 +260,10 @@ export function Composer() {
   const listening = vstate !== 'idle';
   const empty = !text.trim() && !items.length;
 
-  const strip = emptyChat && !isWar && !isCode;   // a new conversation: the project strip sits on top of the box (Antigravity)
+  const strip = emptyChat && !isWar && !isCode && !isCouncil;   // a new conversation: the project strip sits on top of the box (Antigravity)
   return (
     <div {...stylex.props(styles.dock, emptyChat && styles.dockEmpty)}>
-      {emptyChat && !isWar && !isCode && <StarterChips />}
+      {strip && <StarterChips />}
       <div {...stylex.props(styles.frame, strip && styles.frameStrip)}>
       {strip && (
         <div {...stylex.props(styles.strip)}>
@@ -307,9 +312,9 @@ export function Composer() {
               onSkill={name => { useSkillText(name); placeCaret(input.get().text.length); focusInput(); }}
             />
           )}
-          {!listening && (isCode ? <div data-zoom-skip {...stylex.props(styles.codeMembers)}><WarMembers conv={conv} /></div> : isWar ? <WarMembers /> : <ModelChip conv={conv} cat={cat} />)}
+          {!listening && (isCode ? <div data-zoom-skip {...stylex.props(styles.codeMembers)}><WarMembers conv={conv} /></div> : isWar || isCouncil ? <WarMembers /> : <ModelChip conv={conv} cat={cat} />)}
           {!listening && <span {...stylex.props(styles.toolsGap)} />}
-          {!listening && <PermissionChip conv={conv} />}
+          {!listening && !isCouncil && <PermissionChip conv={conv} />}
           <VoiceControls state={vstate} />
           {!listening && running && (
             <IconButton

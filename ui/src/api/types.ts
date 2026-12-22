@@ -1,6 +1,6 @@
 // Wire formats. Source of truth: brain/rise/chats.py, agent.py, app.py (keep in sync; see ui/ARCHITECTURE.md section 4).
 
-export type ChatKind = 'chat' | 'war' | 'code';
+export type ChatKind = 'chat' | 'war' | 'code' | 'council';
 
 // GET /api/chats  (response header X-Rise-Boot)
 export interface ChatListItem {
@@ -35,6 +35,7 @@ export interface AssistantMessage {
   secs?: number;
   tools?: ToolCall[];
   thinking?: string;   // 생각 글 (Claude만, 없으면 빈 칸)
+  checked?: boolean;   // Council: the summary was compared with the full answers (false = that check failed)
 }
 
 // War Room member answer
@@ -44,7 +45,19 @@ export interface AgentMessage {
   name: string;
   content: string;
   tools?: ToolCall[];
+  // Council only (council.py Pane.message)
+  agent?: string;
+  model?: string;
+  effort?: string;
+  state?: PaneState;
+  error?: string;
+  at?: number;         // unix seconds it started (0 = never started)
+  secs?: number;
+  tokens?: { in: number; out: number };
+  log?: { at: number; name: string; args: string }[];
 }
+
+export type PaneState = 'done' | 'error' | 'stopped' | 'skipped';
 
 export interface NoteMessage {
   role: 'note';
@@ -106,7 +119,17 @@ export type ChatEvent =
   | { type: 'plugin'; plugin: string; reason?: string; id?: string; wait?: boolean }   // connect card; wait: the agent waits for it
   | { type: 'plugincard'; id: string; state: 'connected' | 'skip' | 'timeout' }          // how a waiting connect card ended
   | { type: 'queue'; items: QueueItem[]; paused: boolean }                               // the follow-up queue changed
+  // Council (council.py): who answers this question, one member's progress, then speaker + text = the summary, and its check
+  | { type: 'council'; agents: WarAgent[]; at: number }
+  | { type: 'pane'; id: string; at: number; e: PaneEvent }
+  | { type: 'checking' }
   | { type: 'mac' | 'browser' | 'codex'; id: string; args: unknown };
+
+export type PaneEvent =
+  | Extract<ChatEvent, { type: 'text' | 'thinking' | 'tool' | 'tool_result' | 'error' }>
+  | { type: 'start' }
+  | { type: 'usage'; v: { in: number; out: number } }
+  | { type: 'end'; state: PaneState; secs: number };
 
 export interface SkillItem {
   name: string;

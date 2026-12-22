@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket,
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from rise import agent, chats, clis, memory, phone, plugins, macvm, projects, seat, winos
+from rise import agent, chats, clis, council, memory, phone, plugins, macvm, projects, seat, winos
 
 if not winos.WIN:
     import fcntl, pty, termios
@@ -365,6 +365,24 @@ async def war_create(cid: str):
     return c.detail()
 
 
+@app.post("/api/chats/{cid}/council")
+async def council_create(cid: str):
+    """새 Council: 연결된 두뇌마다 하나씩으로 시작. 이미 있으면 그대로."""
+    c = chat_or_404(cid, create=True)
+    if c.kind != "council" and not c.messages:
+        c.kind, c.title, c.agents = "council", "Council", council.members()
+        agent.FULL.discard(c.id)   # 늘 읽기만
+    return c.detail()
+
+
+@app.post("/api/chats/{cid}/council/wrap")
+async def council_wrap(cid: str):
+    """지금 정리하기: 아직 답하는 멤버를 기다리지 않고, 끝난 답만으로 정리."""
+    if not council.wrap_up(chat_or_404(cid)):
+        raise HTTPException(409, "아직 끝난 답이 없음")
+    return {"ok": True}
+
+
 PHOTO = chats.DATA.parent / "profile.jpg"  # 사용자 프로필 사진 (화면에서 정사각형 JPEG로 줄여서 올림)
 
 
@@ -467,7 +485,7 @@ async def archive_restore(req: Request):
     i = (await req.json()).get("id", "")
     p = archive_get(i)
     info = archive_info(i, p)
-    if info["type"] in ("chat", "war"):
+    if info["type"] in ("chat", "war", "code", "council"):
         cid = p.stem
         if not chats.ID.match(cid) or cid in chats.CHATS:
             raise HTTPException(409, "되살릴 수 없음")
@@ -1231,19 +1249,25 @@ async def chat_rename(cid: str, req: Request):
     c.title = str(body.get("title") or "").strip()[:80] or c.title
     if "pinned" in body:
         c.pinned = bool(body["pinned"])
-    if isinstance(body.get("agents"), list) and c.kind in ("war", "code"):
+    if isinstance(body.get("agents"), list) and c.kind in ("war", "code", "council"):
         keep, new = {a["id"]: a for a in c.agents}, []
         for x in body["agents"][:8]:  # {"id": 기존 멤버} 또는 "모델 이름"(새로 부름)
             if isinstance(x, dict) and x.get("id") in keep:
-                new.append(keep[x["id"]])
+                old = keep[x["id"]]
+                if x.get("model") or x.get("effort"):   # 이미 부른 멤버의 모델·effort를 바꿈 (id는 그대로)
+                    same = x.get("model") in (None, "", old["model"])
+                    made = chats.make_agents([{"model": x.get("model") or old["model"], "effort": x.get("effort") or "",
+                                               "name": old.get("base") if same else x.get("name")}])
+                    old = {**made[0], "id": old["id"]} if made else old
+                new.append(old)
             elif isinstance(x, (str, dict)):
                 new += chats.make_agents([x])
         for i, a in enumerate(new):  # 같은 모델이 여럿이면 번호
             base = a.get("base") or chats.NAMES.get(a["model"]) or a["model"]
             n = sum(b["model"] == a["model"] for b in new[:i])
             a["name"] = base + (f" ({n + 1})" if n else "")
-        c.agents = new
-    if "full" in body:
+        c.agents = council.number(new) if c.kind == "council" else new
+    if "full" in body and c.kind != "council":   # Council은 늘 읽기만
         (agent.FULL.add if body["full"] else agent.FULL.discard)(c.id)
     m = str(body.get("model") or "")
     if chats.valid_model(m):

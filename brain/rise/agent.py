@@ -597,6 +597,21 @@ async def guard(inp, tool_use_id, ctx):
     return {}
 
 
+LOOK_TOOLS = [t for t in TOOLS if t not in ("Write", "Edit")]
+LOOK_WHY = "This chat can only look: nothing may be changed, sent or scheduled here. Answer from what you can read, and say what you would do."
+
+
+async def look_ok(tool, inp, cwd):
+    """읽기만 하는 대화(Council)에서 이 도구를 써도 되는가. 목록에 없는 것은 모두 막음."""
+    if tool == "Bash":
+        return readonly(inp.get("command", ""), cwd)
+    if tool == "mcp__mac__google":
+        return str(inp.get("method", "GET")).upper() == "GET"
+    if tool == "mcp__mac__slack":
+        return plugins.slack_read(str(inp.get("method", "")))
+    return tool in (*AUTO, "Skill", "ToolSearch", "Workflow", "Task", "Agent") or await asyncio.to_thread(plugins.read_only, tool)
+
+
 def readonly(cmd, cwd=None):
     return readguard.check(cmd, cwd or VAULT, RULES) == "read"
 
@@ -678,10 +693,11 @@ async def wait_plugin(pid, reason, publish, conv, wait=600):
             f"continuing with {name}, then end this answer. RISE starts the next turn automatically.")
 
 
-async def run(history, session=None, conv="", voice=False, model=MODEL, who=None, log=True, effort=EFFORT, take=None, extra="", folder=""):
+async def run(history, session=None, conv="", voice=False, model=MODEL, who=None, log=True, effort=EFFORT, take=None, extra="", folder="", look=False):
     """history: [{role: user|assistant, content: str}]. 화면에 보낼 이벤트를 하나씩 내보냄.
     War Room에서는 model·who(정체)를 바꾸고, 앞 대화를 담은 글 하나를 history로 넘김 (log=False: 일지는 정리만 남김).
     take: 답하는 중 보낸 글을 꺼내는 함수 (chats가 줌). 도구 한 번이 끝날 때마다 다음 걸음 앞에 넣음."""
+    # look: 읽기만 (Council). 바꾸는 도구는 주지 않고, 남은 도구도 look_ok가 부를 때마다 확인함 (승인 카드도 띄우지 않음)
     question = history[-1]["content"]
     resume = session if has_session(session) else None
     events = asyncio.Queue()  # Opus 메시지와 승인 요청을 한 줄로 모음
@@ -690,9 +706,13 @@ async def run(history, session=None, conv="", voice=False, model=MODEL, who=None
 
     async def guarded(inp, tool_use_id, ctx):
         at["cwd"] = inp.get("cwd") or at["cwd"]
+        if look and not await look_ok(inp.get("tool_name", ""), inp.get("tool_input") or {}, at["cwd"]):
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": LOOK_WHY}}
         return await guard(inp, tool_use_id, ctx)
 
     async def approve(tool, inp, ctx):
+        if look:
+            return PermissionResultAllow() if await look_ok(tool, inp, at["cwd"]) else PermissionResultDeny(message=LOOK_WHY)
         if conv in FULL or await asyncio.to_thread(plugins.read_only, tool) or tool in ("mcp__mac__connect_plugin", "mcp__mac__schedule_task", "mcp__mac__plugin_file", "mcp__mac__hand_to_user", "mcp__mac__call_user", "mcp__mac__schedule_call", "mcp__mac__connect_phone"):
             return PermissionResultAllow()  # 계속 허용한 대화, 플러그인의 읽기 전용 도구, 연결 카드
         if tool == "mcp__mac__google" and str(inp.get("method", "GET")).upper() == "GET":
@@ -977,8 +997,8 @@ async def run(history, session=None, conv="", voice=False, model=MODEL, who=None
     opts = ClaudeAgentOptions(
         model=model, effort=effort, extra_args={**({"effort": "ultracode"} if ultra else {}), **({"append-system-prompt-file": str(prompt_file)} if prompt_file else {})},
         # 코딩은 Claude Code 공식 지침 그대로 (CLI에 든 것을 씀: CLI를 올리면 지침도 같이 최신), 그 뒤에 RISE 지침을 덧붙임
-        system_prompt={"type": "preset", "preset": "claude_code", **({} if winos.WIN else {"append": prompt})}, tools=TOOLS + team, allowed_tools=AUTO + team,
-        mcp_servers={"mac": create_sdk_mcp_server("mac", tools=[peekaboo, browser, computer, connect_plugin, schedule_task, google, plugin_file, plugin_upload, hand_to_user, call_user, schedule_call, connect_phone]
+        system_prompt={"type": "preset", "preset": "claude_code", **({} if winos.WIN else {"append": prompt})}, tools=(LOOK_TOOLS if look else TOOLS) + team, allowed_tools=AUTO + team,
+        mcp_servers={"mac": create_sdk_mcp_server("mac", tools=([google] if look else [peekaboo, browser, computer, connect_plugin, schedule_task, google, plugin_file, plugin_upload, hand_to_user, call_user, schedule_call, connect_phone])
                                                   + ([slack] if plugins.SLACK_DIRECT else [])), **connected},
         permission_mode="default", can_use_tool=approve,
         hooks={"PreToolUse": [HookMatcher(hooks=[guarded])], **({"PostToolUse": [HookMatcher(hooks=[queued])]} if take else {})},
@@ -1042,6 +1062,9 @@ async def run(history, session=None, conv="", voice=False, model=MODEL, who=None
                     yield {"type": "error", "v": why}
                 else:
                     answer = m.result or answer
+                if look and m.usage:
+                    yield {"type": "usage", "v": {"in": sum(m.usage.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
+                                                  "out": m.usage.get("output_tokens") or 0}}
                 yield {"type": "session", "id": m.session_id}
     finally:
         task.cancel()  # 화면을 닫으면 Opus도 멈춤

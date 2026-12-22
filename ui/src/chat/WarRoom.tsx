@@ -21,7 +21,7 @@ import { closeSideIfNarrow } from '../state/ui';
 import { refreshChats } from '../state/resources';
 import * as ep from '../api/endpoints';
 import type { WarAgent } from '../api/types';
-import { t } from '../i18n';
+import { KO, pick, t } from '../i18n';
 import { Avatar, Who } from './parts';
 import type { TurnRow } from './turns';
 import { setConversationModel, useModelCatalog, type Conversation } from './composer/conversation';
@@ -29,6 +29,8 @@ import { modelTree } from './composer/Chips';
 import {
   brainOn, brandOf, defaultEffort, effortName, effortsOf, modelGroups, modelName, type Brand, type ModelCatalog,
 } from './composer/models';
+
+export const COUNCIL_MAX = 8;   // council.py MAX
 
 export const warDialog = createStore<{ open: boolean }>({ open: false });
 
@@ -39,6 +41,8 @@ const s = stylex.create({
   oneLine: { flexWrap: 'nowrap', flex: 'none', '@media (max-width: 640px)': { flexWrap: 'wrap', flex: '1 1 100%' } },
   noShrink: { flexShrink: 0, maxWidth: 'none' },
   lead: { backgroundColor: 'transparent', color: 'inherit', cursor: 'pointer', height: 30, ':hover': { backgroundColor: 'var(--color-background-muted)' } },   // the row scales as a whole instead of cutting a name   // coding chat: its own row under the chips, scaled to fit one line (Composer useZoomFit)
+  edit: { paddingBlock: 0, paddingInline: 0, paddingRight: 4, gap: 0, height: 30 },
+  editBtn: { height: 28, minWidth: 0, flex: '0 1 auto', borderRadius: 8 },
   leadInner: { display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 },
   member: {
     display: 'inline-flex',
@@ -92,6 +96,7 @@ const s = stylex.create({
     textTransform: 'none',
     color: 'var(--color-text-secondary)',
   },
+  addTextKo: { fontSize: 13 },   // Hangul at 12 looked smaller than the English names beside it
   sub: { color: 'var(--color-text-secondary)', fontSize: 14 },
 });
 
@@ -108,7 +113,7 @@ export function WarRoomSub({ name }: { name: string }): ReactNode {
 }
 
 // Korean subject particle (classic josa, L1517), or nothing in English.
-function josaOf(word: string): string {
+export function josaOf(word: string): string {
   const c = word.charCodeAt(word.length - 1);
   return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '이' : '가';
 }
@@ -138,6 +143,26 @@ export async function startWarRoom(): Promise<void> {
     },
   }));
   void refreshChats();
+  navigate(`c/${id}`);
+  closeSideIfNarrow();
+}
+
+// A Council: every member answers the same question at the same time, then the assistant sums up (council.py).
+export async function startCouncil(): Promise<void> {
+  const id = crypto.randomUUID();
+  let d: Awaited<ReturnType<typeof ep.createCouncil>>;
+  try {
+    d = await ep.createCouncil(id);
+  } catch {
+    showToast(pick('Council 만들기 실패', "Couldn't create the Council"));
+    return;
+  }
+  chats.set(st => ({
+    cache: {
+      ...st.cache,
+      [id]: { messages: [], events: [], running: false, voice: false, kind: 'council', agents: d.agents, full: false, model: d.model, effort: d.effort, loaded: true },
+    },
+  }));
   navigate(`c/${id}`);
   closeSideIfNarrow();
 }
@@ -260,6 +285,46 @@ function MemberChip({ a, cat, fixed }: { a: WarAgent; cat: ModelCatalog; fixed?:
   );
 }
 
+// Council member: the chip opens the model and depth menu, so a member can be changed after it was called.
+function CouncilChip({ a, cat, only }: { a: WarAgent; cat: ModelCatalog; only: boolean }) {
+  const brand = brandOf(a.model);
+  const effort = brand === 'gemini' ? '' : a.effort || defaultEffort(cat, a.model);   // Gemini: the depth is in the model name
+  const change = (model: string, k: string) => void patchWarRoom(() => ({
+    agents: currentAgents().map(x => (x.id === a.id ? { id: x.id, model, effort: k, name: modelName(cat, model) } : { id: x.id })),
+  }));
+  return (
+    <span {...stylex.props(s.member, s.edit)}>
+      <Menu
+        items={modelTree(cat, a.model, effort, change)}
+        placement="above"
+        renderTrigger={p => (
+          <Button {...p} label={`${a.name} · ${t('모델 · 생각 깊이')}`} variant="ghost" size="sm" className="rise-fit" xstyle={s.editBtn}>
+            <span {...stylex.props(s.leadInner)}>
+              <Avatar provider={brand} />
+              <span {...stylex.props(s.memberName)}>
+                {a.name.replace(/^Claude /, '')}   {/* the mark says Claude; eight chips fit in fewer rows */}
+                {effort && <small {...stylex.props(s.memberEffort)}>{effortName(a.model, effort)}</small>}
+              </span>
+              <span aria-hidden="true" {...stylex.props(s.memberEffort)}>▾</span>
+            </span>
+          </Button>
+        )}
+      />
+      {!only && (
+        <IconButton
+          label={`${a.name} ${t('빼기')}`}
+          tooltip={t('빼기')}
+          variant="ghost"
+          size="sm"
+          onClick={() => removeMember(a.id)}
+          xstyle={s.memberX}
+          icon={<Icon name="icon_x" size={12} />}
+        />
+      )}
+    </span>
+  );
+}
+
 // Members and "+ Call agent" (classic renderBar war branch, L1225-1229 and drawMembers, L1278-1284). Renders nothing outside a War Room.
 // Coding chat: the main agent leads the member row as a chip like the others (click: model and depth; no ×).
 function LeadChip({ conv, cat }: { conv: Conversation; cat: ModelCatalog }) {
@@ -290,19 +355,22 @@ export function WarMembers({ conv }: { conv?: Conversation } = {}) {
   const kind = chats.useStore(st => chatOf(st, st.current).kind);
   const agents = chats.useStore(st => chatOf(st, st.current).agents);
   const cat = useModelCatalog();
-  if (kind !== 'war' && kind !== 'code') return null;
+  if (kind !== 'war' && kind !== 'code' && kind !== 'council') return null;
+  const shown = agents.filter(a => brainOn(cat, a.provider || brandOf(a.model)));
   return (
     <div {...stylex.props(s.row, kind === 'code' && s.oneLine)} data-room={id} data-zoom-skip>
       {kind === 'code' && conv && <LeadChip conv={conv} cat={cat} />}
-      {agents.filter(a => brainOn(cat, a.provider || brandOf(a.model))).map(a => <MemberChip key={a.id} a={a} cat={cat} fixed={kind === 'code'} />)}
-      <Menu
+      {shown.map(a => (kind === 'council'
+        ? <CouncilChip key={a.id} a={a} cat={cat} only={shown.length === 1} />
+        : <MemberChip key={a.id} a={a} cat={cat} fixed={kind === 'code'} />))}
+      {!(kind === 'council' && agents.length >= COUNCIL_MAX) && <Menu
         items={callAgentMenu(cat)}
         renderTrigger={p => (
           <Button {...p} label={t('에이전트 부르기')} variant="ghost" size="sm" xstyle={s.add}>
-            <span {...stylex.props(s.addText)}>+ {t('에이전트 부르기')}</span>
+            <span {...stylex.props(s.addText, KO && s.addTextKo)}>+ {t('에이전트 부르기')}</span>
           </Button>
         )}
-      />
+      />}
     </div>
   );
 }

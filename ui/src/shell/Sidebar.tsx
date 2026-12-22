@@ -8,7 +8,7 @@ import { createStore } from '../state/store';
 import { chats, chatOf, pendingApprovals, renameChat, deleteChat, newChatId } from '../state/chats';
 import { navigate, routes } from '../state/route';
 import { ui, toggleSide, closeSideIfNarrow, NARROW_MAX } from '../state/ui';
-import { startWarRoom, startCoding } from '../chat/WarRoom';
+import { startWarRoom, startCouncil, startCoding } from '../chat/WarRoom';
 import { t } from '../i18n';
 import { Icon } from '../components/Icon';
 import { Button } from '@astryxdesign/core/Button';
@@ -20,7 +20,6 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Menu, type MenuEntry } from '../components/Menu';
 import { showToast } from '../components/Toast';
-import { useFitOneLine } from '../lib/fitText';
 import { BRAND } from '../config';
 import { settings } from '../state/settings';
 import { Me } from './Me';
@@ -121,7 +120,7 @@ async function copyMarkdown(id: string, title: string): Promise<void> {
 const styles = stylex.create({
   unreadText: { fontWeight: 600 },
   side: {
-    width: 260,
+    width: 270,   // the longest row ("Scheduled tasks" in the display font) fits at the size of the others
     flex: 'none',
     height: '100%',
     display: 'flex',
@@ -159,6 +158,7 @@ const styles = stylex.create({
   rowsWrap: { paddingInline: 8, display: 'flex', flexDirection: 'column' },
   rowBtn: {
     display: 'flex',
+    paddingRight: 0,
     justifyContent: 'flex-start',
     width: '100%',
     borderRadius: 3,
@@ -167,10 +167,12 @@ const styles = stylex.create({
     minWidth: 0,
   },
   rowBtnOn: { backgroundColor: 'var(--color-background-muted)', boxShadow: 'inset 3px 0 0 var(--hl, var(--color-text-primary))' },
-  rowInner: { display: 'flex', alignItems: 'center', gap: 10, width: '100%', minWidth: 0, paddingBlock: 8, paddingInline: 10 },
-  rowLabel: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' },
+  rowInner: { position: 'relative', display: 'flex', alignItems: 'center', gap: 10, width: '100%', minWidth: 0, paddingBlock: 8, paddingLeft: 10, paddingRight: 2 },
+  rowLabel: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   kbd: { marginLeft: 'auto', fontSize: 12, color: 'var(--color-text-secondary)', flex: 'none', opacity: 0, fontFamily: 'ui-monospace, Menlo, monospace', lineHeight: 1.7 },
   kbdShown: { opacity: 1 },
+  // The shortcut shows on hover, over the end of the row: hidden, it takes no room, so every row keeps the same letter size.
+  kbdOver: { position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', backgroundColor: 'var(--color-background-muted)' },
   list: { overflowY: 'auto', flex: 1, minHeight: 0, paddingTop: 6, paddingBottom: 16, paddingInline: 8 },
   // Classic .side h4: margin 16px 10px 4px (the list adds its own 8 px).
   groupHead: { marginTop: 16, marginBottom: 4, paddingInline: 10 },
@@ -226,6 +228,8 @@ const styles = stylex.create({
   // Classic .side .foot button: radius 10 (not squared like the rows), padding 8px 10px.
   account: {
     width: '100%',
+    height: 44,        // the 28 px photo and its 8 px above and below: at the button's own 32 px they hung out of it
+    paddingBlock: 0,
     display: 'flex',
     justifyContent: 'flex-start',
     borderRadius: 10,
@@ -248,11 +252,10 @@ const GEAR =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>';
 
 // ---- components ----
+// Every row has the same letter size (owner rule, 2026-12-22): a label must fit 270 px as it is, so keep translations short.
 // on: the page this row opens is showing. Classic .side .row-btn.on: the list tint and a 3 px orange bar on the left.
 function ActionRow({ icon, label, hint, on, onClick }: { icon: string; label: string; hint?: string; on?: boolean; onClick: () => void }) {
   const [hover, setHover] = useState(false);
-  const labelRef = useRef<HTMLSpanElement>(null);
-  useFitOneLine(labelRef, 11, [label]);   // a long English label shrinks, it is never cut (owner rule)
   return (
     <Button
       label={label}
@@ -264,8 +267,8 @@ function ActionRow({ icon, label, hint, on, onClick }: { icon: string; label: st
     >
       <span {...stylex.props(styles.rowInner)}>
         <Icon name={icon} size={18} />
-        <span ref={labelRef} {...stylex.props(styles.rowLabel, styles.latin, LANG === 'en' && styles.latinEn)}>{label}</span>
-        {hint ? <Kbd keys={hint} xstyle={hover ? [styles.kbd, styles.kbdShown] : styles.kbd} /> : null}
+        <span {...stylex.props(styles.rowLabel, styles.latin, LANG === 'en' && styles.latinEn)}>{label}</span>
+        {hint ? <Kbd keys={hint} xstyle={[styles.kbd, styles.kbdOver, hover && styles.kbdShown]} /> : null}
       </span>
     </Button>
   );
@@ -334,6 +337,7 @@ function ChatRow({ item, on, onPick }: { item: ChatListItem; on: boolean; onPick
         <Button
           label={title}
           variant="ghost"
+          className="rise-fit rise-row-fill"
           xstyle={styles.main}
           onClick={() => onPick(item.id)}
           aria-current={on ? 'true' : undefined}
@@ -405,6 +409,7 @@ export function Sidebar() {
         </div>
         <div {...stylex.props(styles.rowsWrap)}>
           <ActionRow icon="newWar" label={t('War Room')} onClick={() => void startWarRoom()} />
+          <ActionRow icon="council" label="Council" onClick={() => void startCouncil()} />
           <ActionRow icon="code" label={t('코딩')} onClick={() => void startCoding()} />
           <ActionRow icon="newChat" label={t('새 대화')} hint={keyLabel('⌘⇧O')} onClick={newChat} />
           <ActionRow icon="search" label={t('채팅 검색')} hint={keyLabel('⌘K')} onClick={openSearch} />
