@@ -114,7 +114,7 @@ export function Composer() {
   const full = isCouncil
     ? pick('모두에게 질문하기  ·  각자 답하고 하나로 정리', 'Ask them all  ·  separate answers, one summary')
     : isCode
-    ? pick('만들 것 입력  ·  코딩', 'What to build  ·  coding')
+    ? pick('만들 것 입력  ·  Coding', 'What to build  ·  coding')
     : isWar
     ? pick('목표 입력  ·  에이전트 토론', 'Set the target  ·  agents fight it out')
     : pickf('무엇이든 시켜 보세요  ·  / 스킬  ·  @ 플러그인', 'Give {assistant} your orders  ·  / for skills  ·  @ for plugins', { assistant });

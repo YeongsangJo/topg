@@ -335,7 +335,8 @@ export const KO_TITLES: Readonly<Record<string, string>> = {
  "War Rooms": "War Room",
  "Today": "오늘",
  "Past": "이전",
- "Coding": "코딩",
+ "코딩": "Coding",   // a room name, English like War Room and Council (owner, 2026-12-22)
+ "새 코딩": "새 Coding",
  "Yesterday": "어제",
  "Previous 7 days": "지난 7일",
  "Previous 30 days": "지난 30일",
