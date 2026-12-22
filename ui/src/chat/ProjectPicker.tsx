@@ -94,7 +94,7 @@ async function attach(pid: string): Promise<void> {
   const id = chats.get().current;
   try {
     const d = await ep.patchChat(id, { project: pid });
-    chats.set(st => ({ cache: { ...st.cache, [id]: { ...chatOf(st, id), project: d.project ?? '', projectName: d.projectName ?? '' } } }));
+    chats.set(st => ({ cache: { ...st.cache, [id]: { ...chatOf(st, id), project: d.project ?? '', projectName: d.projectName ?? '', folder: d.folder ?? '' } } }));
     void refreshChats();
     if (pid) makeWritable(await ep.getProject(pid));
   } catch (e) {
@@ -114,7 +114,7 @@ export async function projectFromFolder(path: string): Promise<ProjectDetail | n
 }
 
 // Chip under the input of an empty chat: pick a project, a folder, or make a new project.
-export function ProjectPicker() {
+export function ProjectPicker({ code }: { code?: boolean }) {
   const list = projectList.useStore(x => x.list);
   const name = chats.useStore(st => chatOf(st, st.current).projectName);
   const pid = chats.useStore(st => chatOf(st, st.current).project);
@@ -136,10 +136,10 @@ export function ProjectPicker() {
         items={menu}
         placement="above"
         renderTrigger={p => (
-          <Button {...p} label={t('프로젝트')} variant="ghost" size="sm" xstyle={styles.chip}>
+          <Button {...p} label={name || (code ? t('작업할 폴더 고르기') : t('프로젝트'))} variant="ghost" size="sm" xstyle={styles.chip}>
             <span {...stylex.props(styles.chipText, LANG === 'en' && styles.chipEn)}>
               <Icon name="folder" size={14} />
-              <span {...stylex.props(styles.chipLabel)}>{name || t('프로젝트')}</span>
+              <span {...stylex.props(styles.chipLabel)}>{name || (code ? t('작업할 폴더 고르기') : t('프로젝트'))}</span>
               <span aria-hidden="true" {...stylex.props(styles.chipCaret)}>▾</span>
             </span>
           </Button>

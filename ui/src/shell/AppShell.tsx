@@ -62,7 +62,8 @@ const styles = stylex.create({
   // body.empty (CSS L245-249: the greeting and the dock sit together in the middle of the page).
   // The thread and the composer share one column. The composer stays docked at the bottom of the card, also on an empty
   // chat (Antigravity); the greeting is centred in the space above it by the thread itself.
-  body: { flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column' },
+  // Beside an open panel the chat keeps a readable width (the panel gives way first, down to its own 340).
+  body: { flex: 1, minHeight: 0, minWidth: { default: 0, '@media (min-width: 901px)': 'min(340px, calc(100vw - 640px))' }, display: 'flex', flexDirection: 'column' },
   main: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' },
 });
 

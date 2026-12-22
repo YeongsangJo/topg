@@ -89,7 +89,7 @@ async def test_parallel():
     assert len({s["conv"] for s in ps}) == 3 and all("pane" not in s["prompt"] for s in ps), "서로의 답을 못 봄"
     assert [m["role"] for m in c.messages] == ["user", "agent", "agent", "agent", "agent", "assistant"]
     assert [m["content"] for m in panes(c)] == ["pane low", "pane high", "pane max", "gpt answer"]
-    assert [m["effort"] for m in panes(c)] == ["low", "high", "max", "high"] and panes(c)[3]["tokens"] == {"in": 10, "out": 3}
+    assert [m["effort"] for m in panes(c)] == ["low", "high", "max", "high"] and panes(c)[3]["tokens"] == {"in": 10, "out": 3, "cached": 0}
     s = next(x for x in SEEN if x["kind"] == "sum")["prompt"]
     assert all(m["content"] in s for m in panes(c)) and c.messages[-1]["checked"] and LOGGED == ["[Council] Launch?"]
     assert c.title == "Launch?"

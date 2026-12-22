@@ -33,6 +33,7 @@ body {
 
 /* Tooltips stand 8 px off their button (Astryx: 4). */
 .astryx-tooltip { --spacing-1: 8px; }
+.astryx-tooltip, [role=tooltip] { pointer-events: none !important; }   /* a hint that is still fading never takes the click meant for the button under it */
 
 /* Icons from components/icons.ts: classic SVG sizing */
 .rise-icon { display: inline-flex; width: 20px; height: 20px; flex: none; }

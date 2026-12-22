@@ -18,7 +18,7 @@ export type PageMessage =
   | { kind: 'macPerm'; action: 'open' | 'check' }
   | { kind: 'myPhone' }
   | { kind: 'call'; text: string }
-  | { kind: 'panel'; tab: 'browser' | 'terminal' }
+  | { kind: 'panel'; tab: 'browser' | 'terminal'; cwd?: string; url?: string }   // cwd: a terminal in that folder; url: a preview of this computer's address
   | { kind: 'remount' }
   | { kind: 'pickFolder' }   // the native folder picker (Finder / File Explorer, can make a new folder); answer: riseFolderPicked      // reconnect the brain so a picked project folder can be changed (Mac and Windows apps)
   | { kind: 'panelClose' }   // close the Mac app's browser/terminal panel if it is open
@@ -50,6 +50,8 @@ export const nativeMacPerm = (action: 'open' | 'check') => postNative({ kind: 'm
 export const nativeAskMyPhone = () => postNative({ kind: 'myPhone' });
 export const nativeCall = (text: string) => postNative({ kind: 'call', text });
 export const nativePanel = (tab: 'browser' | 'terminal') => postNative({ kind: 'panel', tab });
+export const nativePanelAt = (cwd: string) => postNative({ kind: 'panel', tab: 'terminal', cwd });
+export const nativePreview = (url: string) => postNative({ kind: 'panel', tab: 'browser', url });
 export const nativePanelClose = () => postNative({ kind: 'panelClose' });
 export const nativeRemount = () => postNative({ kind: 'remount' });
 export const nativePickFolder = () => postNative({ kind: 'pickFolder' });

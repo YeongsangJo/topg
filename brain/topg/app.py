@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket,
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from topg import agent, chats, clis, council, memory, phone, plugins, macvm, projects, seat, winos
+from topg import agent, chats, clis, council, memory, phone, plugins, macvm, projects, seat, selfupdate, winos, work
 
 if not winos.WIN:
     import fcntl, pty, termios
@@ -70,6 +70,9 @@ async def lifespan(_):
     if plugins.nbrowser.OK:   # 지난번에 못 끄고 남은 전용 브라우저 (창 없이 떠 있음)
         await asyncio.to_thread(plugins.nbrowser.stop)
     tasks.append(asyncio.create_task(prefetch_clis()))
+    if agent.NATIVE:
+        await asyncio.to_thread(selfupdate.tidy)
+        tasks.append(asyncio.create_task(cli_upkeep()))
     yield
     for t in tasks:
         t.cancel()
@@ -97,6 +100,95 @@ async def prefetch_clis():
         finally:
             FETCHING.discard(b)
             BRAINS_SEEN["st"] = None
+
+
+# ---------- 새 판: 세 회사 프로그램은 저절로, TOP G는 알려 주고 사용자가 누르면 ----------
+CLI_ALL = {**CLI, "gpt": "codex"}
+CLI_NOW = {b: {"state": "", "version": "", "new": "", "error": "", "at": 0.0} for b in ("claude", "gpt", "gemini")}   # state: "" · checking · waiting · error
+CLI_LOCK = asyncio.Lock()
+LOGINS = [0]   # 열려 있는 로그인 창
+
+
+def idle():
+    """아무도 답하고 있지 않고 로그인 중도 아님: 프로그램을 바꿔 끼워도 됨."""
+    return not any(c.running for c in chats.CHATS.values()) and not chats.GEMINI_RUNS[0] and not LOGINS[0]
+
+
+async def cli_update(b, wait=3600):
+    """그 회사 프로그램의 새 판을 받아 두고, 아무도 답하지 않을 때 바꾼 뒤 모델 목록을 새로 받음. 목록이 안 나오면 이전 판으로 되돌림."""
+    name, st = CLI_ALL[b], CLI_NOW[b]
+    if b in FETCHING or b in PREPARING or not clis.running(name).exists():
+        return
+    st.update(state="checking", error="")
+    try:
+        p = await asyncio.create_subprocess_exec(sys.executable, "-m", "topg.clis", "update", name, stdin=asyncio.subprocess.DEVNULL,
+                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        out, _ = await p.communicate()
+        r = json.loads(out.decode("utf-8", "replace").strip().splitlines()[-1])
+        if r.get("error"):
+            raise RuntimeError(r["error"])
+        st.update(version=r["now"], at=time.time())
+        if not (new := r["new"]):
+            return
+        st.update(state="waiting", new=new)
+        end = time.time() + wait
+        while not idle():
+            if time.time() > end:
+                return   # 다음에: 받아 둔 것은 그대로 있음
+            await asyncio.sleep(3)
+        had = chats.LISTS[b]
+        await asyncio.to_thread(clis.swap, name)
+        ok = await asyncio.to_thread(clis.version_of, clis.running(name)) == new
+        if ok and had:
+            ok = bool(await brain_models(b, True, keep=False))
+        if not ok:
+            await asyncio.to_thread(clis.rollback, name, new)
+            chats.LISTS[b] = had
+            await brain_models(b, True)
+            raise RuntimeError(f"{clis.NAMES[name]} {new} did not work here, so {r['now']} is back")
+        await asyncio.to_thread(clis.settle, name, new)
+        BRAINS_SEEN["st"] = None
+        st.update(version=new, new="")
+        print(f"{clis.NAMES[name]} {r['now']} -> {new}", flush=True)
+    except Exception as e:
+        st["error"] = str(e)[:300]
+        print("cli update:", name, st["error"], flush=True)
+    finally:
+        st.update(state="error" if st["error"] else "")
+        chats.notify("models")
+
+
+async def cli_refresh_all():
+    async with CLI_LOCK:
+        for b in chats.BRANDS:   # 하나씩: 300MB짜리를 한꺼번에 받지 않게
+            await cli_update(b)
+
+
+async def cli_upkeep():
+    """켜고 조금 뒤와 하루에 한 번: 세 프로그램의 새 판. 여섯 시간마다: 모델 목록 (같은 판이어도 회사가 모델을 더하면 보이게). TOP G 새 판은 보기만."""
+    for b, name in CLI_ALL.items():   # 설정 › 정보에 바로 보이게
+        if clis.running(name).exists():
+            CLI_NOW[b]["version"] = await asyncio.to_thread(clis.version_of, clis.running(name))
+    await asyncio.sleep(20)
+    n = 0
+    while True:
+        try:
+            if n % 4 == 0:
+                await cli_refresh_all()
+                await asyncio.to_thread(selfupdate.check)
+                chats.notify("models")
+            elif idle():
+                before = json.dumps(chats.LISTS)
+                for b in chats.connected():
+                    await brain_models(b, True)
+                if json.dumps(chats.LISTS) != before:
+                    chats.notify("models")
+        except Exception as e:
+            print("upkeep:", type(e).__name__, e, flush=True)
+        n += 1
+        await asyncio.sleep(6 * 3600)
+
+
 app = FastAPI(lifespan=lifespan)
 # 다른 웹사이트가 브라우저를 통해 RISE를 부르지 못하게 (DNS rebinding 차단). 폰 접속(5단계) 때 주소 추가
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
@@ -457,7 +549,7 @@ async def settings_get():
             "subs": d.get("subs", []), "brain": d.get("brain", ""), "onboarded": bool(d.get("onboarded")), "profile": d.get("profile", {}),
             "defaultModel": chats.main_brain()[0], "lang": d.get("lang", LANG), "answer": d.get("answer", ""),
             # 기본값: 새 대화·새 War Room이 이걸로 시작 (한 번 정해 두면 매번 고르지 않아도 됨)
-            "chat": {"model": chats.main_brain()[0], "effort": chats.main_brain()[1], "full": bool((d.get("chat") or {}).get("full"))},
+            "chat": {"auto": not (d.get("chat") or {}).get("model"), "model": chats.main_brain()[0], "effort": chats.main_brain()[1], "full": bool((d.get("chat") or {}).get("full"))},
             "war": {"agents": [{"model": a["model"], "effort": a["effort"], "name": a["base"]} for a in chats.make_agents(chats.default_agents())],
                     "full": bool((d.get("war") or {}).get("full"))},
             "style": agent.style_of(d),
@@ -795,7 +887,7 @@ async def claude_models():
     from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 
     async def info():
-        async with ClaudeSDKClient(ClaudeAgentOptions(tools=[], setting_sources=[])) as c:
+        async with ClaudeSDKClient(ClaudeAgentOptions(tools=[], setting_sources=[], extra_args={"strict-mcp-config": None})) as c:
             return await c.get_server_info()
     try:
         data = await asyncio.wait_for(info(), 60)
@@ -806,9 +898,8 @@ async def claude_models():
         mid = str(m.get("resolvedModel") or "")
         if mid.startswith("claude-") and mid not in out:   # "default"가 먼저 옴: 이 계정의 추천 모델
             out[mid] = {"model": mid, "displayName": claude_name(mid),
-                        "efforts": list(m.get("supportedEffortLevels") or []), "isDefault": m.get("value") == "default"}
-    order = [k["model"] for k in chats.CATALOG]
-    return sorted(out.values(), key=lambda x: order.index(x["model"]) if x["model"] in order else len(order))
+                        "efforts": list(m.get("supportedEffortLevels") or []), "ultracode": agent.ultracode_ok(mid) and bool(m.get("supportedEffortLevels")), "isDefault": m.get("value") == "default"}
+    return list(out.values())   # Claude Code가 준 순서: 이 계정의 추천 모델이 먼저, 예전 모델은 뒤에
 
 
 LIST_LOCKS = {b: asyncio.Lock() for b in chats.BRANDS}
@@ -817,9 +908,10 @@ LIST_LOCKS = {b: asyncio.Lock() for b in chats.BRANDS}
 LIST_TRIED = {b: 0.0 for b in ("claude", "gpt", "gemini")}   # 마지막으로 목록을 받으려 한 때 (빈 목록이면 3분 동안 다시 안 받음)
 
 
-async def brain_models(b, fresh=False):
+async def brain_models(b, fresh=False, keep=True):
     """그 두뇌의 모델 목록 (chats.LISTS). 비어 있거나 fresh면 새로 받음. 같은 목록을 동시에 두 번 받지 않음.
-    받기에 실패한 빈 목록은 3분 동안 다시 받지 않음: 메시지마다 목록을 기다리느라 첫 글자가 늦게 나오지 않게."""
+    받기에 실패한 빈 목록은 3분 동안 다시 받지 않음: 메시지마다 목록을 기다리느라 첫 글자가 늦게 나오지 않게.
+    keep: 새로 받다 실패하면 (인터넷이 잠깐 끊김 등) 있던 목록을 그대로 둠."""
     async with LIST_LOCKS[b]:
         if fresh or (not chats.LISTS[b] and time.time() - LIST_TRIED[b] > 180):
             LIST_TRIED[b] = time.time()
@@ -827,7 +919,13 @@ async def brain_models(b, fresh=False):
             # Gemini는 로그인 전이면 agy models가 실패해 빈 목록 (연결 확인을 또 돌리지 않음)
             # 처음 쓸 때 받는 프로그램(Claude Code·agy)이 아직 없으면 띄우지 않음: 띄우면 받기가 시작됨 (로그인 창에서 받음)
             on = (b == "gemini" and clis.ready("agy")) or (await brain_status(b))["loggedIn"]
-            chats.LISTS[b] = await {"claude": claude_models, "gpt": codex_models, "gemini": gemini_models}[b]() if on else []
+            got = await {"claude": claude_models, "gpt": codex_models, "gemini": gemini_models}[b]() if on else []
+            chats.LISTS[b] = got or (chats.LISTS[b] if on and keep else [])
+            if b == "claude" and got:
+                agent.BEST["main"] = chats.default_of("claude")
+                agent.BEST["haiku"] = max((m["model"] for m in got if "-haiku-" in m["model"]), key=lambda i: [int(x) for x in re.findall(r"(?<=-)\d{1,2}(?=-|$)", i)], default=agent.BEST["haiku"])
+            if not keep:
+                return got
             chats.NAMES.update({m["model"]: m.get("displayName") or m["model"] for m in chats.LISTS[b]})
     return chats.LISTS[b]
 
@@ -1032,6 +1130,14 @@ async def brain_login(ws: WebSocket, bid: str):
         await ws.close(code=1008)  # 다른 웹사이트가 이 터미널에 붙지 못하게
         return
     await ws.accept()
+    LOGINS[0] += 1
+    try:
+        await _brain_login(ws, bid)
+    finally:
+        LOGINS[0] -= 1
+
+
+async def _brain_login(ws, bid):
     bridge = await codex_bridge() if bid == "gpt" else None
     if winos.WIN:
         return await win_login(ws, bid)
@@ -1145,9 +1251,36 @@ async def quit_brain(req: Request):
     return {"ok": True}
 
 
+@app.get("/api/update")
+def update_view():
+    """TOP G와 세 회사 프로그램의 판, 새 판이 있는지."""
+    return {**selfupdate.view(), "running": sum(c.running for c in chats.CHATS.values()), "clis": CLI_NOW}
+
+
+@app.post("/api/update/{act}")
+async def update_do(act: str, req: Request):
+    """check: 지금 확인 (세 프로그램의 새 판도). install: TOP G를 새 판으로. seen: "업데이트됐어요"를 봤음."""
+    rise_screen(req)
+    if act == "check":
+        if not CLI_LOCK.locked() and agent.NATIVE:
+            WARM.append(asyncio.create_task(cli_refresh_all()))
+        await asyncio.to_thread(selfupdate.check)
+    elif act == "install":
+        if not selfupdate.can_install():
+            raise HTTPException(409, "이 앱은 스스로 업데이트할 수 없음")
+        if selfupdate.NOW["state"] not in ("downloading", "unpacking", "installing"):
+            selfupdate.NOW.update(state="downloading", done=0, error="")
+            WARM.append(asyncio.create_task(asyncio.to_thread(selfupdate.install)))
+    elif act == "seen":
+        selfupdate.seen()
+    else:
+        raise HTTPException(404)
+    return update_view()
+
+
 @app.get("/api/info")
 def info():
-    return {"model": agent.MODEL, "effort": agent.EFFORT, "vault": str(agent.VAULT), "data": str(chats.DATA),
+    return {"model": chats.main_brain()[0], "effort": chats.main_brain()[1], "version": selfupdate.VERSION, "vault": str(agent.VAULT), "data": str(chats.DATA),
             "obsidian": os.environ.get("RISE_OBSIDIAN_ID", ""), "home": os.environ.get("RISE_HOME", ""), "native": agent.NATIVE,
             "vaultHost": os.environ.get("RISE_HOST_VAULT") or str(agent.VAULT), "hostHome": os.environ.get("HOST_HOME", "")}  # 이 컴퓨터에서 보이는 기억(vault) 위치  # Windows: 설치 프로그램이 Obsidian에 등록한 보관함 ID
 
@@ -1348,6 +1481,8 @@ async def chat_rename(cid: str, req: Request):
     need_json(req)
     c, body = chat_or_404(cid, create=True), await req.json()  # 아직 보내지 않은 새 대화도 권한은 바꿀 수 있게
     c.title = str(body.get("title") or "").strip()[:80] or c.title
+    if "plan" in body and c.kind == "code":
+        c.plan = bool(body["plan"])
     if "pinned" in body:
         c.pinned = bool(body["pinned"])
     if isinstance(body.get("agents"), list) and c.kind in ("war", "code", "council"):
@@ -1378,6 +1513,7 @@ async def chat_rename(cid: str, req: Request):
     if "project" in body:  # 대화를 프로젝트에 넣기 (빈 값 = 프로젝트 밖)
         pid = str(body.get("project") or "")
         c.project = pid if pid and projects.name(pid) else ""
+        c.base = ""   # 다른 폴더: 바뀐 것은 여기서부터 셈
     if c.messages or c.kind == "code" or c.project:   # 아직 빈 코딩·프로젝트 대화도: 폴더 연결로 두뇌가 다시 켜져도 이어지게 (목록엔 안 보임)
         c.save()
     return c.detail()
@@ -1413,6 +1549,80 @@ async def chat_edit(cid: str, req: Request):
         raise HTTPException(409, "고칠 수 없음")
     chats.rewind(c, i)
     chats.start(c, text, False)
+    return {"ok": True}
+
+
+# ---------- 코딩: 작업 폴더의 바뀐 파일·되돌리기·커밋 (work.py) ----------
+def work_chat(cid):
+    c = chat_or_404(cid)
+    folder = chats.folder_of(c)
+    if c.kind != "code" or not folder:
+        raise HTTPException(409, "폴더가 없음")
+    return c, folder
+
+
+async def work_do(fn, *a):
+    try:
+        return await asyncio.to_thread(fn, *a)
+    except work.Trouble as e:
+        raise HTTPException(409, str(e))
+
+
+@app.get("/api/chats/{cid}/work")
+async def work_view(cid: str):
+    """이 대화가 시작된 뒤 바뀐 파일과 폴더의 git 상태. 둘 중 하나가 안 되면 까닭만 담아 돌려줌."""
+    c = chat_or_404(cid)
+    folder = chats.folder_of(c)
+    out = {"folder": folder, "changes": [], "git": None, "why": "", "gitWhy": "", "running": c.running, "base": c.base}
+    if c.kind != "code" or not folder:
+        return out
+    try:
+        out["changes"] = await asyncio.to_thread(work.changes, folder, c.base) if c.base else []
+    except work.Trouble as e:
+        out["why"] = str(e)
+    try:
+        out["git"] = await asyncio.to_thread(work.repo, folder)
+    except work.Trouble as e:
+        out["gitWhy"] = str(e)
+    return out
+
+
+@app.get("/api/chats/{cid}/work/diff")
+async def work_diff(cid: str, path: str):
+    c, folder = work_chat(cid)
+    return {"diff": await work_do(work.diff, folder, path, c.base)}
+
+
+@app.post("/api/chats/{cid}/work/{act}")
+async def work_act(cid: str, act: str, req: Request):
+    """undo: {index} 그 질문을 보내기 전으로 · {path} 그 파일만 처음으로 · {sha} 되돌리기 취소.  preview: 무엇이 바뀔지만.  init · commit · push"""
+    need_json(req)
+    rise_screen(req)
+    body = await req.json()
+    c, folder = work_chat(cid)
+    if act in ("undo", "commit", "push", "init") and c.running:
+        raise HTTPException(409, "답하는 중")
+    if act in ("undo", "preview"):
+        only = str(body.get("path") or "") or None
+        sha = c.base if only else str(body.get("sha") or "")
+        if isinstance(body.get("index"), int) and 0 <= body["index"] < len(c.messages):
+            sha = c.messages[body["index"]].get("snap") or ""
+        if act == "preview":
+            return {"files": await work_do(work.ahead, folder, sha)}
+        r = await work_do(work.restore, folder, sha, only)
+        if r["files"]:   # 다음 차례의 두뇌가 자기가 고친 것이 사라진 줄 알게
+            c.messages.append({"role": "note", "content": "파일을 되돌림: " + ", ".join(r["files"][:20]) + (" …" if len(r["files"]) > 20 else "")})
+            c.session = ""
+            c.save()
+        return r
+    if act == "init":
+        await work_do(work.init, folder)
+    elif act == "commit":
+        return {"commit": await work_do(work.commit, folder, str(body.get("message") or ""), str(body.get("name") or ""), str(body.get("email") or ""))}
+    elif act == "push":
+        await work_do(work.push, folder)
+    else:
+        raise HTTPException(404)
     return {"ok": True}
 
 
@@ -2017,7 +2227,7 @@ async def usage(refresh: int = 0):
     async with USAGE_LOCK:
         if refresh and time.time() - agent.USAGE.get("at", 0) > 300:
             try:
-                await agent.ask("Reply with: ok", model="claude-haiku-5-5")
+                await agent.ask("Reply with: ok", model=agent.BEST["haiku"])
             except Exception:
                 pass
     return agent.USAGE

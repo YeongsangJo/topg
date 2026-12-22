@@ -667,7 +667,7 @@ def gh_start():
     if old and old.poll() is None:
         old.kill()
     p = subprocess.Popen(["gh", "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web",
-                          *(["--insecure-storage"] if os.name == "nt" else [])],   # Windows: 앱 전용 홈의 파일에 둠 (사용자의 gh와 섞이지 않게)
+                          "--insecure-storage"],   # 앱 전용 홈의 파일에 둠: 연결됐는지를 그 파일로 보고, 사용자의 gh와 섞이지 않음
                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                          env=os.environ | {"GH_PROMPT_DISABLED": "1", "BROWSER": "true"})  # 컨테이너에는 브라우저가 없음: 여는 척만
     code, seen = "", []

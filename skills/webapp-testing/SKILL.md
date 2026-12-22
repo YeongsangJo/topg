@@ -6,6 +6,8 @@ license: Complete terms in LICENSE.txt
 
 # Web Application Testing
 
+**In TOP G:** Playwright for Python is not installed. Use `agent-browser`, which is: `agent-browser open http://localhost:3000`, `agent-browser snapshot` (elements with refs), `agent-browser click @e3`, `agent-browser fill @e5 "text"`, `agent-browser screenshot out.png`, `agent-browser errors`, `agent-browser --help`. Start the server yourself in the background first. Follow the Playwright text below only when the project itself has Playwright.
+
 To test local web applications, write native Python Playwright scripts.
 
 **Helper Scripts Available**:

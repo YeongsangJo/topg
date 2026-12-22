@@ -218,10 +218,13 @@ namespace TopG
         short cols = 80, rows = 24;
         bool failed;  // 셸을 못 열었으면 키를 누를 때마다 다시 열지 않음 (화면 크기가 바뀌거나 새로 그려질 때만 다시)
 
-        public TermTab(CoreWebView2Environment env, int n)
+        public readonly string Folder;
+
+        public TermTab(CoreWebView2Environment env, int n, string folder = "")
         {
             Kind = "terminal";
-            Title = Tr.T("터미널") + (n > 1 ? " " + n : "");
+            Folder = folder ?? "";
+            Title = Folder != "" ? System.IO.Path.GetFileName(Folder.TrimEnd('/', '\\')) : Tr.T("터미널") + (n > 1 ? " " + n : "");
             Controls.Add(Web);
             Init(env);
         }
@@ -259,7 +262,7 @@ namespace TopG
             pty = new ConPty();
             pty.Output += bytes => Write(Convert.ToBase64String(bytes));
             pty.Exited += () => Write(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("\r\n\u001b[2m" + Tr.T("[셸 종료됨. 아무 키나 누르면 새 셸 열기]") + "\u001b[0m\r\n")));
-            try { pty.Start(cols, rows); }
+            try { pty.Start(cols, rows, Folder); }
             catch (Exception ex) { failed = true; Write(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(ex.Message + "\r\n"))); }
         }
 
@@ -333,10 +336,17 @@ namespace TopG
             }
         }
 
-        public PanelTab NewTab(string kind, string load = null)
+        /// 코딩 대화의 터미널: 그 프로젝트 폴더에서 연 터미널이 있으면 그것, 없으면 거기서 새로
+        public void Terminal(string folder)
+        {
+            foreach (var x in Tabs) if (x is TermTab tt && tt.Folder == folder) { Show(x); return; }
+            NewTab("terminal", null, folder);
+        }
+
+        public PanelTab NewTab(string kind, string load = null, string folder = "")
         {
             PanelTab t;
-            if (kind == "terminal") t = new TermTab(env, ++terms);
+            if (kind == "terminal") t = new TermTab(env, ++terms, folder);
             else { var b = new BrowserTab(env, load != null ? new Uri(load) : null); b.OnNewTab = u => NewTab("browser", u); t = b; }
             t.Head.Click += (s, e) => Show(t); t.HeadText.Click += (s, e) => Show(t);
             t.HeadX.Click += (s, e) => CloseTab(t);

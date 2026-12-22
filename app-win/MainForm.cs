@@ -332,7 +332,15 @@ namespace TopG
                 case "lang": ApplyLang(d.Get("value", "en")); break;
                 case "theme": ApplyTheme(d.Get("value", "system")); break;
                 case "hotkey": SetHotkey(d.Int("index", 0)); break;
-                case "panel": TogglePanel(d.Get("tab", "browser")); break;
+                case "panel":
+                    {
+                        string folder = d.Get("cwd"), link = d.Get("url");
+                        if (!string.IsNullOrEmpty(folder)) { panel?.Terminal(folder); ShowPanel("terminal"); }   // 코딩 대화: 프로젝트 폴더의 터미널
+                        else if (Uri.TryCreate(link, UriKind.Absolute, out var u) && (u.Scheme == "http" || u.Scheme == "https") && (u.Host == "localhost" || u.Host == "127.0.0.1"))
+                        { ShowPanel("browser"); panel?.NewTab("browser", u.ToString()); }   // 만든 것 미리보기: 이 컴퓨터의 주소만
+                        else TogglePanel(d.Get("tab", "browser"));
+                    }
+                    break;
                 case "obsidian": OpenObsidian(d.Get("path")); break;
                 case "reveal":   // 설정 › 데이터의 저장 위치: 폴더만 파일 탐색기로 엶 (프로그램·파일은 실행하지 않음)
                     { var dir = d.Get("path"); if (Path.IsPathRooted(dir) && Directory.Exists(dir)) Process.Start("explorer.exe", "\"" + dir + "\""); }

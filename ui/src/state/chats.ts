@@ -31,6 +31,8 @@ export interface ChatState {
   queue?: QueueItem[];   // follow-ups waiting for this turn to end (Codex queue), sent one per turn by the brain
   origin?: ChatDetail['origin'];   // imported from another AI
   queuePaused?: boolean; // stopped while messages were queued: they wait for Resume
+  plan?: boolean;        // coding chat: plan mode (read only)
+  folder?: string;       // coding chat: the folder it works in
 }
 
 // Stable references: selectors must not build new objects (see state/store.ts).
@@ -119,7 +121,7 @@ async function syncRunning(id: string): Promise<void> {
 
 function detailFields(d: ChatDetail): Partial<ChatState> {
   return { messages: d.messages, kind: d.kind, agents: d.agents, full: d.full, model: d.model, effort: d.effort, project: d.project ?? '', projectName: d.projectName ?? '', origin: d.origin,
-           queue: d.queue ?? [], queuePaused: !!d.queuePaused };
+           queue: d.queue ?? [], queuePaused: !!d.queuePaused, plan: !!d.plan, folder: d.folder ?? '' };
 }
 
 // Open a room: fetch its detail (unless it is streaming here already) and follow it if it is running.

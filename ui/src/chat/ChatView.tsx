@@ -23,6 +23,7 @@ import { retryInterrupted } from './actions';
 import { ThinkFold } from './Thinking';
 import { loadTagSources } from './userText';
 import { RoomHello } from './RoomHello';
+import { LIST_TOOLS } from './TaskList';
 import { SOURCE } from '../pages/import/ImportPanel';
 
 const s = stylex.create({
@@ -86,7 +87,7 @@ export function ChatView() {
   const follow = useRef(true);
   const [away, setAway] = useState(false);
 
-  const rows = useMemo(() => buildTurn(c.running ? c.events : []), [c.running, c.events]);
+  const rows = useMemo(() => buildTurn(c.running ? c.events : []).filter(r => r.kind !== 'tool' || !LIST_TOOLS.has(r.name)), [c.running, c.events]);
   const waiting = waitingText(rows, c.running);
   const lastAnswer = c.messages.map(m => m.role).lastIndexOf('assistant');
   const lastMsg = c.messages[c.messages.length - 1];

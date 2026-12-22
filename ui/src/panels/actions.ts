@@ -6,6 +6,7 @@ import { showToast } from '../components/Toast';
 import { nativePanel, nativePanelClose } from '../bridge/native';
 import { t } from '../i18n';
 import { gState, type VmOs } from './state';
+import { work } from '../state/work';
 
 // Back to the composer when a panel closes (classic q.focus()).
 function focusComposer(): void {
@@ -14,7 +15,16 @@ function focusComposer(): void {
 
 const NARROW = '(max-width: 900px)';   // BP_FULL_PANELS (theme/breakpoints.ts)
 
-export function showFiles(on?: boolean): void {
+// The coding chat's work panel. Opening it closes the others.
+export function showWork(on?: boolean): void {
+  const open = on ?? !work.get().open;
+  if (open) { closeNative(); gState.set({ filesOpen: false, vmOpen: false }); }
+  work.set({ open });
+  if (!open) focusComposer();
+}
+
+// folder: open there (a coding chat's project), else where Files was.
+export function showFiles(on?: boolean, folder?: string): void {
   const open = on ?? !gState.get().filesOpen;
   if (!open) {
     gState.set({ filesOpen: false });
@@ -22,7 +32,8 @@ export function showFiles(on?: boolean): void {
     return;
   }
   closeNative();
-  gState.set({ filesOpen: true, filesStarted: true, vmOpen: false });   // Files and Computer open one at a time
+  work.set({ open: false });
+  gState.set({ filesOpen: true, filesStarted: true, vmOpen: false, filesAt: folder ? { path: folder } : gState.get().filesAt });   // Files and Computer open one at a time
 }
 
 // Reads /api/vm. On failure the last known state stays (classic keeps the button hidden on a failed first read).
@@ -45,6 +56,7 @@ export async function showComputer(on?: boolean): Promise<void> {
     return;
   }
   closeNative();
+  work.set({ open: false });
   gState.set({ vmOpen: true, vmStarted: true, filesOpen: false });
   await refreshVm();
   if (!gState.get().vmAvailable) gState.set({ vmOpen: false });
@@ -84,6 +96,7 @@ export function openNativePanel(tab: 'browser' | 'terminal'): void {
 
 export function setNativePanel(tab: string, open: boolean): void {
   gState.set({ native: { tab, open }, ...(open ? { vmOpen: false, filesOpen: false } : {}) });
+  if (open) work.set({ open: false });
 }
 
 // One side panel at a time, web (Files, Computer) or the Mac app's (browser, terminal): two at once leave the chat too narrow,

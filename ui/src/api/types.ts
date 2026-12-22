@@ -28,6 +28,7 @@ export interface UserMessage {
   role: 'user';
   content: string; // attachments are a trailing "\n\n[첨부 파일]\n- <path>" block
   auto?: boolean;  // RISE's own "go on" after a plugin was connected from a card (chats.after_turn): shown as a note line
+  snap?: string;   // coding chat: how the folder looked before this question (undo)
 }
 
 export interface AssistantMessage {
@@ -35,6 +36,7 @@ export interface AssistantMessage {
   content: string;
   secs?: number;
   tools?: ToolCall[];
+  usage?: { in: number; out: number; cached?: number };   // tokens of this answer; cached: the part read cheaply from the prompt cache
   thinking?: string;   // 생각 글 (Claude만, 없으면 빈 칸)
   checked?: boolean;   // Council: the summary was compared with the full answers (false = that check failed)
 }
@@ -93,6 +95,8 @@ export interface ChatDetail {
   queue?: QueueItem[];   // follow-ups waiting for the running turn to end (Codex "Queue"); sent one per turn
   origin?: { from: string; at: number; n: number; cwd?: string };   // imported chat: where from, when, its messages then
   queuePaused?: boolean; // the user stopped the turn: the queue waits for Resume
+  plan?: boolean;        // coding chat: plan mode (read only)
+  folder?: string;       // the project folder it works in ('' = none)
 }
 
 // A message in the follow-up queue (chats.py queue_add)
@@ -150,7 +154,7 @@ export interface Settings {
   defaultModel: string;
   lang: string;
   answer?: string;   // answer language ('' = same as the screen language)
-  chat: { model: string; effort: string; full: boolean };
+  chat: { auto?: boolean; model: string; effort: string; full: boolean };   // auto: the account's recommended model, whichever is newest
   war: { agents: { model: string; effort: string; name: string }[]; full: boolean };
   style: { preset: string; custom: string };   // 답 스타일: '' 기본 · concise · detailed · explanatory, custom 직접 입력
   followUp?: 'queue' | 'steer';

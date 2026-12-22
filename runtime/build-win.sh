@@ -88,9 +88,11 @@ w python3 'exec "$R/python/python.exe" "$@"'
 cp "$OUT/bin/python3" "$OUT/bin/python"
 for n in claude agy; do w $n 'exec "$R/python/python.exe" -m topg.clis run '$n' "$@"'; done
 w markitdown 'exec "$R/python/python.exe" -m markitdown "$@"'
-w node 'exec "$R/node/node.exe" "$@"'
+w node 'NODE_PATH="$(cygpath -w "$R/node/node_modules")" exec "$R/node/node.exe" "$@"'   # 앱에 든 docx·pptxgenjs 를 어느 폴더에서 돌든 require 로 찾게
 w npm 'exec "$R/node/node.exe" "$R/node/node_modules/npm/bin/npm-cli.js" "$@"'
 w npx 'exec "$R/node/node.exe" "$R/node/node_modules/npm/bin/npx-cli.js" "$@"'
+w pnpm 'exec "$(dirname "$0")/npx" --yes pnpm@10 "$@"'
+for n in pdftoppm pdftotext pdfinfo; do w $n 'exec "$R/python/python.exe" -m topg.pdftools '$n' "$@"'; done
 w ffmpeg 'exec "$("$R/python/python.exe" -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())" | tr -d "\r")" "$@"'
 w rise-changes 'exec "$R/python/python.exe" "$R/../program/brain/topg/changes.py" "$@"'
 w rise-recall 'exec "$R/python/python.exe" "$R/../program/brain/topg/recall.py" "$@"'

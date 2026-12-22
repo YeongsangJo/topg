@@ -11,7 +11,7 @@ export const styles = stylex.create({
   // inside one outer frame on the strip colour; the box's own edge then overlaps the frame's.
   frame: { width: '100%', maxWidth: 768, margin: '0 auto', borderRadius: 20, position: 'relative', boxSizing: 'border-box' },
   frameStrip: { backgroundColor: 'var(--rise-composer-strip)', borderWidth: 1, borderStyle: 'solid', borderColor: 'var(--color-border)' },
-  strip: { display: 'flex', alignItems: 'center', gap: 2, height: 34, paddingInline: 8, minWidth: 0, overflow: 'hidden' },
+  strip: { display: 'flex', alignItems: 'center', gap: 2, height: 42, paddingInline: 8, minWidth: 0, overflow: 'hidden' },
   form: {
     width: '100%',
     display: 'flex',
@@ -30,7 +30,7 @@ export const styles = stylex.create({
   },
   formInFrame: { marginInline: -1, marginBottom: -1, width: 'calc(100% + 2px)' },
   // Under the box, in line with its text: the model, or the members of a room. They wrap; the box keeps its size.
-  models: { width: '100%', maxWidth: 768, margin: '10px auto 0', paddingInline: 10, boxSizing: 'border-box', display: 'flex', minWidth: 0 },
+  models: { width: '100%', maxWidth: 768, margin: '10px auto 0', paddingInline: 10, boxSizing: 'border-box', display: 'flex', flexWrap: 'wrap', alignItems: 'center', rowGap: 8, minWidth: 0 },
   modelAlone: { marginInlineStart: -12, minWidth: 0 },   // no border around it: its logo lines up with the text above
   // The bottom row inside the box: + on the left; permission, mic and send on the right.
   tools: { flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 },

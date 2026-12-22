@@ -26,6 +26,14 @@ export const createWarRoom = (id: string) => api.post<ChatDetail>(`/api/chats/${
 export const createCouncil = (id: string) => api.post<ChatDetail>(`/api/chats/${id}/council`);
 export const wrapCouncil = (id: string) => api.post<{ ok: boolean }>(`/api/chats/${id}/council/wrap`);   // sum up now, without the members still answering
 export const createCodeChat = (id: string) => api.post<ChatDetail>(`/api/chats/${id}/code`);
+export const getWork = (id: string) => api.get<unknown>(`/api/chats/${id}/work`);
+export const getWorkDiff = (id: string, path: string) => api.get<{ diff: string }>(`/api/chats/${id}/work/diff${qs({ path })}`);
+export const workAct = (id: string, act: string, body: Record<string, unknown>) => api.post<unknown>(`/api/chats/${id}/work/${act}`, body, { rise: true });
+// New versions: TOP G itself and the three companies' programs
+export interface CliState { state: '' | 'checking' | 'waiting' | 'error'; version: string; new: string; error: string; at: number }
+export interface UpdateInfo { version: string; latest: string; state: '' | 'checking' | 'latest' | 'available' | 'downloading' | 'unpacking' | 'installing' | 'error'; size: number; done: number; error: string; notes: string; canInstall: boolean; updatedFrom: string; page: string; running: number; clis: Record<string, CliState> }
+export const getUpdate = () => api.get<UpdateInfo>('/api/update');
+export const updateAct = (act: 'check' | 'install' | 'seen') => api.post<UpdateInfo>(`/api/update/${act}`, {}, { rise: true });
 export const purgeChats = () => api.post<{ ok: boolean }>('/api/chats/purge');
 export const searchChats = (q: string) => api.get<Array<ChatListItem & { snippet?: string }>>(`/api/search${qs({ q })}`);
 export const eventsUrl = (id: string, from: number, native: boolean) => `/api/chats/${id}/events${qs({ from, mac: native ? 1 : undefined })}`;

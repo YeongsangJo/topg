@@ -22,6 +22,8 @@ import { SlashMenu } from './composer/SlashMenu';
 import { WarMembers } from './WarRoom';
 import { QueuedList } from './QueuedList';
 import { ProjectPicker } from './ProjectPicker';
+import { TaskList } from './TaskList';
+import { WorkChip } from './WorkChip';
 import { useConversation, useModelCatalog } from './composer/conversation';
 import { connectPlugin } from '../pages/plugins/flow';
 import { applyMentionPick, mentionRows, refreshGithubRepos, repoOverlay, type MentionRow, type PluginInfo } from './composer/plugins';
@@ -258,14 +260,15 @@ export function Composer() {
   const listening = vstate !== 'idle';
   const empty = !text.trim() && !items.length;
 
-  const strip = emptyChat && !isWar && !isCode && !isCouncil;   // a new conversation: the project strip sits on top of the box (Antigravity)
+  const strip = emptyChat && !isWar && !isCouncil;   // a new conversation or coding chat: the project strip sits on top of the box (Antigravity)
   return (
     <div {...stylex.props(styles.dock, emptyChat && styles.dockEmpty)}>
-      {strip && <StarterChips />}
+      {strip && !isCode && <StarterChips />}
+      {!isWar && !isCouncil && <TaskList />}
       <div {...stylex.props(styles.frame, strip && styles.frameStrip)}>
       {strip && (
         <div {...stylex.props(styles.strip)}>
-          <ProjectPicker />
+          <ProjectPicker code={isCode} />
         </div>
       )}
       <form
@@ -339,7 +342,7 @@ export function Composer() {
       </div>
       {/* Who answers: under the box, so the models never take room from the message. */}
       <div {...stylex.props(styles.models)} data-models>
-        {isCode ? <WarMembers conv={conv} /> : isWar || isCouncil ? <WarMembers /> : <div {...stylex.props(styles.modelAlone)}><ModelChip conv={conv} cat={cat} /></div>}
+        {isCode ? <><WarMembers conv={conv} /><WorkChip /></> : isWar || isCouncil ? <WarMembers /> : <div {...stylex.props(styles.modelAlone)}><ModelChip conv={conv} cat={cat} /></div>}
       </div>
       {isNativeApp && (
         <div {...stylex.props(styles.hint)}>

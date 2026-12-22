@@ -91,11 +91,17 @@ for n in claude agy; do
 [ -x "$T" ] || "$R/bin/python3" -m topg.clis ensure '$n' || exit 1
 exec "$T" "$@"'
 done
-w codex 'exec "$R/bin/codex-bin" -c cli_auth_credentials_store=\"file\" "$@"'   # 로그인은 파일로 (앱 전용 홈 안): 사용자가 따로 쓰는 Codex와 섞이지 않음
+# 앱보다 새 판을 받아 두었으면(topg/clis.py update) 그것을 씀
+w codex 'C="${RISE_HOME:-$HOME}/tools/codex/codex"; [ -x "$C" ] || C="$R/bin/codex-bin"
+exec "$C" -c cli_auth_credentials_store=\"file\" "$@"'   # 로그인은 파일로 (앱 전용 홈 안): 사용자가 따로 쓰는 Codex와 섞이지 않음
 w markitdown "exec env $PYENV \"\$R/python/bin/python3.12\" -m markitdown \"\$@\""
-w node 'exec "$R/node/bin/node" "$@"'
+# NODE_PATH: 앱에 든 docx·pptxgenjs 를 어느 폴더에서 돌든 require 로 찾게 (문서 스킬)
+w node 'NODE_PATH="${NODE_PATH:+$NODE_PATH:}$R/node/lib/node_modules" exec "$R/node/bin/node" "$@"'
 w npm 'exec "$R/node/bin/node" "$R/node/lib/node_modules/npm/bin/npm-cli.js" "$@"'
 w npx 'exec "$R/node/bin/node" "$R/node/lib/node_modules/npm/bin/npx-cli.js" "$@"'
+w pnpm 'exec "$(dirname "$0")/npx" --yes pnpm@10 "$@"'
+# 문서 스킬이 쓰는 Poppler 명령 (Poppler는 넣지 않고 앱에 든 pypdfium2로)
+for n in pdftoppm pdftotext pdfinfo; do w $n "exec env $PYENV \"\$R/python/bin/python3.12\" -m topg.pdftools $n \"\$@\""; done
 w ffmpeg "exec \"\$(env $PYENV \"\$R/python/bin/python3.12\" -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')\" \"\$@\""
 w rise-changes "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/topg/changes.py\" \"\$@\""
 w rise-recall "exec env $PYENV \"\$R/python/bin/python3.12\" \"\$RISE_PROG/brain/topg/recall.py\" \"\$@\""

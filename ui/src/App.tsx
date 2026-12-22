@@ -5,6 +5,7 @@ import { AppShell } from './shell/AppShell';
 import { initRoute } from './state/route';
 import { refreshChats } from './state/resources';
 import { connectLive } from './state/live';
+import { startUpdates } from './state/update';
 import { loadSettings } from './state/settings';
 import { isNativeApp, LANG } from './config';
 import { nativeSetLang, nativeSetTheme } from './bridge/native';
@@ -21,6 +22,7 @@ function useConnect(): void {
     initRoute();
     void refreshChats();
     void loadSettings();
+    void startUpdates();
     const stopLive = connectLive();   // chat list pushes (state/live.ts); also refreshes the list on focus
     const back = () => {
       if (document.visibilityState === 'visible') void loadSettings();

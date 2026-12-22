@@ -74,7 +74,7 @@ export function toolDetail(a: Record<string, any>): string {
   const todo = Array.isArray(a.todos) ? a.todos.find((x: { status?: string }) => x.status === 'in_progress') : undefined;
   return todo?.content || a.command || a.file_path || a.pattern || a.query || a.url
     || (a.action ? `${a.action} ${a.url || a.text || a.id || ''}` : '')
-    || (Array.isArray(a.args) ? a.args.join(' ') : '') || a.skill || '';
+    || (Array.isArray(a.args) ? a.args.join(' ') : '') || a.skill || a.subject || (a.taskId ? `#${a.taskId}${a.status ? ` ${a.status}` : ''}` : '') || '';
 }
 
 export function StatPair({ add, del }: { add: number; del: number }) {

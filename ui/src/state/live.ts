@@ -10,10 +10,10 @@ import { isNativeApp } from '../config';
 import { nativeNotify } from '../bridge/native';
 import { pick } from '../i18n';
 
-export type LiveType = 'chats' | 'ring' | 'task';
+export type LiveType = 'chats' | 'ring' | 'task' | 'models';
 type Listener = () => void;
 
-const listeners: Record<LiveType, Set<Listener>> = { chats: new Set(), ring: new Set(), task: new Set() };
+const listeners: Record<LiveType, Set<Listener>> = { chats: new Set(), ring: new Set(), task: new Set(), models: new Set() };
 const RETRY_MS = [1000, 2000, 4000, 8000, 16000];
 
 let source: EventSource | null = null;
@@ -45,6 +45,7 @@ function open(): void {
     try { msg = JSON.parse(ev.data) as { type?: string }; } catch { return; }
     if (msg.type === 'chats') void refreshList();
     else if (msg.type === 'ring') emit('ring');
+    else if (msg.type === 'models') emit('models');   // a company's program or the model list changed, or a new TOP G was looked for
     else if (msg.type === 'task') { emit('task'); void refreshList(); taskDone(msg as { name?: string; chat?: string }); }
   };
   es.onerror = () => {

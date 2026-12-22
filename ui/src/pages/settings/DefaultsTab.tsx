@@ -19,7 +19,7 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { Menu } from '../../components/Menu';
 import { useModelCatalog } from '../../chat/composer/conversation';
 import { modelTree } from '../../chat/composer/Chips';
-import { brainOn, effortFor, effortName, modelName, type ModelCatalog } from '../../chat/composer/models';
+import { brainOn, defaultEffort, effortFor, effortName, modelName, type ModelCatalog } from '../../chat/composer/models';
 import type { Settings } from '../../api/types';
 
 // Classic .perm.model (L276-280), .member chips (L270-273, 537), .add-agent (L274-275). Latin text in Porsche.
@@ -83,7 +83,6 @@ function Member({ agent, cat, onRemove }: { agent: Agent; cat: ModelCatalog; onR
 
 interface Agent { model: string; effort: string; name: string }
 
-const DEFAULT_MODEL = 'claude-opus-5-5';
 
 export function DefaultsTab() {
   const { data } = useSettings();
@@ -97,8 +96,15 @@ function DefaultsForm({ data }: { data: Settings }) {
   const [war, setWar] = useState<{ agents: Agent[]; full: boolean }>({ agents: data.war.agents, full: data.war.full });
   const [style, setStyle] = useState(data.style ?? { preset: '', custom: '' });
 
+  const newest = cat.claude.find(m => m.isDefault)?.model ?? data.defaultModel;   // what "always the newest" means today for this account
   const onSave = async () => {
-    const d = await patchSettings({ chat, war: { agents: war.agents, full: war.full }, style }) as unknown as Settings;
+    // Automatic goes as an empty model: the brain then follows the account's recommended model. The War Room list is sent only
+    // when it was changed here, or saving another setting would freeze it on today's models.
+    const d = await patchSettings({
+      chat: { ...chat, model: chat.auto ? '' : chat.model },
+      ...(JSON.stringify(war) !== JSON.stringify({ agents: data.war.agents, full: data.war.full }) ? { war: { agents: war.agents, full: war.full } } : {}),
+      style,
+    }) as unknown as Settings;
     // The empty current chat takes the new defaults too (classic L2003).
     const id = chats.get().current;
     const c = chatOf(chats.get(), id);
@@ -115,10 +121,14 @@ function DefaultsForm({ data }: { data: Settings }) {
       <Card>
         <Row label="새 대화 모델">
           <Menu
-            items={modelTree(cat, chat.model || DEFAULT_MODEL, chat.effort, (model, effort) => setChat({ ...chat, model, effort }))}
+            items={[
+              { label: '항상 최신 모델', hint: chat.auto ? '✓' : undefined, onSelect: () => setChat({ ...chat, auto: true, model: newest, effort: defaultEffort(cat, newest) }) },
+              'divider',
+              ...modelTree(cat, chat.auto ? '' : chat.model, chat.auto ? '' : chat.effort, (model, effort) => setChat({ ...chat, auto: false, model, effort })),
+            ]}
             renderTrigger={p => (
-              <Button {...p} variant="ghost" size="sm" label={modelName(cat, chat.model || DEFAULT_MODEL)} xstyle={[local.permModel, LANG === 'en' && local.letterEn]} style={pillFont}>
-                {modelName(cat, chat.model || DEFAULT_MODEL)} <small {...stylex.props(local.permSmall)}>{effortName(chat.model || DEFAULT_MODEL, effortFor(cat, chat.model, chat.effort))}</small> ▾
+              <Button {...p} variant="ghost" size="sm" label={modelName(cat, chat.model)} xstyle={[local.permModel, LANG === 'en' && local.letterEn]} style={pillFont}>
+                {chat.auto ? `${t('항상 최신 모델')} · ` : ''}{modelName(cat, chat.model)} <small {...stylex.props(local.permSmall)}>{effortName(chat.model, effortFor(cat, chat.model, chat.effort))}</small> ▾
               </Button>
             )}
           />

@@ -14,6 +14,7 @@ function readOs(): VmOs {
 
 export const gState = createStore({
   filesOpen: false,
+  filesAt: null as { path: string } | null,   // open Files at this folder (a new object each time it is asked)
   filesStarted: false,           // the /files iframe is created on the first open and kept after that (classic)
   vmOpen: false,
   vmStarted: false,              // the Computer iframe is created on the first open (classic sets vframe.src then)

@@ -16,7 +16,7 @@ def argv(cmd):
     tools = Path(os.environ.get("RISE_HOME") or Path.home()) / "tools"
     head = {
         "python3": [py], "python": [py],
-        "codex": [str(RUNTIME / "bin/codex.exe"), "-c", 'cli_auth_credentials_store="file"'],   # 로그인은 파일로 (앱 전용 홈 안)
+        "codex": [str(next((p for p in (tools / "codex/codex.exe", RUNTIME / "bin/codex.exe") if p.exists()), RUNTIME / "bin/codex.exe")), "-c", 'cli_auth_credentials_store="file"'],   # 로그인은 파일로 (앱 전용 홈 안)
         "claude": [str(tools / "claude.exe")], "agy": [str(tools / "agy.exe")],
         "git": [str(RUNTIME / "git/cmd/git.exe")],
         "markitdown": [py, "-m", "markitdown"],

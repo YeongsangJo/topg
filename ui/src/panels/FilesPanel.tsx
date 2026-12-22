@@ -10,7 +10,7 @@ import { Grip } from './Grip';
 
 const styles = stylex.create({
   panel: {
-    flex: 'none',
+    flex: '0 1 auto',
     width: 'var(--rise-panel-w, min(46vw, 640px))',
     position: 'relative',
     minWidth: 340,
@@ -49,14 +49,15 @@ function syncColours(from: HTMLElement | null, frame: HTMLIFrameElement | null):
   }
 }
 
-function shown(frame: HTMLIFrameElement | null): void {
-  (frame?.contentWindow as { riseFilesShown?: () => void } | null)?.riseFilesShown?.();
+function shown(frame: HTMLIFrameElement | null, at?: string): void {
+  (frame?.contentWindow as { riseFilesShown?: (at?: string) => void } | null)?.riseFilesShown?.(at);
 }
 
 export function FilesPanel() {
   const open = gState.useStore(s => s.filesOpen);
   const started = gState.useStore(s => s.filesStarted);
   const mode = themeMode.useStore(s => s.mode);
+  const at = gState.useStore(s => s.filesAt);
   const panel = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
 
@@ -66,6 +67,7 @@ export function FilesPanel() {
     syncColours(panel.current, frame.current);
     shown(frame.current);
   }, [open, started, mode]);
+  useEffect(() => { if (open && at) shown(frame.current, at.path); }, [at]);
 
   return (
     <div ref={panel} {...stylex.props(styles.panel, !open && styles.hidden)}>
@@ -78,7 +80,7 @@ export function FilesPanel() {
           {...stylex.props(styles.frame)}
           onLoad={() => {
             syncColours(panel.current, frame.current);
-            shown(frame.current);
+            shown(frame.current, at?.path);
           }}
         />
       )}

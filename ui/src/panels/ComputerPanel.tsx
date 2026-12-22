@@ -32,7 +32,7 @@ export { showComputer, takeOver } from './actions';
 
 const styles = stylex.create({
   panel: {
-    flex: 'none',
+    flex: '0 1 auto',
     width: 'var(--rise-panel-w, min(46vw, 640px))',
     position: 'relative',
     minWidth: 340,

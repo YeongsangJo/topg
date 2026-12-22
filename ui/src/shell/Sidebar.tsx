@@ -28,6 +28,7 @@ import { patchChat as patchChatApi } from '../api/endpoints';
 import { refreshList } from '../state/chats';
 import { keyLabel, LANG } from '../config';
 import { accent } from '../theme/accent';
+import { update } from '../state/update';
 import { sideColor, sideStyle } from '../theme/sidebarColor';
 import { openSearch, SearchModal } from './Search';
 import { UsagePopover } from './Usage';
@@ -374,6 +375,7 @@ export function Sidebar() {
   const route = routes.useStore(s => s.route);
   const page = route.split('/')[0];
   const sideOpen = ui.useStore(s => s.sideOpen);
+  const newer = update.useStore(s => s.info?.state === 'available');
   const tint = sideColor.useStore(s => s.value);
   const hl = accent.useStore(s => s.value);
   const folded = sideUi.useStore(s => s.folded);
@@ -424,11 +426,12 @@ export function Sidebar() {
         </div>
 
         <div {...stylex.props(styles.foot)}>
-          <Button label={t('설정')} variant="ghost" xstyle={styles.account} onClick={() => { navigate('settings/general'); closeSideIfNarrow(); }}>
+          <Button label={t('설정')} variant="ghost" xstyle={styles.account} onClick={() => { navigate(newer ? 'settings/about' : 'settings/general'); closeSideIfNarrow(); }}>
             <span {...stylex.props(styles.accountInner)}>
               <span {...stylex.props(styles.meName)}>
                 <Me variant="row" />
               </span>
+              {newer && <StatusDot variant="accent" label={t('새 버전 있음')} />}
               <span aria-hidden="true" {...stylex.props(styles.gear)} dangerouslySetInnerHTML={{ __html: GEAR }} />
             </span>
           </Button>

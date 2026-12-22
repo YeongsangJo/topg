@@ -1,7 +1,13 @@
 import os
 import sys
 
-from pdf2image import convert_from_path
+try:
+    from pdf2image import convert_from_path
+except ImportError:  # not in this app: its own PDF engine draws the pages
+    import pypdfium2
+
+    def convert_from_path(path, dpi=200):
+        return [page.render(scale=dpi / 72).to_pil() for page in pypdfium2.PdfDocument(path)]
 
 
 

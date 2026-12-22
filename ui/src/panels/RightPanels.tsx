@@ -20,7 +20,8 @@ export function registerRightPanel(spec: RightPanelSpec): () => void {
 }
 
 const styles = stylex.create({
-  slot: { display: 'flex', flex: 'none', height: '100%', minHeight: 0 },
+  slot: { display: 'flex', flex: '0 1 auto', minWidth: 0, height: '100%', minHeight: 0 },   // gives way to the chat's own minimum (AppShell body)
+  one: { display: 'contents' },
 });
 
 export function RightPanels() {
@@ -30,7 +31,7 @@ export function RightPanels() {
   const sorted = [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   return (
     <div data-slot="right-panels" {...stylex.props(styles.slot)}>
-      {sorted.map(p => <div key={p.id} data-panel={p.id}>{p.render()}</div>)}
+      {sorted.map(p => <div key={p.id} data-panel={p.id} {...stylex.props(styles.one)}>{p.render()}</div>)}
     </div>
   );
 }

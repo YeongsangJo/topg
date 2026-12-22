@@ -17,7 +17,7 @@ import { t } from '../i18n';
 import { isNativeApp } from '../config';
 import { keyLabel } from '../config';
 
-export type HeaderActionId = 'obsidian' | 'panelBrowser' | 'panelTerminal' | 'panelFiles' | 'panelVM' | 'warSettings' | 'usage' | 'brief';
+export type HeaderActionId = 'work' | 'obsidian' | 'panelBrowser' | 'panelTerminal' | 'panelFiles' | 'panelVM' | 'warSettings' | 'usage' | 'brief';
 
 export interface HeaderActionState {
   visible: boolean;   // the visibility rule: hidden buttons are not drawn
@@ -32,9 +32,10 @@ const hasNativePanels = isNativeApp;
 const noop = () => undefined;
 
 // Classic order. Keep one line per button.
-export const HEADER_ORDER: readonly HeaderActionId[] = ['obsidian', 'panelBrowser', 'panelTerminal', 'panelFiles', 'panelVM', 'warSettings', 'usage', 'brief'];
+export const HEADER_ORDER: readonly HeaderActionId[] = ['work', 'obsidian', 'panelBrowser', 'panelTerminal', 'panelFiles', 'panelVM', 'warSettings', 'usage', 'brief'];
 
 const defaults: Record<HeaderActionId, HeaderActionState> = {
+  work: { visible: false, label: '작업', icon: 'icon_diff', run: noop },   // coding chats only (panels/usePanels.tsx)
   obsidian: { visible: true, label: 'Obsidian에서 기억 열기', icon: 'obsidian', run: noop },
   panelBrowser: { visible: hasNativePanels, label: '브라우저', icon: 'panelBrowser', run: noop },
   panelTerminal: { visible: hasNativePanels, label: '터미널', icon: 'panelTerminal', run: noop },
@@ -80,6 +81,7 @@ export const headerStyles = stylex.create({
 
 // Classic data-tip texts (L616-641). The usage button has none in classic.
 const TIPS: Partial<Record<HeaderActionId, string>> = {
+  work: '바뀐 파일 · 되돌리기 · git',
   obsidian: 'Obsidian · 기억 그래프',
   panelBrowser: `브라우저 · ${keyLabel('⌘J')} 패널`,
   panelTerminal: `터미널 · ${keyLabel('⌘J')} 패널`,

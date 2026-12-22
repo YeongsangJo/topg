@@ -960,6 +960,7 @@ final class Term: NSObject, WKScriptMessageHandler {
     var fd: Int32 = -1
     var pid: pid_t = 0
     var size = winsize(ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0)
+    var folder = ""   // 시작할 폴더 ("" = 홈)
 
     override init() {
         let c = WKWebViewConfiguration()
@@ -999,7 +1000,9 @@ final class Term: NSObject, WKScriptMessageHandler {
         env["TERM_PROGRAM"] = "TOPG"
         env["LANG"] = env["LANG"] ?? "ko_KR.UTF-8"
         // fork 뒤 자식에서는 메모리를 새로 잡으면 안 돼서, 넘길 문자열을 미리 만들어 둠
-        let path = strdup(shell), home = strdup(NSHomeDirectory())
+        var isDir: ObjCBool = false
+        let at = !folder.isEmpty && FileManager.default.fileExists(atPath: folder, isDirectory: &isDir) && isDir.boolValue ? folder : NSHomeDirectory()
+        let path = strdup(shell), home = strdup(at)   // 코딩 대화에서 열면 그 프로젝트 폴더에서 시작
         let argv = UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>.allocate(capacity: 2)
         argv[0] = strdup("-" + (shell as NSString).lastPathComponent)  // 앞에 - = 로그인 셸 (PATH 등을 사용자 설정대로)
         argv[1] = nil
@@ -1171,10 +1174,11 @@ final class Panel: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     @discardableResult
-    func newTab(_ kind: String, load: URLRequest? = nil) -> PanelTab {
+    func newTab(_ kind: String, load: URLRequest? = nil, folder: String = "") -> PanelTab {
         let t = PanelTab(kind: kind, target: self, close: #selector(closeClicked(_:)))
         if kind == "terminal" { terms += 1 }
-        t.head.title = kind == "terminal" ? tr("터미널") + (terms > 1 ? " \(terms)" : "") : tr("새 탭")
+        t.term?.folder = folder
+        t.head.title = kind == "terminal" ? (folder.isEmpty ? tr("터미널") + (terms > 1 ? " \(terms)" : "") : (folder as NSString).lastPathComponent) : tr("새 탭")
         t.head.onSelect = { [weak self, weak t] in if let t { self?.show(t) } }
         strip.insertArrangedSubview(t.head, at: strip.arrangedSubviews.count - 1)
         pin(t.view, in: body)
@@ -1203,6 +1207,11 @@ final class Panel: NSView {
     func select(_ kind: String) {
         if current?.kind == kind { return show(current!) }
         if let t = tabs.last(where: { $0.kind == kind }) { show(t) } else { newTab(kind) }
+    }
+
+    /// 코딩 대화의 터미널: 그 프로젝트 폴더에서 연 터미널이 있으면 그것, 없으면 거기서 새로
+    func terminal(at folder: String) {
+        if let t = tabs.last(where: { $0.term?.folder == folder }) { show(t) } else { newTab("terminal", folder: folder) }
     }
 
     @objc func closeClicked(_ b: NSButton) {
@@ -1858,7 +1867,15 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         case "hotkey": setHotkey((d["index"] as? NSNumber)?.intValue ?? 0)
         case "codex": runCodex(id: d["id"] as? String ?? "", args: d["args"] as? [String: Any] ?? [:])
         case "browser": runBrowser(id: d["id"] as? String ?? "", args: d["args"] as? [String: Any] ?? [:])
-        case "panel": togglePanel(d["tab"] as? String ?? "browser")
+        case "panel":
+            let folder = d["cwd"] as? String ?? "", link = d["url"] as? String ?? ""
+            if !folder.isEmpty {   // 코딩 대화: 프로젝트 폴더의 터미널
+                panel.terminal(at: folder)
+                showPanel("terminal")
+            } else if let u = URL(string: link), ["http", "https"].contains(u.scheme ?? ""), ["localhost", "127.0.0.1"].contains(u.host ?? "") {   // 만든 것 미리보기: 이 컴퓨터의 주소만
+                showPanel("browser")
+                panel.newTab("browser", load: URLRequest(url: u))
+            } else { togglePanel(d["tab"] as? String ?? "browser") }
         case "pickFolder":   // 프로젝트 폴더 고르기: Finder 창 (새 폴더도 여기서 만듦). 홈 폴더 안만 (두뇌가 볼 수 있는 곳)
             let p = NSOpenPanel()
             p.canChooseDirectories = true
@@ -2025,6 +2042,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         var port = riseURL.port ?? 8765
         func mine(_ p: Int) -> Bool {   // 이미 떠 있는 내 두뇌인가 (앱이 죽고 두뇌만 남은 경우: 그대로 씀)
             capture("/usr/bin/curl", ["-s", "-m", "1", "http://127.0.0.1:\(p)/api/info"]).0.contains("\"native\":true")
+        }
+        // 앱이 죽고 남은 두뇌가 다른 판이면 (업데이트하면서 앱만 닫힘 등) 끄고 이 앱의 두뇌를 켬: 옛 화면이 계속 나오지 않게
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        if portBusy(port), mine(port), !capture("/usr/bin/curl", ["-s", "-m", "2", "http://127.0.0.1:\(port)/api/info"]).0.contains("\"version\":\"\(version)\"") {
+            for i in 0..<16 where portBusy(port) {
+                _ = capture("/usr/bin/pkill", [i < 12 ? "-TERM" : "-KILL", "-f", "uvicorn topg.app:app --host 127.0.0.1 --port \(port)"], timeout: 5)
+                Thread.sleep(forTimeInterval: 0.5)
+            }
         }
         if portBusy(port) && !mine(port) {
             if let docker = dockerCLI {   // 예전 Docker 판의 두뇌: 멈춤 (Docker가 꺼져 있으면 바로 실패하고 넘어감)

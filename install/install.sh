@@ -54,9 +54,23 @@ if [ -x "$APP/Contents/Resources/runtime/bin/brain" ]; then
   fi
   DEST="$HOME/Applications/TOP G.app"
   mkdir -p "$HOME/Applications"
-  pkill -f "$DEST/Contents/MacOS/" 2>/dev/null && sleep 1 || true   # 켜져 있는 예전 판은 닫음 (두뇌도 같이 꺼짐)
-  if [ "$APP" != "$DEST" ]; then rm -rf "$DEST"; /bin/cp -Rc "$APP" "$DEST" 2>/dev/null || ditto "$APP" "$DEST"; fi
-  xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
+  # 새 앱을 옆에 다 복사한 뒤 바꿔 끼움: 복사하다 실패하면 (디스크가 참 등) 쓰던 앱이 그대로 남음
+  if [ "$APP" != "$DEST" ]; then
+    rm -rf "$DEST.new"
+    /bin/cp -Rc "$APP" "$DEST.new" 2>/dev/null || { rm -rf "$DEST.new"; ditto "$APP" "$DEST.new"; } || { rm -rf "$DEST.new"; echo "Could not copy TOP G. The app you have was not changed."; exit 1; }
+    xattr -dr com.apple.quarantine "$DEST.new" 2>/dev/null || true
+  fi
+  # 켜져 있는 예전 판을 닫음. 두뇌는 따로 끔: 앱이 신호로 닫히면 두뇌만 남고, 새 앱이 그 옛 두뇌에 붙어 버림
+  pkill -f "$DEST/Contents/MacOS/" 2>/dev/null || true
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    pkill $([ "$i" -lt 8 ] && echo -TERM || echo -KILL) -f "$DEST/Contents/Resources/runtime/" 2>/dev/null || break
+    sleep 0.5
+  done
+  if [ "$APP" != "$DEST" ]; then
+    rm -rf "$DEST.old"; [ ! -e "$DEST" ] || mv "$DEST" "$DEST.old"
+    mv "$DEST.new" "$DEST" || { [ ! -e "$DEST.old" ] || mv "$DEST.old" "$DEST"; echo "Could not replace TOP G. The app you had is back."; open "$DEST"; exit 1; }
+    rm -rf "$DEST.old"
+  fi
   open "$DEST"
   echo "TOP G is open. You can close this window."
 else

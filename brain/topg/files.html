@@ -78,7 +78,7 @@ function theme() {   // 본 화면의 색을 그대로 씀 (라이트·다크)
   const cs = P.getComputedStyle(P.document.documentElement), bs = P.getComputedStyle(P.document.body);
   for (const v of ["--bg", "--fg", "--line", "--mute", "--hover", "--bubble"]) { const x = cs.getPropertyValue(v) || bs.getPropertyValue(v); if (x) document.documentElement.style.setProperty(v, x.trim()); }
 }
-window.riseFilesShown = () => { theme(); if (!cur) go(""); };
+window.riseFilesShown = at => { theme(); if (at) go(at); else if (!cur) go(""); };
 const add = (name, path, dir) => P?.riseAttachPath?.({ name: name + (dir ? "/" : ""), path });
 
 let cur = null, seq = 0;

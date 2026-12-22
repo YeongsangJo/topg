@@ -4,6 +4,7 @@ import { t, pick, pickf } from '../../i18n';
 import { getInfo } from '../../api/endpoints';
 import { BRAND, isWinApp, isNativeApp } from '../../config';
 import { Card, Row, SettingsTitle } from './shared';
+import { UpdateCard } from './UpdateCard';
 
 // A folder path has no spaces: without this it ran over the label.
 const path = { overflowWrap: 'anywhere', textAlign: 'end', minWidth: 0 } as const;
@@ -25,6 +26,7 @@ export function AboutTab() {
   return (
     <div>
       <SettingsTitle>About</SettingsTitle>
+      <UpdateCard />
       <Card>
         {info ? (
           <>

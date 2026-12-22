@@ -14,7 +14,7 @@ export interface CodexModel {                                                   
 }
 export interface GeminiModel { model: string; displayName?: string }                    // GET /api/models .gemini
 // GET /api/models .claude: this account's models and effort levels, as Claude Code reports them
-export interface ClaudeModel { model: string; displayName?: string; efforts?: string[]; isDefault?: boolean }
+export interface ClaudeModel { model: string; displayName?: string; efforts?: string[]; ultracode?: boolean; isDefault?: boolean }
 export interface BrainEntry { id: string; loggedIn: boolean }                           // GET /api/brains
 
 export interface ModelCatalog {
@@ -27,8 +27,6 @@ export interface ModelCatalog {
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 export const CLAUDE_EFFORTS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
-// Models that Claude Code accepts Ultracode for (Haiku does not).
-export const ULTRACODE_MODELS: readonly string[] = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-1'];
 
 // Effort names per company, as each app shows them (classic L1238-1242).
 export const EFFORT_NAMES: Record<Brand, Record<string, string>> = {
@@ -65,7 +63,7 @@ export function effortsOf(cat: ModelCatalog, model?: string): string[] {
   const own = cat.claude.find(k => k.model === m)?.efforts;
   // An empty list means this model takes none (Haiku 4.5), unless no model reports any (then Claude Code does not say).
   if (own && !own.length && cat.claude.some(k => k.efforts?.length)) return [];
-  return [...(own?.length ? own : CLAUDE_EFFORTS), ...(ULTRACODE_MODELS.includes(m) ? ['ultracode'] : [])];
+  return [...(own?.length ? own : CLAUDE_EFFORTS), ...(cat.claude.find(k => k.model === m)?.ultracode ? ['ultracode'] : [])];
 }
 
 // The effort a model starts with (Claude Code defaults; Codex reports its own).

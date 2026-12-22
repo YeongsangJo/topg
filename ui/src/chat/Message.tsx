@@ -15,6 +15,11 @@ import { copyText } from '../lib/copy';
 import type { ChatMessage, ToolCall } from '../api/types';
 import { Markdown } from './Markdown';
 import { ToolRow, StatPair } from './ToolRow';
+import { undoTo } from '../panels/WorkPanel';
+import { LIST_TOOLS } from './TaskList';
+import { showWork } from '../panels/actions';
+import { setConversationPlan } from './composer/conversation';
+import { chats, chatOf, sendText } from '../state/chats';
 import { ThinkFold } from './Thinking';
 import { changedFiles } from './diff';
 import { FileChips, highlightTags, splitFiles, useTagSources } from './userText';
@@ -84,7 +89,8 @@ const s = stylex.create({
     fontSize: 13,
     overflow: 'hidden',
   },
-  changedHead: { display: 'flex', gap: 10, paddingTop: 6, paddingBottom: 6, paddingLeft: 12, paddingRight: 12, alignItems: 'center', color: 'var(--color-text-secondary)' },
+  see: { flex: 'none' },
+  changedHead: { display: 'flex', flexWrap: 'wrap', columnGap: 10, rowGap: 2, paddingTop: 6, paddingBottom: 6, paddingLeft: 12, paddingRight: 12, alignItems: 'center', color: 'var(--color-text-secondary)' },
   changedRow: {
     display: 'flex',
     gap: 10,
@@ -124,6 +130,7 @@ const s = stylex.create({
   // The colour sits on the icon: Astryx's reset makes buttons inherit colour above StyleX.
   actIcon: { width: 17, height: 17, display: 'flex', color: 'var(--color-text-secondary)' },
   grow: { flex: 1 },
+  go: { marginTop: 10 },
 });
 
 // Icon-only action button with an accessible name (classic aria-label).
@@ -242,6 +249,7 @@ function UserMessage({ m, index, editable, wrap, visible }: Props & { wrap: Wrap
       <div {...stylex.props(s.acts, visible ? s.actsShown : s.actsHidden)}>
         <ActBtn label={t('복사')} icon={copied ? 'icon_check' : 'icon_copy'} onClick={() => copy(raw)} />
         {editable && <ActBtn label={t('수정')} icon="icon_edit" onClick={start} />}
+        {editable && m.role === 'user' && m.snap && <ActBtn label={t('파일을 이 질문 전으로')} icon="icon_undo" onClick={() => void undoTo(index)} />}
       </div>
     </div>
   );
@@ -249,7 +257,7 @@ function UserMessage({ m, index, editable, wrap, visible }: Props & { wrap: Wrap
 
 function AnswerMessage({ m, isLast, war, agentName, wrap, visible }: Props & { wrap: WrapProps; visible: boolean }) {
   if (m.role !== 'assistant' && m.role !== 'agent') return null;
-  const tools = m.tools ?? [];
+  const tools = (m.tools ?? []).filter(x => !LIST_TOOLS.has(x.name));
   const changed = changedFiles(tools);
   const isMember = m.role === 'agent';
   const docs = versionsOf([m]).filter(v => v.kind === 'md');   // Markdown files this answer wrote: open beside the chat
@@ -258,9 +266,10 @@ function AnswerMessage({ m, isLast, war, agentName, wrap, visible }: Props & { w
       {m.role === 'agent' && <Who provider={m.provider} name={m.name} />}
       {m.role === 'assistant' && war && <Who provider="rise" name={agentName} sub={pick('정리', 'Summary')} />}
       {m.role === 'assistant' && m.thinking && <ThinkFold text={m.thinking} />}
-      {tools.length > 0 && <WorkFold secs={m.role === 'assistant' ? m.secs : undefined} tools={tools} />}
+      {tools.length > 0 && <WorkFold secs={m.role === 'assistant' ? m.secs : undefined} tools={tools} usage={m.role === 'assistant' ? m.usage : undefined} />}
       <Markdown text={m.content} />
       {changed.length > 0 && <ChangedFiles files={changed} />}
+      {isLast && m.role === 'assistant' && <GoAhead />}
       <div {...stylex.props(s.acts, visible ? s.actsShown : s.actsHidden)}>
         <CopyBtn text={m.content} />
         {docs.map(v => <ActBtn key={v.key} label={`${t('옆에서 열기')}: ${v.title}`} icon="panelFiles" onClick={() => openArtifact(v.key)} />)}
@@ -271,8 +280,17 @@ function AnswerMessage({ m, isLast, war, agentName, wrap, visible }: Props & { w
   );
 }
 
+// Plan mode: the plan on screen can be carried out with one press (turns plan mode off and asks for it).
+function GoAhead() {
+  const id = chats.useStore(x => x.current);
+  const plan = chats.useStore(x => { const c = chatOf(x, x.current); return !!c.plan && c.kind === 'code' && !c.running; });
+  if (!plan) return null;
+  const go = async () => { await setConversationPlan(id, false); await sendText(pick('이 계획대로 진행해 주세요.', 'Go ahead with this plan.')); };
+  return <div {...stylex.props(s.go)}><Button label={pick('이대로 진행', 'Go ahead')} variant="primary" size="sm" onClick={() => void go()} /></div>;
+}
+
 // "Worked for 1m 5s · 3 steps" (fold of the tool rows). Classic L889-899.
-function WorkFold({ secs, tools }: { secs?: number; tools: ToolCall[] }) {
+function WorkFold({ secs, tools, usage }: { secs?: number; tools: ToolCall[]; usage?: { in: number; out: number; cached?: number } }) {
   const [open, setOpen] = useState(false);
   const n = tools.length;
   const time = secs == null ? '' : secs >= 60
@@ -290,6 +308,7 @@ function WorkFold({ secs, tools }: { secs?: number; tools: ToolCall[] }) {
       trigger={<span>{summary}</span>}
     >
       <div {...stylex.props(s.workBody)}>
+        {usage && <div {...stylex.props(s.workSummary)}>{pickf('토큰 {n} · 캐시에서 읽음 {p}%', '{n} tokens · {p}% read from cache', { n: (usage.in + usage.out).toLocaleString(), p: usage.in ? Math.round((usage.cached ?? 0) / usage.in * 100) : 0 })}</div>}
         {tools.map(tc => <ToolRow key={tc.id} name={tc.name} args={tc.args} out={tc.out} />)}
       </div>
     </Collapsible>
@@ -300,11 +319,13 @@ function WorkFold({ secs, tools }: { secs?: number; tools: ToolCall[] }) {
 function ChangedFiles({ files }: { files: { path: string; add: number; del: number }[] }) {
   const sum = files.reduce((a, x) => ({ add: a.add + x.add, del: a.del + x.del }), { add: 0, del: 0 });
   const n = files.length;
+  const code = chats.useStore(x => chatOf(x, x.current).kind === 'code' && !!chatOf(x, x.current).folder);
   return (
     <div {...stylex.props(s.changed)}>
       <div {...stylex.props(s.changedHead)}>
         <span>{pickf('바뀐 파일 {n}개', n > 1 ? '{n} files changed' : '{n} file changed', { n })}</span>
         <span {...stylex.props(s.grow)} />
+        {code && <Button label={pick('차이 보기', 'See changes')} variant="ghost" size="sm" xstyle={s.see} onClick={() => showWork(true)} />}
         <StatPair add={sum.add} del={sum.del} />
       </div>
       {files.map(f => (

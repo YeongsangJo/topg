@@ -16,6 +16,7 @@ export interface Conversation {
   model: string;       // the model the next question uses
   effort: string;
   full: boolean;       // "Full access": no approval prompts in this conversation
+  plan: boolean;   // coding chat: read only, answers with a plan
   fresh: boolean;      // nothing saved for this room yet: the settings defaults apply (classic chat(), L747)
 }
 
@@ -29,7 +30,7 @@ export function conversationOf(c: ChatState, id: string, s: Settings | null, cat
   const model = (own ? c.model : '') || s?.defaultModel || DEFAULT_MODEL;
   const asked = (own && c.effort) || (fresh || !own ? s?.chat?.effort : '') || '';
   const effort = effortFor(cat, model, asked);   // only what this account's model accepts (the brain checks again when it runs)
-  return { id, kind: c.kind, model, effort, full: fresh ? !!s?.chat?.full : c.full, fresh };
+  return { id, kind: c.kind, model, effort, full: fresh ? !!s?.chat?.full : c.full, plan: !!c.plan, fresh };
 }
 
 // Catalogs for the model menu (B35). Each loads on first use; nothing refreshes on a timer.
@@ -56,15 +57,15 @@ function patchCache(id: string, patch: Partial<ChatState>): void {
 // The chip changes at once (the brain answers a moment later); a failure puts the old values back. Only the newest
 // change applies its answer, so two quick picks cannot end on the older one.
 const roomSeq: Record<string, number> = {};
-async function patchRoom(id: string, body: { model?: string; effort?: string; full?: boolean }): Promise<void> {
+async function patchRoom(id: string, body: { model?: string; effort?: string; full?: boolean; plan?: boolean }): Promise<void> {
   const prev = chats.get().cache[id] ?? EMPTY;
   const n = (roomSeq[id] = (roomSeq[id] ?? 0) + 1);
   patchCache(id, body);
   try {
     const d = await ep.patchChat(id, body);
-    if (roomSeq[id] === n) patchCache(id, { agents: d.agents, full: d.full, model: d.model, effort: d.effort });
+    if (roomSeq[id] === n) patchCache(id, { agents: d.agents, full: d.full, model: d.model, effort: d.effort, plan: !!d.plan });
   } catch (err) {
-    if (roomSeq[id] === n) patchCache(id, { model: prev.model, effort: prev.effort, full: prev.full });
+    if (roomSeq[id] === n) patchCache(id, { model: prev.model, effort: prev.effort, full: prev.full, plan: prev.plan });
     showToast(t('변경 실패: ') + (err as Error).message);
   }
 }
@@ -77,6 +78,11 @@ export function setConversationModel(id: string, model: string, effort: string):
 // Permission chip (B33): full = no prompts for this conversation.
 export function setConversationFull(id: string, full: boolean): Promise<void> {
   return patchRoom(id, { full });
+}
+
+// Plan mode of a coding chat: the next answers only read and propose.
+export function setConversationPlan(id: string, plan: boolean): Promise<void> {
+  return patchRoom(id, { plan });
 }
 
 // S12 for A: the room now runs without prompts. Cache only, because the brain already has the decision.

@@ -6,7 +6,7 @@ import { Icon } from '../../components/Icon';
 import { Button } from '@astryxdesign/core/Button';
 import { Menu, type MenuEntry } from '../../components/Menu';
 import { t, LANG } from '../../i18n';
-import { setConversationFull, setConversationModel, type Conversation } from './conversation';
+import { setConversationFull, setConversationModel, setConversationPlan, type Conversation } from './conversation';
 import { brandOf, defaultEffort, effortName, effortsOf, modelGroups, modelName, type Brand, type ModelCatalog } from './models';
 import { styles } from './styles';
 
@@ -68,12 +68,15 @@ export function ModelChip({ conv, cat }: { conv: Conversation; cat: ModelCatalog
 
 // first: no model chip sits before it (War Room), so this chip takes the right-hand auto margin itself.
 export function PermissionChip({ conv }: { conv: Conversation; first?: boolean }) {
-  const { full } = conv;
+  const { full, plan } = conv;
+  const set = (f: boolean, p: boolean) => { if (conv.kind === 'code' && p !== plan) void setConversationPlan(conv.id, p); if (!p && f !== full) void setConversationFull(conv.id, f); };
   const menu: MenuEntry[] = [{
     title: 'Permissions',
     items: [
-      { label: 'Default', icon: 'shield', hint: full ? '매번 승인' : '사용 중 · 매번 승인', onSelect: () => void setConversationFull(conv.id, false) },
-      { label: 'Full access', icon: 'bolt', hint: full ? '사용 중 · 묻지 않음' : '묻지 않고 진행', onSelect: () => void setConversationFull(conv.id, true) },
+      ...(conv.kind === 'code' ? [{ label: '계획 모드', icon: 'icon_plan', hint: plan ? '사용 중 · 읽기만' : '읽기만 하고 계획', onSelect: () => set(full, true) }] : []),
+      // GPT and Gemini edit the chosen folder without asking (their programs take no question mid-answer); undo covers it.
+      { label: 'Default', icon: 'shield', hint: (conv.kind === 'code' && brandOf(conv.model) !== 'claude' ? (!full && !plan ? '사용 중 · 폴더 안은 바로' : '폴더 안은 바로') : !full && !plan ? '사용 중 · 매번 승인' : '매번 승인'), onSelect: () => set(false, false) },
+      { label: 'Full access', icon: 'bolt', hint: full && !plan ? '사용 중 · 묻지 않음' : '묻지 않고 진행', onSelect: () => set(true, false) },
     ],
   }];
   return (
@@ -82,10 +85,10 @@ export function PermissionChip({ conv }: { conv: Conversation; first?: boolean }
       items={menu}
       placement="above"
       renderTrigger={p => (
-        <Button {...p} label={t(full ? 'Full access' : 'Default')} variant="ghost" size="sm" xstyle={styles.chip}>
-          <span {...stylex.props(styles.chipText, LANG === 'en' && styles.chipEn, full && styles.chipFull)}>
-            <Icon name={full ? 'bolt' : 'shield'} size={14} />
-            <span {...stylex.props(styles.chipLabel)}>{t(full ? 'Full access' : 'Default')}</span>
+        <Button {...p} label={t(plan ? '계획 모드' : full ? 'Full access' : 'Default')} variant="ghost" size="sm" xstyle={styles.chip}>
+          <span {...stylex.props(styles.chipText, LANG === 'en' && styles.chipEn, (full || plan) && styles.chipFull)}>
+            <Icon name={plan ? 'icon_plan' : full ? 'bolt' : 'shield'} size={14} />
+            <span {...stylex.props(styles.chipLabel)}>{t(plan ? '계획 모드' : full ? 'Full access' : 'Default')}</span>
             <span aria-hidden="true" {...stylex.props(styles.chipCaret)}>▾</span>
           </span>
         </Button>

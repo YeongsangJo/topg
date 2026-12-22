@@ -4,7 +4,7 @@ War Room: 여러 에이전트(Claude·GPT)가 사용자 목표를 두고 차례�
 import asyncio, contextlib, json, os, re, shutil, subprocess, tempfile, time, uuid
 from pathlib import Path
 
-from topg import agent, projects, seat, winos
+from topg import agent, projects, seat, winos, work
 from topg.plugins import BRAND
 
 DATA = Path(os.environ.get("RISE_DATA", "/tmp/rise-data")) / "chats"
@@ -51,7 +51,9 @@ def default_of(b):
     """그 두뇌의 기본 모델 (이 계정 목록에서). 목록을 아직 모르면 CLI가 고르게 둠 ("gpt"·"gemini")."""
     ids = [m["model"] for m in LISTS[b]]
     if b == "claude":
-        return agent.MODEL if agent.MODEL in ids or not ids else next((m["model"] for m in LISTS[b] if m.get("isDefault")), ids[0])
+        if os.environ.get("RISE_MODEL") in ids:
+            return os.environ["RISE_MODEL"]
+        return next((m["model"] for m in LISTS[b] if m.get("isDefault")), ids[0]) if ids else agent.MODEL   # 이 계정의 추천 모델: 새 모델이 나오면 따라감
     if b == "gpt" and ids:
         return next((m["model"] for m in LISTS[b] if m.get("isDefault")), ids[0])
     return b
@@ -85,7 +87,7 @@ def efforts_of(model):
     if b == "gpt":
         ok = [e if isinstance(e, str) else e.get("reasoningEffort") for e in (m or {}).get("supportedReasoningEfforts") or []]
         return ok, (m or {}).get("defaultReasoningEffort") or ("medium" if m else "")
-    ok = list((m or {}).get("efforts") or []) + (["ultracode"] if m and model in agent.ULTRACODE else [])
+    ok = list((m or {}).get("efforts") or []) + (["ultracode"] if m and m.get("efforts") and agent.ultracode_ok(model) else [])
     return ok, "high" if model.startswith("claude-fable") else agent.EFFORT
 
 
@@ -161,7 +163,9 @@ def notify_event(e):
 
 class Chat:
     def __init__(self, id, title="", messages=None, session="", updated=0.0, kind="chat", agents=None, full=False, model="", effort="", project="",
-                 queue=None, paused=False, pinned=False, origin=None):
+                 queue=None, paused=False, pinned=False, origin=None, plan=False, base=""):
+        self.plan = plan   # 계획 모드: 읽기만 하고 계획을 내놓음
+        self.base = base   # 이 대화가 시작될 때의 폴더 스냅샷 (work.py)
         self.id, self.title, self.messages, self.session, self.updated = id, title, messages or [], session, updated
         self.project = project  # 프로젝트 id (projects.py), 없으면 ""
         self.model, self.effort = model, effort  # 입력창에서 고른 모델·생각 깊이 (비면 기본: Opus 5.5 · medium)
@@ -199,6 +203,7 @@ class Chat:
                 "kind": self.kind, "agents": self.agents, "full": self.id in agent.FULL, "title": self.title,
                 "model": usable(self.model) if self.model else main_brain()[0], "effort": "" if self.model and no_effort(usable(self.model)) else self.effort or main_brain()[1],
                 "project": self.project, "projectName": projects.name(self.project), "queue": self.queue, "queuePaused": self.paused,
+                "plan": self.plan, "folder": folder_of(self),
                 **({"origin": self.origin} if self.origin else {})}
 
     def save(self):
@@ -208,6 +213,7 @@ class Chat:
         d = {"id": self.id, "title": self.title, "messages": self.messages, "session": self.session, "updated": self.updated,
              "kind": self.kind, "agents": self.agents, "full": self.id in agent.FULL, "model": self.model, "effort": self.effort,
              "project": self.project, "queue": self.queue, "paused": self.paused, "pinned": self.pinned,
+             **({"plan": True} if self.plan else {}), **({"base": self.base} if self.base else {}),
              **({"origin": self.origin} if self.origin else {})}
         agent.write_json(DATA / f"{self.id}.json", d)
 
@@ -318,7 +324,32 @@ def search(q):
 
 def coding_note(chat):
     """코딩 대화의 지침 (Claude Code 시스템 프롬프트). 다른 대화는 빈 글."""
-    return f"\n# Coding instructions (Claude Code system prompt; follow them for this chat)\n{CODING}\n" if chat.kind == "code" else ""
+    return (f"\n# Coding instructions (Claude Code system prompt; follow them for this chat)\n{CODING}\n" if chat.kind == "code" else "") + (PLAN if chat.plan else "")
+
+
+PLAN = """
+# Plan mode
+The user turned on plan mode: this turn only reads and thinks. Nothing can be created, edited, deleted, run or sent; those tools are refused.
+Study the code first (read the files that matter, look for existing helpers and conventions), then answer with a plan the user can approve:
+what will change and why, the files to touch, the steps in order, how it will be checked, and the risks or open questions. Say what you
+verified by reading and what you assume. Do not claim that anything was done. The user presses "Go ahead" to have the plan carried out.
+"""
+
+
+async def checkpoint(chat):
+    """차례를 시작하기 전: 작업 폴더의 지금 모습을 찍어 이 질문에 붙임 (되돌리기). 찍지 못해도 (너무 큰 폴더, git 없음) 답은 그대로 함."""
+    folder = folder_of(chat)
+    if chat.kind != "code" or not folder or chat.plan:
+        return
+    try:
+        sha = await asyncio.to_thread(work.snap, folder)
+    except Exception as e:
+        print("snapshot:", type(e).__name__, str(e)[:200], flush=True)
+        return
+    chat.base = chat.base or sha
+    last = next((m for m in reversed(chat.messages) if m["role"] == "user"), None)
+    if last is not None:
+        last["snap"] = sha
 
 
 def folder_of(chat):
@@ -412,6 +443,8 @@ async def relay(chat, events, keep_session=True, who=None, think=None):
         if e["type"] == "final":
             final = e["v"]
             continue
+        if e["type"] == "usage":
+            chat.last_usage = e["v"]
         if e["type"] == "tool":
             tools.append({"id": e.get("id"), "name": e["name"], "args": e["args"], "out": ""})
         if e["type"] == "tool_result":
@@ -467,21 +500,23 @@ async def turn(chat, voice):
     t0, answer = time.time(), ""
     model, effort = (chat.model, chat.effort or main_brain()[1]) if chat.model else main_brain()
     try:
+        await checkpoint(chat)
         model, effort = await fit(model, effort)
         if chat.model and (model, effort) != (chat.model, chat.effort):
             chat.model, chat.effort = model, effort   # 이 계정에서 안 되던 선택을 실제로 쓰는 모델로 (화면 칩도 같이)
         while True:
-            answer, tools, think = "", [], []
+            answer, tools, think, chat.last_usage = "", [], [], None
             if brand(model) != "claude":  # GPT·Gemini CLI는 도는 중에 글을 받지 못함: 아래에서 다음 차례로
-                answer = await cli_turn(chat, brand(model), model, effort)
+                answer, tools = await cli_turn(chat, brand(model), model, effort, think)
             else:
                 answer, tools = await relay(chat, agent.run(chat.messages, chat.session, chat.id, voice, model=model, effort=effort,
                                                             take=lambda: deliver(chat), extra=projects.note(chat.project) + coding_note(chat),
-                                                            folder=folder_of(chat)), think=think)
+                                                            folder=folder_of(chat), look=chat.plan), think=think)
             settle(chat)
             if answer:
                 chat.messages.append({"role": "assistant", "content": answer, "secs": round(time.time() - t0),  # "2분 46초 동안 작업함"
-                                      **({"tools": tools} if tools else {}), **({"thinking": "".join(think)} if think else {})})
+                                      **({"tools": tools} if tools else {}), **({"thinking": "".join(think)} if think else {}),
+                                      **({"usage": chat.last_usage} if chat.last_usage else {})})
             if not answer:
                 unsend(chat)   # 답이 실패했는데 그 사이 보낸 메시지: 답 없이 기록에 묻히지 않게 입력창으로 돌려줌
             if not (answer and chat.inbox):
@@ -530,10 +565,10 @@ def codex_event(line):
         return []
     if d.get("type") == "turn.completed":
         u = d.get("usage") or {}
-        return [{"type": "usage", "v": {"in": u.get("input_tokens") or 0, "out": u.get("output_tokens") or 0}}]
+        return [{"type": "usage", "v": {"in": u.get("input_tokens") or 0, "out": u.get("output_tokens") or 0, "cached": u.get("cached_input_tokens") or 0}}]
     it = d.get("item") or {}
     done, kind, tid = d.get("type") == "item.completed", it.get("type"), str(it.get("id"))
-    if d.get("type") not in ("item.started", "item.completed"):
+    if d.get("type") not in ("item.started", "item.completed") and not (d.get("type") == "item.updated" and kind == "todo_list"):
         return []
     if kind == "reasoning" and done and it.get("text"):
         return [{"type": "thinking", "v": it["text"] + "\n\n"}]
@@ -548,6 +583,13 @@ def codex_event(line):
         if done:
             return [{"type": "tool_result", "id": tid, "v": "", "error": bool(it.get("error"))}]
         return [{"type": "tool", "id": tid, "name": f"mcp__{it.get('server')}__{it.get('tool')}", "args": json.dumps(it.get("arguments") or {}, ensure_ascii=False)}]
+    if kind == "file_change" and done:   # 무엇을 어떻게 고쳤는지는 작업 패널의 차이가 보여 줌: 여기서는 파일 이름만
+        return [x for i, c in enumerate(it.get("changes") or []) if isinstance(c, dict) for x in (
+            {"type": "tool", "id": f"{tid}-{i}", "name": "Edit", "args": json.dumps({"file_path": str(c.get("path") or "")}, ensure_ascii=False)},
+            {"type": "tool_result", "id": f"{tid}-{i}", "v": "", "error": it.get("status") == "failed"})]
+    if kind == "todo_list":
+        todos = [{"content": str(x.get("text") or ""), "status": "completed" if x.get("completed") else "pending"} for x in it.get("items") or [] if isinstance(x, dict)]
+        return [{"type": "tool", "id": tid, "name": "TodoWrite", "args": json.dumps({"todos": todos}, ensure_ascii=False)}, {"type": "tool_result", "id": tid, "v": "", "error": False}]
     return []
 
 
@@ -599,6 +641,8 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
                "-s", ("danger-full-access" if full else "workspace-write" if write else "read-only") if agent.NATIVE
                else "read-only" if look else "danger-full-access" if full or folder else "workspace-write" if write else "read-only",
                *(["-c", 'windows.sandbox="unelevated"'] if winos.WIN else []),   # 관리자 승인 없이 되는 Codex 샌드박스
+               # 물어볼 사람이 없는 실행: 기본값(on-request)이면 "승인이 필요하다"며 될 일도 안 하고 멈출 때가 있음. 막힌 것은 샌드박스가 막음
+               "-c", 'approval_policy="never"',
                *(["-m", model] if model != "gpt" else []),   # "gpt" = 이 계정의 Codex 기본 모델 (목록을 못 받았을 때)
                *(["-c", f'model_reasoning_effort="{effort}"'] if effort else []), "-o", str(out),
                # rise 도구 서버: 에이전트 컴퓨터(있을 때)와 대화 속 플러그인 연결 카드. 대화가 있을 때만 (카드가 그 대화에 뜸)
@@ -671,15 +715,32 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
     return text or log, False
 
 
-async def cli_turn(chat, provider, model, effort):
-    """메인 대화를 GPT·Gemini로: 정체·기억·앞 대화를 글 하나로 넘겨 답을 받음 (두 CLI는 세션을 이어가지 않음)."""
-    text, err = await cli_ask(provider, agent.codex_prompt(chat.messages, full=chat.id in agent.FULL, project=projects.note(chat.project) + coding_note(chat)),
-                              model, effort, write=True, full=chat.id in agent.FULL, chat_id=chat.id, folder=folder_of(chat))
+async def cli_turn(chat, provider, model, effort, think=None):
+    """메인 대화를 GPT·Gemini로: 정체·기억·앞 대화를 글 하나로 넘겨 답을 받음 (두 CLI는 세션을 이어가지 않음). (답, 쓴 도구)"""
+    tools = []
+
+    def on(e):   # GPT의 진행 (명령·파일 변경·검색·할 일)을 Claude처럼 보여 줌. Gemini CLI는 진행을 알려 주지 않음
+        if e["type"] == "tool":
+            tools.append({"id": e["id"], "name": e["name"], "args": e["args"], "out": ""})
+        elif e["type"] == "tool_result":
+            for t in tools:
+                if t["id"] == e["id"]:
+                    t.update(out=e["v"][:2000], err=bool(e.get("error")))
+        elif e["type"] == "thinking" and think is not None:
+            think.append(e["v"])
+        elif e["type"] == "usage":
+            chat.last_usage = e["v"]
+        if e["type"] in ("tool", "tool_result", "thinking"):
+            chat.publish(e)
+
+    text, err = await cli_ask(provider, agent.codex_prompt(chat.messages, full=chat.id in agent.FULL, project=projects.note(chat.project) + coding_note(chat), folder=folder_of(chat), look=chat.plan),
+                              model, effort, write=True, full=chat.id in agent.FULL, chat_id=chat.id, folder=folder_of(chat), look=chat.plan, on=on)
     chat.publish({"type": "error" if err else "text", "v": text})
     if err:
-        return ""
+        return "", tools
+    chat.session = ""   # Claude 세션은 이 차례를 모름: 다음에 Claude가 답할 때 앞 대화를 글로 넘겨받게
     await asyncio.to_thread(agent.log_turn, chat.messages[-1]["content"], text)
-    return text
+    return text, tools
 
 
 # ---------- War Room ----------
@@ -752,7 +813,7 @@ async def speak(chat, a, goal):
     prompt = war_prompt(chat, a, goal)
     if a["provider"] in ("gpt", "gemini"):
         text, err = await cli_ask(a["provider"], prompt, a["model"], a["effort"], full=chat.id in agent.FULL, chat_id=chat.id,
-                                  folder=folder_of(chat))
+                                  folder=folder_of(chat), look=chat.plan)
         chat.publish({"type": "error" if err else "text", "v": text})
         return (f"({a['name']} 오류) " if err else "") + text, []
     who = (f"You are {a['name']}, an AI agent on the user's coding team with other AI agents, led by {agent.assistant_name()}, the user's "
@@ -762,7 +823,7 @@ async def speak(chat, a, goal):
            f"(Claude and GPT models), moderated by {agent.assistant_name()}, the user's personal assistant. " + agent.call_note()
            + agent.lang_note() + f" You are not {agent.assistant_name()}.")
     text, tools = await relay(chat, agent.run([{"role": "user", "content": prompt}], None, chat.id, False,
-                                              model=a["model"], who=who, log=False, effort=a["effort"], folder=folder_of(chat)),
+                                              model=a["model"], who=who, log=False, effort=a["effort"], folder=folder_of(chat), look=chat.plan),
                               keep_session=False, who=a["name"])
     return text or f"({a['name']} 오류) 응답 없음", tools   # 빈 답: 오류로 쳐서 남은 바퀴에서 다시 부르지 않음
 
@@ -804,6 +865,8 @@ async def moderate(chat, goal):
 async def war_turn(chat):
     goal = chat.messages[-1]["content"]
     try:
+        if chat.agents:
+            await checkpoint(chat)
         if any(a["provider"] not in connected() for a in chat.agents):  # 연결이 끊긴 두뇌의 멤버는 빼고, 아무도 안 남으면 기본 멤버로
             chat.agents = [a for a in chat.agents if a["provider"] in connected()] or (make_agents(default_agents()) if chat.kind == "war" else [])
             chat.save()

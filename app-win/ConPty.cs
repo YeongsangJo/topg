@@ -19,7 +19,7 @@ namespace TopG
         volatile bool running;  // 화면 스레드가 읽고, 셸을 지켜보는 스레드가 씀
         public bool Running { get => running; private set => running = value; }
 
-        public void Start(short cols, short rows)
+        public void Start(short cols, short rows, string folder = "")
         {
             if (!CreatePipe(out var inRead, out var inWrite, IntPtr.Zero, 0) || !CreatePipe(out var outRead, out var outWrite, IntPtr.Zero, 0))
                 throw new InvalidOperationException("pipe");
@@ -37,7 +37,7 @@ namespace TopG
                 throw new InvalidOperationException("attr2");
             var si = new STARTUPINFOEX { lpAttributeList = attrList };
             si.StartupInfo.cb = Marshal.SizeOf(typeof(STARTUPINFOEX));
-            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string home = Directory.Exists(folder) ? Path.GetFullPath(folder) : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);   // 코딩 대화에서 열면 그 프로젝트 폴더에서 시작
             string shell = Environment.ExpandEnvironmentVariables(@"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe");
             string pwsh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"PowerShell\7\pwsh.exe");
             if (File.Exists(pwsh)) shell = pwsh;  // PowerShell 7이 있으면 그것으로

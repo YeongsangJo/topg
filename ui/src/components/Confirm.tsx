@@ -18,6 +18,7 @@ export interface ConfirmOptions {
   text?: string;     // optional second line
   ok: string;        // action label, Korean source string
   danger?: boolean;  // accepted for callers; the action is red in every confirm, as classic confirmBox is (L1163)
+  calm?: boolean;    // nothing is lost by it (push, update): the plain main button instead of red
   check?: string;    // optional checkbox under the text, off at first (read it with confirmCheck)
 }
 
@@ -90,7 +91,7 @@ export function ConfirmHost() {
           )}
           <div {...stylex.props(styles.row)}>
             <Button label={t('취소')} variant="secondary" onClick={() => settle(false)} />
-            <Button label={t(cur.opts.ok)} variant="destructive" onClick={() => settle(true)} />
+            <Button label={t(cur.opts.ok)} variant={cur.opts.calm ? 'primary' : 'destructive'} onClick={() => settle(true)} />
           </div>
         </div>
       )}
