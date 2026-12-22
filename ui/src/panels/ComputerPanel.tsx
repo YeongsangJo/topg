@@ -403,7 +403,7 @@ export function ComputerPanel() {
         {(screenOn || user) && <div {...stylex.props(styles.take)}>
           <Button label={t(user ? '돌려주기' : '넘겨받기')} variant="secondary" size="sm" onClick={() => void takeOver(!user)} />
         </div>}
-        <IconButton label={t('닫기')} tooltip={t('닫기')} icon={<Icon name="icon_x" />} variant="ghost" xstyle={styles.close} onClick={() => void showComputer(false)} />
+        <IconButton label={t('닫기')} icon={<Icon name="icon_x" />} variant="ghost" xstyle={styles.close} onClick={() => void showComputer(false)} />
       </div>
       <div {...stylex.props(styles.wrap, user && styles.mine)}>
         {macOff && !macBusy && <MacOff />}

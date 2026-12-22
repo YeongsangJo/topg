@@ -22,6 +22,7 @@ import { ToolRow, toolDetail, toolLabel } from './ToolRow';
 import { parseArgs } from './diff';
 import { Avatar, ThinkingLine } from './parts';
 import { josaOf } from './WarRoom';
+import { RoomHello } from './RoomHello';
 import { retryLast } from './actions';
 import { buildTurn } from './turns';
 import { brandOf, effortName } from './composer/models';
@@ -51,6 +52,7 @@ const s = stylex.create({
   effort: { fontWeight: 400, fontSize: 12, color: 'var(--color-text-secondary)', marginLeft: 6 },
   state: { flex: 'none', marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--color-text-secondary)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
   body: { flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', paddingBlock: 12, paddingInline: 14, display: 'flex', flexDirection: 'column', gap: 10, overflowWrap: 'anywhere' },
+  hello: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingBottom: 12, minWidth: 0 },
   muted: { fontSize: 13, color: 'var(--color-text-secondary)' },
   error: { fontSize: 13, color: 'var(--color-error)', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' },
   // Dashboard
@@ -108,8 +110,7 @@ const timeOf = (p: PaneView, now: number): string =>
   p.status === 'run' ? clock(Math.max(0, now - p.at)) : p.at ? clock(p.secs) : '';
 
 // brief (the dashboard's list): the dot and the clock say it for a member that runs or is done; the others keep their word.
-function State({ p, now, fresh, brief }: { p: PaneView; now: number; fresh?: boolean; brief?: boolean }) {
-  if (fresh) return null;   // nothing asked yet
+function State({ p, now, brief }: { p: PaneView; now: number; brief?: boolean }) {
   const time = timeOf(p, now);
   const word = brief && (p.status === 'run' || p.status === 'done') ? '' : STATE_TEXT[p.status]();
   return (
@@ -160,7 +161,7 @@ const PaneBody = memo(function PaneBody({ p }: { p: PaneView; n: number }) {
   );
 }, (a, b) => a.p.id === b.p.id && a.p.status === b.p.status && a.n === b.n && a.p.content === b.p.content);
 
-function Columns({ panes, now, tall, fresh, focus }: { panes: PaneView[]; now: number; tall: boolean; fresh?: boolean; focus?: string }) {
+function Columns({ panes, now, tall, focus }: { panes: PaneView[]; now: number; tall: boolean; focus?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const count = useRef(panes.length);
   // A member just called: bring its pane into view. A pane picked in the dashboard: the same.
@@ -181,7 +182,7 @@ function Columns({ panes, now, tall, fresh, focus }: { panes: PaneView[]; now: n
           <div {...stylex.props(s.head)}>
             <Avatar provider={p.provider} />
             <PaneName p={p} />
-            <State p={p} now={now} fresh={fresh} />
+            <State p={p} now={now} />
           </div>
           <PaneBody p={p} n={p.events.length} />
         </section>
@@ -203,9 +204,9 @@ function useWidth(ref: React.RefObject<HTMLElement | null>): number {
   return w;
 }
 
-interface DashProps { panes: PaneView[]; now: number; tall: boolean; fresh?: boolean; assistant: string; lead: string; onOpen: (id: string) => void }
+interface DashProps { panes: PaneView[]; now: number; tall: boolean; assistant: string; lead: string; onOpen: (id: string) => void }
 
-function Dashboard({ panes, now, tall, fresh, assistant, lead, onOpen }: DashProps) {
+function Dashboard({ panes, now, tall, assistant, lead, onOpen }: DashProps) {
   const ref = useRef<HTMLDivElement>(null);
   const narrow = useWidth(ref) < 760;
   const [picked, setPicked] = useState('');
@@ -257,7 +258,7 @@ function Dashboard({ panes, now, tall, fresh, assistant, lead, onOpen }: DashPro
               <span {...stylex.props(s.itemIn, s.child)}>
                 <Avatar provider={x.provider} />
                 <span {...stylex.props(s.itemName)}><PaneName p={x} brief /></span>
-                <State p={x} now={now} fresh={fresh} brief />
+                <State p={x} now={now} brief />
               </span>
             </Button>
           ))}
@@ -268,7 +269,7 @@ function Dashboard({ panes, now, tall, fresh, assistant, lead, onOpen }: DashPro
           <div {...stylex.props(s.head)}>
             <Avatar provider={p.provider} />
             <PaneName p={p} />
-            <State p={p} now={now} fresh={fresh} />
+            <State p={p} now={now} />
           </div>
           <PaneBody key={p.id} p={p} n={p.events.length} />
         </div>
@@ -349,8 +350,8 @@ export function CouncilView({ id }: { id: string }) {
     : pickf('여러 모델이 동시에 답하고, {name}{josa} 하나로 정리해요', 'Several models answer at once, and {name} sums it up', { name: assistant, josa: josaOf(assistant) });
 
   const board = (ps: PaneView[], tall: boolean) => (mode === 'columns'
-    ? <Columns panes={ps} now={now} tall={tall} fresh={fresh} focus={focus} />
-    : <Dashboard panes={ps} now={now} tall={tall} fresh={fresh} assistant={assistant} lead={lead} onOpen={x => { setFocus(x); choose('columns'); }} />);
+    ? <Columns panes={ps} now={now} tall={tall} focus={focus} />
+    : <Dashboard panes={ps} now={now} tall={tall} assistant={assistant} lead={lead} onOpen={x => { setFocus(x); choose('columns'); }} />);
   const msg = (m: Parameters<typeof Message>[0]['m'], index: number, isLast: boolean) => (
     <Message m={m} index={index} isLast={isLast && !c.running} editable={!c.running} war agentName={assistant} />
   );
@@ -361,19 +362,20 @@ export function CouncilView({ id }: { id: string }) {
 
   return (
     <div {...stylex.props(s.root)}>
-      <div {...stylex.props(s.bar)}>
+      {/* Nothing asked yet: the mark and the line under it say what the room does, and there is no view to choose. */}
+      {!fresh && <div {...stylex.props(s.bar)}>
         <span {...stylex.props(s.barText)} title={status} role="status">{status}</span>
         <SegmentedControl label={pick('보기', 'View')} size="sm" value={mode} onChange={v => choose(v as CouncilMode)}>
           <SegmentedControlItem value="columns" label={pick('세로 창', 'Columns')} />
           <SegmentedControlItem value="dashboard" label={pick('대시보드', 'Dashboard')} />
         </SegmentedControl>
-      </div>
+      </div>}
       <div
         ref={scroller}
         onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}
         {...stylex.props(s.scroll)}
       >
-        {fresh && !last && <div {...stylex.props(s.round, s.fill)}>{board(panes, true)}</div>}
+        {fresh && <div {...stylex.props(s.hello)}><RoomHello icon="council" title="Council" sub={status} /></div>}
         {rounds.map(r => {
           const isLast = r === last, open = isLast && !c.running;
           const failed = open && !r.sum;

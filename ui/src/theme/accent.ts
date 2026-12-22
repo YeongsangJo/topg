@@ -1,6 +1,7 @@
-// Accent colour (classic `--hl`, L1510-1512): seven swatches, default white (black in light mode).
+// Accent colour (classic `--hl`, L1510-1512): seven quick swatches or any #rrggbb, default white (black in light mode).
 // Saved as localStorage `rise-accent`. Applied once at load (import this module from App).
 import { createStore } from '../state/store';
+import { isHex, readable } from './color';
 
 export interface Accent { value: string; name: string }
 
@@ -19,7 +20,7 @@ const DEFAULT = ACCENTS[0].value;
 function readSaved(): string {
   let v: string | null = null;
   try { v = localStorage.getItem('rise-accent'); } catch { /* no storage */ }
-  return ACCENTS.some(a => a.value === v) ? (v as string) : DEFAULT;
+  return isHex(v) ? v : DEFAULT;
 }
 
 export const accent = createStore<{ value: string }>({ value: readSaved() });
@@ -29,6 +30,8 @@ export function setAccent(value: string, save = true): void {
   const r = document.documentElement.style;
   r.setProperty('--hl', value);
   r.setProperty('--hl-ob', value === DEFAULT ? '#ffffff' : value);
+  // Text in the accent colour: the same colour, moved just enough to read on the light and on the dark surface.
+  r.setProperty('--hl-text', isHex(value) ? `light-dark(${readable(value, '#ffffff', '#000000', 3)}, ${readable(value, '#151519', '#ffffff', 3)})` : value);
   if (save) {
     try { localStorage.setItem('rise-accent', value); } catch { /* no storage */ }
   }

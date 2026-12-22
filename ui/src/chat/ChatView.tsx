@@ -10,7 +10,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { Link } from '@astryxdesign/core/Link';
 import { Icon } from '../components/Icon';
-import { t, pick, pickf, LANG } from '../i18n';
+import { t, pick, pickf } from '../i18n';
 import { buildTurn, waitingText, type TurnRow } from './turns';
 import { Message } from './Message';
 import { ToolRow } from './ToolRow';
@@ -22,7 +22,7 @@ import { ConnectCard } from '../pages/plugins/ConnectCard';
 import { retryInterrupted } from './actions';
 import { ThinkFold } from './Thinking';
 import { loadTagSources } from './userText';
-import { useFitOneLine } from '../lib/fitText';
+import { RoomHello } from './RoomHello';
 import { SOURCE } from '../pages/import/ImportPanel';
 
 const s = stylex.create({
@@ -46,28 +46,10 @@ const s = stylex.create({
     lineHeight: 1.65,
     '@media (max-width: 640px)': { paddingInline: 16 },
   },
-  // Classic `.hello` is a block: the logo is an inline image with a 14 px bottom margin, and the block ends 28 px above the thread.
-  hello: { display: 'block', textAlign: 'center', minWidth: 0 },
-  // Block image centred by its auto margins. 22 px = 14 px margin + the 8 px line box below an inline image in classic.
-  logo: { display: 'block', width: 64, height: 64, borderRadius: '50%', marginLeft: 'auto', marginRight: 'auto', marginBottom: 26, opacity: 0.92 },
   // Classic body.empty: main keeps its own 52 px and the dock (greeting + input) is centred in the rest. Here the column
   // centres thread + dock as one block, so the same 52 px goes on top and nothing below the greeting.
   // Empty chat (Antigravity home): the mark and the greeting sit in the middle of the card above the docked box.
   threadEmpty: { paddingTop: 0, paddingBottom: 24, justifyContent: 'center' },
-  title: {
-    width: '100%',
-    margin: 0,
-    fontFamily: '"TopG Display", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif',
-    fontWeight: 400,
-    fontSize: 22,
-    letterSpacing: '.02em',
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-  },
-  titleEn: { fontWeight: 400, letterSpacing: '.08em' },
-  // 한글 인사말은 시스템 글꼴로만: 영어 글꼴을 섞으면 끝의 '?'만 Audiowide로 튀어 보임
-  titleKo: { fontFamily: '-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif', letterSpacing: 'normal' },
   interrupted: { display: 'flex', alignItems: 'center', gap: 10, color: 'var(--color-text-secondary)', fontSize: 14, flexWrap: 'wrap' },
   rowText: { fontSize: 14, color: 'var(--color-text-secondary)' },
   queued: { fontSize: 13, color: 'var(--color-text-secondary)', textAlign: 'right', paddingRight: 4 },
@@ -116,8 +98,6 @@ export function ChatView() {
     ? pickf('{name}, 오늘의 목표는?', "What's the move, {name}?", { name: userName })
     : pick('오늘의 목표는?', "What's the move?");
   const heading = c.kind === 'war' ? 'War Room' : code ? pick('코딩', 'Coding') : helloText;
-  const titleRef = useRef<HTMLDivElement>(null);
-  useFitOneLine(titleRef, 12, [empty, helloText, war]);
 
   useEffect(() => { loadTagSources(); }, []);
 
@@ -182,12 +162,8 @@ export function ChatView() {
       <div ref={scroller} onScroll={onScroll} {...stylex.props(s.scroll)}>
         <div {...stylex.props(s.thread, empty && s.threadEmpty)}>
           {empty && (
-            <div {...stylex.props(s.hello)}>
-              <img src="/logo.png" alt="" {...stylex.props(s.logo)} />
-              {/* A div with the heading role: Astryx's reset styles h1 (font, size, margin) above StyleX. */}
-              <div role="heading" aria-level={1} ref={titleRef} {...stylex.props(s.title, LANG === 'en' && s.titleEn, /[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(heading) && s.titleKo)}>{heading}</div>
-              {c.kind === 'war' && <WarRoomSub name={assistant} />}
-            </div>
+            <RoomHello icon={c.kind === 'war' ? 'newWar' : code ? 'code' : 'newChat'} title={heading}
+              sub={c.kind === 'war' ? <WarRoomSub name={assistant} /> : undefined} />
           )}
           {c.origin && (
             <NoteLine>

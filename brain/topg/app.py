@@ -1166,7 +1166,7 @@ def storage():
         ("share", "공유 폴더", "Shared folder", j("share"),
          *(("Mac 가상 머신과 파일이 오가는 곳", "Files go in and out of the Mac virtual machine here") if agent.NATIVE else
            ("에이전트 컴퓨터(Linux·Mac)와 파일이 오가는 곳", "Files go in and out of the agent computers here"))),
-        ("vault", "기억 (Obsidian 보관함)", "Memory (Obsidian vault)", vault, "대화 원본과 위키", "Raw chats and the wiki"),
+        ("vault", "기억", "Memory", vault, "대화 원본과 위키", "Raw chats and the wiki"),
         ("skills", "내가 만든 스킬", "Skills you made", sep.join([vault, ".claude", "skills"]), "", ""),
         ("data", "대화 기록·설정", "Chats and settings", j("data"), "", ""),
         ("trash", "지운 파일", "Deleted files", j("trash"), "진짜로 지우지 않고 여기로 옮김", "Moved here instead of being deleted"),

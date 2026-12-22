@@ -13,7 +13,9 @@ import { settings as shellSettings } from '../../state/settings';
 import { useSettings, refreshSettings } from '../../state/resources';
 import { patchSettings, getPhone, setPhone, uploadProfilePhoto, removeProfilePhoto, profilePhotoUrl } from '../../api/endpoints';
 import { setThemeMode, themeMode, type ThemeMode } from '../../theme/useThemeMode';
-import { AccentSwatches } from '../../components/AccentSwatches';
+import { ColorPicker } from '../../components/ColorPicker';
+import { ACCENTS, accent, setAccent } from '../../theme/accent';
+import { SIDE_COLORS, setSideColor, sideColor } from '../../theme/sidebarColor';
 import { showToast } from '../../components/Toast';
 import { nativeSetLang } from '../../bridge/native';
 import { Card, Row, SaveButton, SettingsTitle, errText, styles as shared } from './shared';
@@ -88,6 +90,8 @@ interface FormProps {
 }
 
 function GeneralForm(p: FormProps) {
+  const hl = accent.useStore(s => s.value);
+  const side = sideColor.useStore(s => s.value);
   const [name, setName] = useState(p.name);
   const [assistant, setAssistant] = useState(p.assistant);
   const [photo, setPhoto] = useState(p.photo);
@@ -204,7 +208,10 @@ function GeneralForm(p: FormProps) {
           />
         </Row>
         <Row label="강조 색">
-          <AccentSwatches />
+          <ColorPicker label={t('강조 색')} value={hl} presets={ACCENTS} onPick={setAccent} />
+        </Row>
+        <Row label="왼쪽 메뉴 색">
+          <ColorPicker label={t('왼쪽 메뉴 색')} value={side} presets={SIDE_COLORS} onPick={setSideColor} />
         </Row>
       </Card>
       <SaveButton onSave={onSave} />

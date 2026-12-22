@@ -25,7 +25,7 @@ export interface TabDef {
 }
 
 export const TABS: readonly TabDef[] = [
-  { id: 'general', label: 'General', words: '이름 name 비서 assistant 휴대폰 phone 번호 number 사진 photo 언어 language 테마 theme 강조 accent 색 color' },
+  { id: 'general', label: 'General', words: '이름 name 비서 assistant 휴대폰 phone 번호 number 사진 photo 언어 language 테마 theme 강조 accent 하이라이트 highlight 색 color 왼쪽 메뉴 사이드바 sidebar' },
   { id: 'defaults', label: 'Defaults', words: '새 대화 new chat 모델 model 생각 effort 권한 permission war room 멤버 member 에이전트 agent' },
   { id: 'brains', label: 'Brains', words: '두뇌 brain claude gpt chatgpt gemini 로그인 login 연결 connect 주 main' },
   { id: 'phone', label: 'Phone', words: '전화 call bland rise 앱 번호 number 목소리 voice 예약 scheduled 시험 test' },

@@ -94,9 +94,7 @@ export function Composer() {
 
   const boxRef = useRef<HTMLTextAreaElement | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
-  const memberCount = chats.useStore(s => chatOf(s, s.current).agents.length);
-  const projectName = chats.useStore(s => chatOf(s, s.current).projectName);
-  useZoomFit(barRef, 0.6, [emptyChat, isCode, isWar, projectName, conv.model, conv.effort, conv.full, memberCount]);
+  useZoomFit(barRef, 0.6, [emptyChat, isCode, isWar, conv.full, running]);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [caret, setCaret] = useState(0);
@@ -305,14 +303,13 @@ export function Composer() {
             />
           </div>
         )}
-        <div ref={barRef} {...stylex.props(styles.tools, isCode && styles.dockbarCode)}>
+        <div ref={barRef} {...stylex.props(styles.tools)}>
           {!listening && (
             <PlusMenu
               onFiles={() => fileRef.current?.click()}
               onSkill={name => { useSkillText(name); placeCaret(input.get().text.length); focusInput(); }}
             />
           )}
-          {!listening && (isCode ? <div data-zoom-skip {...stylex.props(styles.codeMembers)}><WarMembers conv={conv} /></div> : isWar || isCouncil ? <WarMembers /> : <ModelChip conv={conv} cat={cat} />)}
           {!listening && <span {...stylex.props(styles.toolsGap)} />}
           {!listening && !isCouncil && <PermissionChip conv={conv} />}
           <VoiceControls state={vstate} />
@@ -339,6 +336,10 @@ export function Composer() {
           )}
         </div>
       </form>
+      </div>
+      {/* Who answers: under the box, so the models never take room from the message. */}
+      <div {...stylex.props(styles.models)} data-models>
+        {isCode ? <WarMembers conv={conv} /> : isWar || isCouncil ? <WarMembers /> : <div {...stylex.props(styles.modelAlone)}><ModelChip conv={conv} cat={cat} /></div>}
       </div>
       {isNativeApp && (
         <div {...stylex.props(styles.hint)}>

@@ -29,8 +29,11 @@ export const styles = stylex.create({
     lineHeight: 1.6,
   },
   formInFrame: { marginInline: -1, marginBottom: -1, width: 'calc(100% + 2px)' },
-  // The bottom row inside the box: + and the model on the left; permission, mic and send on the right.
-  tools: { flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 },
+  // Under the box, in line with its text: the model, or the members of a room. They wrap; the box keeps its size.
+  models: { width: '100%', maxWidth: 768, margin: '10px auto 0', paddingInline: 10, boxSizing: 'border-box', display: 'flex', minWidth: 0 },
+  modelAlone: { marginInlineStart: -12, minWidth: 0 },   // no border around it: its logo lines up with the text above
+  // The bottom row inside the box: + on the left; permission, mic and send on the right.
+  tools: { flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 },
   toolsGap: { flex: 1, minWidth: 8 },
   atts: { flexBasis: '100%', display: 'flex', gap: 8, flexWrap: 'wrap', paddingInline: 6, paddingTop: 6, paddingBottom: 2, minWidth: 0 },
   // The padding sits on the box, not the textarea: Astryx's reset layer zeroes textarea padding. The Highlight layer
@@ -268,9 +271,6 @@ export const styles = stylex.create({
     boxSizing: 'border-box',
   },
   chipWrap: { display: 'flex', flex: 'none', minWidth: 0 },
-  // Coding chat on a narrow screen: the member row (main agent, called agents, + call) takes the second line whole.
-  dockbarCode: { '@media (max-width: 640px)': { flexWrap: 'wrap', rowGap: 8 } },
-  codeMembers: { display: 'flex', flex: 'none', minWidth: 0, '@media (max-width: 640px)': { order: 3, flexBasis: '100%' } },
   chipWrapRight: { marginLeft: 'auto' },
   // Classic .perm: 30 px tall, 13 px, grey; the padding and the type sit on the inner span (the button's own are zeroed).
   chip: {
@@ -302,7 +302,7 @@ export const styles = stylex.create({
     '@media (max-width: 420px)': { fontSize: 12, gap: 4, paddingInline: 8 },
   },
   chipEn: {},   // plain sentence-case labels (Antigravity); the display font stays on the logo, greeting and sidebar
-  chipFull: { color: 'var(--hl, var(--color-text-primary))' },   // classic .perm.full: the accent
+  chipFull: { color: 'var(--hl-text, var(--color-text-primary))' },   // classic .perm.full: the accent
   chipLabel: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   chipSmall: { fontSize: 13, opacity: 0.65, flex: 'none', whiteSpace: 'nowrap', '@media (max-width: 420px)': { fontSize: 11 } },
   chipCaret: { fontSize: 10, opacity: 0.7 },

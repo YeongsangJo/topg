@@ -1,6 +1,6 @@
 // Settings as a window over the app (Antigravity): a dimmed backdrop, then a panel with the tab search, the tabs and the
-// profile on the left and the tab on the right, with a close button. Esc, the close button or a click on the backdrop goes
-// back. Route: #/settings/<tab>. Narrow (760 px or less): the tabs show icons only. Phones: the panel fills the screen.
+// profile on the left and the tab on the right, with a close button. Esc, the close button or a click on the backdrop
+// closes it, back to the page it was opened from, whichever tab is showing. Route: #/settings/<tab>. Narrow (760 px or less): the tabs show icons only. Phones: the panel fills the screen.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -80,7 +80,9 @@ const styles = stylex.create({
   },
   mePhoto: { width: 28, height: 28, objectFit: 'cover', display: 'block' },
   meName: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  close: { position: 'absolute', top: 12, right: 12, zIndex: 1 },
+  // The close button has a strip of its own, 16 px from the corner; the tab scrolls under the strip, so its scrollbar never meets the button.
+  side: { flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' },
+  close: { flex: 'none', display: 'flex', justifyContent: 'flex-end', paddingTop: 16, paddingInline: 16 },
   iconBtn: {
     width: 36, height: 36, flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
     borderWidth: 0, borderRadius: 8, padding: 0, backgroundColor: 'transparent', color: 'var(--color-icon-secondary)', cursor: 'pointer',
@@ -111,11 +113,11 @@ const styles = stylex.create({
     overflowY: 'auto',
     overflowX: 'hidden',
     boxSizing: 'border-box',
-    paddingTop: 28,
+    paddingTop: 4,
     paddingBottom: 48,
     paddingLeft: 40,
     paddingRight: 40,
-    '@media (max-width: 760px)': { paddingTop: 20, paddingBottom: 48, paddingLeft: 16, paddingRight: 16 },
+    '@media (max-width: 760px)': { paddingTop: 4, paddingBottom: 48, paddingLeft: 16, paddingRight: 16 },
   },
   inner: { maxWidth: 680, marginLeft: 'auto', marginRight: 'auto', minWidth: 0 },
 });
@@ -148,15 +150,13 @@ export function SettingsPage() {
   const back = () => { if (navI > 0) goBack(); else navigate(`c/${current}`); };
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => { panel.current?.focus(); }, []);
-  // Esc closes, unless a menu or picker inside handled it first.
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); back(); } };
+  // Esc closes, unless a menu or picker inside handled it first. A window opened from here (My instructions, a question)
+  // sends its keys through React to this one too: its Esc closes only itself.
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => { if (e.key === 'Escape' && !e.defaultPrevented && (e.target as Element).closest('dialog, [role="dialog"], [role="alertdialog"]') === e.currentTarget) { e.preventDefault(); back(); } };
 
   return (
     <div {...stylex.props(styles.backdrop)} data-rise-settings onMouseDown={e => { if (e.target === e.currentTarget) back(); }}>
     <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('설정')} onKeyDown={onKey} {...stylex.props(styles.root)} data-page="settings">
-      <div {...stylex.props(styles.close)}>
-        <IconButton variant="ghost" size="sm" label={t('닫기')} tooltip={t('닫기')} xstyle={styles.iconBtn} onClick={back} icon={<Icon name="x" />} />
-      </div>
       <nav {...stylex.props(styles.nav)} aria-label={t('설정')}>
         <div {...stylex.props(styles.find)}>
           <TextInput label={t('검색')} isLabelHidden type="search" size="sm" placeholder={t('검색')} value={find} onChange={setFind} hasClear controlXstyle={styles.findBox} controlStyle={findFill} />
@@ -184,6 +184,10 @@ export function SettingsPage() {
         })}
         <Profile />
       </nav>
+      <div {...stylex.props(styles.side)}>
+      <div {...stylex.props(styles.close)}>
+        <IconButton variant="ghost" size="sm" label={t('닫기')} xstyle={styles.iconBtn} onClick={back} icon={<Icon name="x" />} />
+      </div>
       <div {...stylex.props(styles.pane)}>
         <div {...stylex.props(styles.inner)}>
           {tab === 'general' && <GeneralTab />}
@@ -197,6 +201,7 @@ export function SettingsPage() {
           {tab === 'notify' && <NotificationsTab />}
           {tab === 'about' && <AboutTab />}
         </div>
+      </div>
       </div>
     </div>
     </div>

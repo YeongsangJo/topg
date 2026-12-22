@@ -23,9 +23,21 @@ body {
   input, textarea { font: inherit; color: inherit; }
 }
 
+/* Scrollbars (Antigravity): a slim rounded thumb that floats inside its edge, no track. A Mac set to always show scrollbars
+   drew a 15 px grey column that ran into the buttons beside it. scrollbar-width must stay unset, or these rules are ignored. */
+::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-track { margin: 4px; }
+::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 6px; background: light-dark(rgba(0, 0, 0, .22), rgba(255, 255, 255, .22)) padding-box; min-height: 36px; }
+::-webkit-scrollbar-thumb:hover { background: light-dark(rgba(0, 0, 0, .4), rgba(255, 255, 255, .4)) padding-box; }
+
+/* Tooltips stand 8 px off their button (Astryx: 4). */
+.astryx-tooltip { --spacing-1: 8px; }
+
 /* Icons from components/icons.ts: classic SVG sizing */
 .rise-icon { display: inline-flex; width: 20px; height: 20px; flex: none; }
 .rise-icon svg { width: 100%; height: 100%; display: block; }
+[data-room-hello] .rise-icon svg { stroke-width: 1.3; }   /* the 60 px mark: the row icon's line would be too heavy */
 
 /* Tooltips (classic .tip, L101-106): the button's data-tip text, under it. Text only, no sentences. */
 [data-tip] { position: relative; }
@@ -57,7 +69,7 @@ body {
 /* Menus (classic .menu, brain/topg/index.html L465-476). Hooks: components/Menu.tsx (rise-menu, rise-menu-row, rise-menu-danger,
    rise-menu-divider). Unlayered on purpose: Astryx's menu classes are precompiled into a layer above StyleX, so a StyleX
    override does not win there. The popover (the parent of .rise-menu) carries the classic pop shadow. */
-.rise-menu { --_dropdown-menu-radius: 12px; --_dropdown-menu-padding: 6px; scrollbar-width: thin; scrollbar-color: var(--color-border-emphasized, var(--color-border)) transparent; }
+.rise-menu { --_dropdown-menu-radius: 12px; --_dropdown-menu-padding: 6px; }
 .astryx-popover:has(> .rise-menu) {
   border-radius: 12px;
   box-shadow: 0 8px 30px light-dark(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.5)), 0 0 0 1px light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.06));

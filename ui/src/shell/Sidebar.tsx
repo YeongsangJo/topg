@@ -27,6 +27,8 @@ import { seen, markRead, markUnread, adopt, isUnread } from './unread';
 import { patchChat as patchChatApi } from '../api/endpoints';
 import { refreshList } from '../state/chats';
 import { keyLabel, LANG } from '../config';
+import { accent } from '../theme/accent';
+import { sideColor, sideStyle } from '../theme/sidebarColor';
 import { openSearch, SearchModal } from './Search';
 import { UsagePopover } from './Usage';
 
@@ -168,7 +170,7 @@ const styles = stylex.create({
   rowBtnOn: { backgroundColor: 'var(--color-background-muted)', boxShadow: 'inset 3px 0 0 var(--hl, var(--color-text-primary))' },
   rowInner: { position: 'relative', display: 'flex', alignItems: 'center', gap: 10, width: '100%', minWidth: 0, paddingBlock: 8, paddingLeft: 10, paddingRight: 2 },
   rowLabel: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  list: { overflowY: 'auto', flex: 1, minHeight: 0, paddingTop: 6, paddingBottom: 16, paddingInline: 8 },
+  list: { overflowY: 'auto', flex: 1, minHeight: 0, marginTop: 6, paddingBottom: 16, paddingInline: 8 },
   // Classic .side h4: margin 16px 10px 4px (the list adds its own 8 px).
   groupHead: { marginTop: 16, marginBottom: 4, paddingInline: 10 },
   groupTrigger: {
@@ -372,6 +374,8 @@ export function Sidebar() {
   const route = routes.useStore(s => s.route);
   const page = route.split('/')[0];
   const sideOpen = ui.useStore(s => s.sideOpen);
+  const tint = sideColor.useStore(s => s.value);
+  const hl = accent.useStore(s => s.value);
   const folded = sideUi.useStore(s => s.folded);
   const groups = sidebarGroups(list, current, first);
   // Unread dots: new rows start read; the open chat is read up to its latest answer.
@@ -386,7 +390,7 @@ export function Sidebar() {
   // does not hide them.
   return (
     <>
-    <aside {...stylex.props(styles.side, styles.overlay, !sideOpen && styles.hidden)} aria-label={name}>
+    <aside {...stylex.props(styles.side, styles.overlay, !sideOpen && styles.hidden)} style={sideStyle(tint, hl)} aria-label={name}>
         <div {...stylex.props(styles.top)}>
           <div {...stylex.props(styles.brand)}>
             <img src="/logo.png" alt="" {...stylex.props(styles.brandLogo)} />

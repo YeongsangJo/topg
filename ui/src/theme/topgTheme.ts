@@ -35,7 +35,7 @@ export const topgTheme = defineTheme({
     '--rise-file-other': ['#8e8e8e', '#8e8e8e'],
     '--rise-avatar': ['#5b4bd6', '#5b4bd6'],                  // classic .me-av fill (index.html L311, L316)
     '--rise-white': ['#ffffff', '#ffffff'],                   // classic #fff labels on solid fills
-    '--rise-swatch-ring': ['rgba(0,0,0,.12)', 'rgba(0,0,0,.12)'],  // classic .hl-pick ring
+    '--rise-swatch-ring': ['rgba(0,0,0,.12)', 'rgba(255,255,255,.24)'],  // .hl-pick ring: dark swatches need it on the dark card
     '--rise-status-ok': ['#2e9e5b', '#2e9e5b'],              // classic .ph-status dots (index.html L436)
     '--rise-status-bad': ['#d64545', '#d64545'],
     '--rise-status-wait': ['#e0a020', '#e0a020'],

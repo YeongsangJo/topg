@@ -38,7 +38,6 @@ const BRAND_TITLE: Record<Brand, string> = { claude: 'Claude', gpt: 'GPT · Code
 
 const s = stylex.create({
   row: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, minWidth: 0 },
-  oneLine: { flexWrap: 'nowrap', flex: 'none', '@media (max-width: 640px)': { flexWrap: 'wrap', flex: '1 1 100%' } },
   noShrink: { flexShrink: 0, maxWidth: 'none' },
   lead: { backgroundColor: 'transparent', color: 'inherit', cursor: 'pointer', height: 30, ':hover': { backgroundColor: 'var(--color-background-muted)' } },   // the row scales as a whole instead of cutting a name   // coding chat: its own row under the chips, scaled to fit one line (Composer useZoomFit)
   edit: { paddingBlock: 0, paddingInline: 0, paddingRight: 4, gap: 0, height: 30 },
@@ -97,7 +96,6 @@ const s = stylex.create({
     color: 'var(--color-text-secondary)',
   },
   addTextKo: { fontSize: 13 },   // Hangul at 12 looked smaller than the English names beside it
-  sub: { color: 'var(--color-text-secondary)', fontSize: 14 },
 });
 
 // Speaker line: who speaks next, with the summary labelled (classic apply `speaker`, L930-933). The waiting line is A's.
@@ -109,7 +107,7 @@ export function WarRoomRow({ row }: { row: Extract<TurnRow, { kind: 'speaker' | 
 // Sub-line under the War Room title (classic renderChat, L1013-1016). The name is the agent's name.
 export function WarRoomSub({ name }: { name: string }): ReactNode {
   const text = t('여러 에이전트가 토론하고, 결론은 {name}{josa} 정리해요');
-  return <div {...stylex.props(s.sub)}>{text.split('{name}').join(name).split('{josa}').join(josaOf(name))}</div>;
+  return text.split('{name}').join(name).split('{josa}').join(josaOf(name));
 }
 
 // Korean subject particle (classic josa, L1517), or nothing in English.
@@ -274,7 +272,6 @@ function MemberChip({ a, cat, fixed }: { a: WarAgent; cat: ModelCatalog; fixed?:
       </span>
       <IconButton
         label={`${a.name} ${t('빼기')}`}
-        tooltip={t('빼기')}
         variant="ghost"
         size="sm"
         onClick={() => removeMember(a.id)}
@@ -313,8 +310,7 @@ function CouncilChip({ a, cat, only }: { a: WarAgent; cat: ModelCatalog; only: b
       {!only && (
         <IconButton
           label={`${a.name} ${t('빼기')}`}
-          tooltip={t('빼기')}
-          variant="ghost"
+            variant="ghost"
           size="sm"
           onClick={() => removeMember(a.id)}
           xstyle={s.memberX}
@@ -358,7 +354,7 @@ export function WarMembers({ conv }: { conv?: Conversation } = {}) {
   if (kind !== 'war' && kind !== 'code' && kind !== 'council') return null;
   const shown = agents.filter(a => brainOn(cat, a.provider || brandOf(a.model)));
   return (
-    <div {...stylex.props(s.row, kind === 'code' && s.oneLine)} data-room={id} data-zoom-skip>
+    <div {...stylex.props(s.row)} data-room={id}>
       {kind === 'code' && conv && <LeadChip conv={conv} cat={cat} />}
       {shown.map(a => (kind === 'council'
         ? <CouncilChip key={a.id} a={a} cat={cat} only={shown.length === 1} />

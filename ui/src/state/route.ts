@@ -26,10 +26,13 @@ export function initRoute(): void {
   applyRoute(r);
 }
 
-// Move to a page. `replace` rewrites the current entry (used for redirects).
+const inSettings = (r: string) => r.startsWith('settings');
+
+// Move to a page. `replace` rewrites the current entry (used for redirects). Settings is one window: moving between its tabs
+// also rewrites the entry, so closing it (or ←) leaves Settings at once instead of walking back through the tabs.
 export function navigate(r: string, opts: { replace?: boolean } = {}): void {
   const s = routes.get();
-  if (opts.replace) {
+  if (opts.replace || (inSettings(s.route) && inSettings(r))) {
     history.replaceState({ r, i: s.navI }, '', `#/${r}`);
     routes.set({ route: r });
   } else if (r !== s.route) {
