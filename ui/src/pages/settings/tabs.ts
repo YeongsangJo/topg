@@ -33,7 +33,7 @@ export const TABS: readonly TabDef[] = [
   { id: 'notify', label: 'Notifications', words: '알림 notification 작업 완료 done 권한 approval 승인 소리' },
   { id: 'keys', label: 'Shortcuts', words: '단축키 keyboard shortcut 키' },
   { id: 'memory', label: '기억', words: '기억 memory 사실 fact 위키 wiki 수정 edit 삭제 delete 추가 add 프로필 profile' },
-  { id: 'data', label: 'Data controls', words: 'data 기억 memory obsidian 아카이브 archive 삭제 delete 리셋 reset 대화 chats' },
+  { id: 'data', label: 'Data controls', words: 'data 기억 memory obsidian 아카이브 archive 삭제 delete 리셋 reset 대화 chats 가져오기 import claude code codex gemini 지침 instructions mcp 스킬 skill' },
   { id: 'about', label: 'About', words: '정보 info 버전 version 두뇌 화면 screen' },
 ];
 

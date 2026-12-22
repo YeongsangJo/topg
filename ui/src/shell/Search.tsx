@@ -1,8 +1,10 @@
 // Search modal (classic openSearch L2106-2136). One box: chats first (GET /api/search), and from two characters the
 // files and folders (GET /api/fs/find) appended when they arrive. Up and Down move, Enter picks, Esc closes.
 // Picking a chat opens it; picking a file attaches it to the composer (riseAttachPath, classic L2116-2117).
+import { Icon } from '../components/Icon';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import * as stylex from '@stylexjs/stylex';
+import { SOURCE } from '../pages/import/ImportPanel';
 import { Modal } from '../components/Modal';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Button } from '@astryxdesign/core/Button';
@@ -34,7 +36,7 @@ interface FoundFile {
 }
 
 type Row =
-  | { kind: 'chat'; id: string; title: string; snippet?: string }
+  | { kind: 'chat'; id: string; title: string; snippet?: string; origin?: string }
   | { kind: 'file'; name: string; path: string; dir: boolean; where: string };
 
 const styles = stylex.create({
@@ -61,13 +63,15 @@ const styles = stylex.create({
   },
   rowOn: { backgroundColor: 'var(--color-background-muted)' },
   name: { maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 },
+  lines: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', width: '100%', minWidth: 0, textAlign: 'start' },
+  from: { marginLeft: 8, fontWeight: 400, fontSize: 12, color: 'var(--color-text-secondary)' },   // the program an imported chat came from
   sub: { maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12, color: 'var(--color-text-secondary)' },
   empty: { padding: 12, fontSize: 14, color: 'var(--color-text-secondary)' },
 });
 
 function recentRows(): Row[] {
   const list: ChatListItem[] = [...chats.get().list].sort((a, b) => b.updated - a.updated).slice(0, 12);
-  return list.map(it => ({ kind: 'chat', id: it.id, title: it.title }));
+  return list.map(it => ({ kind: 'chat', id: it.id, title: it.title, origin: it.origin }));
 }
 
 function SearchBody() {
@@ -94,6 +98,7 @@ function SearchBody() {
         id: it.id,
         title: it.title,
         snippet: (it as ChatListItem & { snippet?: string }).snippet,
+        origin: it.origin,
       }));
       setRows(chatRows);
       setSel(0);
@@ -175,8 +180,13 @@ function SearchBody() {
               onClick={() => pick(i)}
               xstyle={i === sel ? [styles.row, styles.rowOn] : styles.row}
             >
-              <span {...stylex.props(styles.name)}>{label}</span>
+              <span {...stylex.props(styles.lines)}>   {/* the title, then the found text under it */}
+              <span {...stylex.props(styles.name)}>
+                {label}
+                {r.kind === 'chat' && r.origin && SOURCE[r.origin] && <small {...stylex.props(styles.from)}><Icon name={SOURCE[r.origin].provider === 'gpt' ? 'openai' : SOURCE[r.origin].provider} size={11} /> {SOURCE[r.origin].name}</small>}
+              </span>
               {sub ? <span {...stylex.props(styles.sub)}>{sub}</span> : null}
+              </span>
             </Button>
           );
         })}

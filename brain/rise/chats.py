@@ -148,7 +148,7 @@ def notify_event(e):
 
 class Chat:
     def __init__(self, id, title="", messages=None, session="", updated=0.0, kind="chat", agents=None, full=False, model="", effort="", project="",
-                 queue=None, paused=False, pinned=False):
+                 queue=None, paused=False, pinned=False, origin=None):
         self.id, self.title, self.messages, self.session, self.updated = id, title, messages or [], session, updated
         self.project = project  # 프로젝트 id (projects.py), 없으면 ""
         self.model, self.effort = model, effort  # 입력창에서 고른 모델·생각 깊이 (비면 기본: Opus 5.5 · medium)
@@ -159,6 +159,7 @@ class Chat:
         # paused: 사용자가 멈춰서 대기열이 멈춤 (Codex: '중단해서 대기열이 일시 중지되었습니다' · 재개)
         self.queue, self.paused = list(queue or []), bool(paused)
         self.pinned = bool(pinned)   # 옆 목록 맨 위에 고정 (Codex '고정 전환')
+        self.origin = origin or {}   # 다른 AI에서 가져온 대화 (importer.py): {"from", "at" 가져온 때, "n" 그때의 메시지 수}
         self.waiting = []  # Mac 앱이 붙기를 기다리는 일 (다른 곳에서 시작한 대화)
         if full:
             agent.FULL.add(id)
@@ -174,7 +175,8 @@ class Chat:
     def summary(self):
         return {"id": self.id, "title": self.title, "updated": self.updated, "running": self.running,
                 "pending": self.pending(), "kind": self.kind, "project": self.project, "projectName": projects.name(self.project),
-                **({"pinned": True} if self.pinned else {})}
+                **({"pinned": True} if self.pinned else {}),
+                **({"origin": self.origin["from"]} if self.origin and self.origin.get("n") == len(self.messages) else {})}   # 이어 쓰면 보통 대화
 
     def detail(self):
         for a in self.agents:   # 이 계정에 없는 모델의 멤버: 실제로 쓸 모델과 이름으로 보임 (다음 차례에 저장됨)
@@ -183,7 +185,8 @@ class Chat:
         return {"messages": self.messages, "running": self.running, "events": self.events if self.running else [],
                 "kind": self.kind, "agents": self.agents, "full": self.id in agent.FULL, "title": self.title,
                 "model": usable(self.model) if self.model else main_brain()[0], "effort": self.effort or main_brain()[1],
-                "project": self.project, "projectName": projects.name(self.project), "queue": self.queue, "queuePaused": self.paused}
+                "project": self.project, "projectName": projects.name(self.project), "queue": self.queue, "queuePaused": self.paused,
+                **({"origin": self.origin} if self.origin else {})}
 
     def save(self):
         if getattr(self, "deleted", False):
@@ -191,7 +194,8 @@ class Chat:
         DATA.mkdir(parents=True, exist_ok=True)
         d = {"id": self.id, "title": self.title, "messages": self.messages, "session": self.session, "updated": self.updated,
              "kind": self.kind, "agents": self.agents, "full": self.id in agent.FULL, "model": self.model, "effort": self.effort,
-             "project": self.project, "queue": self.queue, "paused": self.paused, "pinned": self.pinned}
+             "project": self.project, "queue": self.queue, "paused": self.paused, "pinned": self.pinned,
+             **({"origin": self.origin} if self.origin else {})}
         agent.write_json(DATA / f"{self.id}.json", d)
 
     def publish(self, e):
@@ -254,7 +258,7 @@ def auto_archive():
         return
     cut = time.time() - days * 86400
     for c in list(CHATS.values()):
-        if c.messages and not c.pinned and not c.running and not c.queue and c.updated and c.updated < cut:
+        if c.messages and not c.pinned and not c.running and not c.queue and c.updated and max(c.updated, c.origin.get("at") or 0) < cut:   # 가져온 대화는 가져온 날부터 셈
             remove(c)
             CHATS.pop(c.id, None)
 
@@ -263,8 +267,8 @@ def listing():
     return sorted((c.summary() for c in CHATS.values() if c.messages), key=lambda c: -c["updated"])
 
 
-def remove(chat):
-    """대화 지우기: 바로 지우지 않고 data/trash 로 옮김."""
+def remove(chat, tab=True):
+    """대화 지우기: 바로 지우지 않고 data/trash 로 옮김. tab=False: 브라우저 탭을 닫는 프로그램을 띄우지 않음 (가져온 대화 수백 개를 한 번에 뺄 때)."""
     chat.deleted = True
     if chat.running:
         chat.task.cancel()
@@ -274,7 +278,7 @@ def remove(chat):
         shutil.move(str(f), str(DATA.parent / "trash" / f.name))
     CHATS.pop(chat.id, None)
     agent.FULL.discard(chat.id)
-    if agent.VM_URL or agent.plugins.nbrowser.OK:   # 에이전트 컴퓨터(또는 전용) 브라우저의 이 대화 탭도 닫음 (기다리지 않음)
+    if tab and (agent.VM_URL or agent.plugins.nbrowser.OK):   # 에이전트 컴퓨터(또는 전용) 브라우저의 이 대화 탭도 닫음 (기다리지 않음)
         subprocess.Popen(winos.argv(["agent-browser", "close"]), env={**os.environ, "RISE_CHAT": chat.id},
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -294,7 +298,8 @@ def search(q):
         if q in c.title.lower() or found:
             text = found or c.title
             i = max(text.lower().find(q) - 30, 0)
-            hits.append({"id": c.id, "title": c.title, "snippet": text[i:i + 100].replace("\n", " "), "updated": c.updated})
+            hits.append({"id": c.id, "title": c.title, "snippet": text[i:i + 100].replace("\n", " "), "updated": c.updated,
+                         **({"origin": c.origin["from"]} if c.origin else {})})
     return sorted(hits, key=lambda h: -h["updated"])[:30]
 
 

@@ -358,7 +358,7 @@ def _codex_prompt(history, full, project):
             f"and append to wiki/log.md. Never edit raw/. The user's Desktop is at {DESKTOP} (read it freely; change it only if this "
             "chat allows it). Be brief: lead with the answer, no preamble, and name the actual files, numbers and facts you found. "
             "Never guess what a short or unclear reply means; ask one short question instead. Answer only the latest message; do not bring up other unfinished tasks unless asked.\n"
-            + tools + SHOW_NOTE + SKILL_NOTE + style_note()
+            + tools + SHOW_NOTE + SKILL_NOTE + style_note() + own_note()
             + (f"\n# What you remember about the user\n{facts[:6000]}\n" if facts else "")
             + project + f"\nToday: {datetime.now():%Y-%m-%d (%A)}\n\n" + transcript(history) + lang_hint())
 
@@ -397,6 +397,25 @@ def style_note():
     if notes:
         parts.append("What the user asked you to keep in mind when helping them: " + notes[:400])
     return ("\n" + " ".join(parts) + "\n") if parts else ""
+
+
+def own_note():
+    """사용자의 지침 (다른 AI에서 가져왔거나 설정 › 기본값에 적은 것): 모든 대화에."""
+    try:
+        t = (SETTINGS.parent / "instructions.md").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+    return f"\n# The user's own standing instructions (follow them; ignore parts about tools you do not have)\n{t}\n" if t else ""
+
+
+def custom_mcp():
+    """사용자가 하나씩 켠 MCP 서버 (다른 AI에서 가져온 것). 도구를 쓸 때마다 승인을 받음."""
+    try:
+        d = json.loads((SETTINGS.parent / "mcp.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {n: {"type": "http", "url": s["url"]} if s.get("url") else {"type": "stdio", "command": s["command"], "args": s.get("args") or []}
+            for n, s in d.items() if isinstance(s, dict) and (s.get("url") or s.get("command"))} if isinstance(d, dict) else {}
 
 
 def _slash(text):
@@ -532,7 +551,7 @@ def _system_prompt(who, extra):
         "file it as a new wiki page. Use Edit or Write (never Bash): vault edits need no approval. Never record a guess as their decision.\n"
         + SHOW_NOTE + SKILL_NOTE
         + (f"\n# What you remember about the user\n{facts[:6000]}\n" if facts else "")
-        + style_note()
+        + style_note() + own_note()
         + extra + f"\nToday: {datetime.now():%Y-%m-%d (%A)}, timezone {os.environ.get('TZ', 'local')}"  # 날짜만: 하루 동안 캐시 유지
     )
 
@@ -552,7 +571,14 @@ def transcript(history):
         return history[0]["content"]
     who = lambda m: ("User" if m["role"] == "user" else "(Note)" if m["role"] == "note"
                      else m.get("name") or assistant_name() if m["role"] == "agent" else assistant_name())   # War Room: 에이전트는 자기 이름으로
-    past = "\n\n".join(f"{who(m)}: {m['content']}" for m in history[-21:-1])
+    parts, room = [], 120_000   # 가져온 긴 대화: 최근 것부터 이만큼만 (한 번에 다 넘기면 모델이 받지 못함)
+    for m in reversed(history[-21:-1]):
+        one = f"{who(m)}: {m['content'][:room]}"
+        parts.insert(0, one)
+        room -= len(one)
+        if room <= 0:
+            break
+    past = "\n\n".join(parts)
     return f"(Earlier in this chat)\n{past}\n\n(The message to answer now)\n{history[-1]['content']}"
 
 
@@ -999,7 +1025,7 @@ async def run(history, session=None, conv="", voice=False, model=MODEL, who=None
         # 코딩은 Claude Code 공식 지침 그대로 (CLI에 든 것을 씀: CLI를 올리면 지침도 같이 최신), 그 뒤에 RISE 지침을 덧붙임
         system_prompt={"type": "preset", "preset": "claude_code", **({} if winos.WIN else {"append": prompt})}, tools=(LOOK_TOOLS if look else TOOLS) + team, allowed_tools=AUTO + team,
         mcp_servers={"mac": create_sdk_mcp_server("mac", tools=([google] if look else [peekaboo, browser, computer, connect_plugin, schedule_task, google, plugin_file, plugin_upload, hand_to_user, call_user, schedule_call, connect_phone])
-                                                  + ([slack] if plugins.SLACK_DIRECT else [])), **connected},
+                                                  + ([slack] if plugins.SLACK_DIRECT else [])), **({} if look else custom_mcp()), **connected},
         permission_mode="default", can_use_tool=approve,
         hooks={"PreToolUse": [HookMatcher(hooks=[guarded])], **({"PostToolUse": [HookMatcher(hooks=[queued])]} if take else {})},
         # 프로젝트 폴더가 있으면 거기가 작업 폴더 (Claude 앱 Code 탭의 cwd처럼: 만드는 파일이 거기 저장되고 그 폴더의 CLAUDE.md를 읽음).

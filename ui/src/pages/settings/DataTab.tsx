@@ -14,6 +14,7 @@ import { newChatId } from '../../state/chats';
 import { refreshChats, useChats } from '../../state/resources';
 import { Card, Row, RowButton, SettingsTitle, errText } from './shared';
 import { openObsidian } from './obsidian';
+import { ImportCard } from '../import/ImportCard';
 
 // The vault path as this computer shows it: ~ for the home folder (classic L1510).
 function vaultLabel(info: { vault?: string; vaultHost?: string; hostHome?: string }): string {
@@ -175,6 +176,7 @@ export function DataTab() {
       <h3 style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-secondary)', margin: '4px 0 8px' }}>{t('저장 위치')}</h3>
       <Storage />
       <div style={{ height: 16 }} />
+      <ImportCard />
       <Card>
         <Row label="기억 저장 위치" small={vault || undefined}>
           <RowButton variant="secondary" label={t('Obsidian에서 열기')} onClick={() => void openObsidian()} />

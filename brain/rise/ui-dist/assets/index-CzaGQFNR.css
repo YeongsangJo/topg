@@ -1391,12 +1391,20 @@
     user-select: text;
   }
 
+  .x19693qn {
+    vertical-align: -1px;
+  }
+
   .x16dsc37 {
     vertical-align: top;
   }
 
   .xlshs6z {
     visibility: hidden;
+  }
+
+  .xeaf4i8 {
+    white-space: normal;
   }
 
   .xuxw1ft {
@@ -2001,6 +2009,10 @@
     margin-right: 0;
   }
 
+  .x15ku74s {
+    margin-right: 6px;
+  }
+
   .x1db2dqx {
     margin-right: 8px;
   }
@@ -2077,6 +2089,10 @@
     max-height: 200px;
   }
 
+  .x1983irj {
+    max-height: 220px;
+  }
+
   .x1xiyphd {
     max-height: 240px;
   }
@@ -2107,6 +2123,10 @@
 
   .x1vlfh14 {
     max-height: min(372px, 52vh);
+  }
+
+  .x16rrxnk {
+    max-height: min(52vh, 520px);
   }
 
   .x193iq5w {
@@ -2199,6 +2219,10 @@
 
   .xznra1h {
     min-width: 110px;
+  }
+
+  .x5w4yej {
+    min-width: 160px;
   }
 
   .x1qx9l9d {

@@ -9,7 +9,7 @@ import { chats, chatOf, pendingApprovals, renameChat, deleteChat, newChatId } fr
 import { navigate, routes } from '../state/route';
 import { ui, toggleSide, closeSideIfNarrow, NARROW_MAX } from '../state/ui';
 import { startWarRoom, startCouncil, startCoding } from '../chat/WarRoom';
-import { t } from '../i18n';
+import { pick as say, t } from '../i18n';
 import { Icon } from '../components/Icon';
 import { Button } from '@astryxdesign/core/Button';
 import { IconButton } from '@astryxdesign/core/IconButton';
@@ -209,6 +209,8 @@ const styles = stylex.create({
     fontSize: 14,
     textAlign: 'left',
   },
+  groupIcon: { display: 'inline-flex', verticalAlign: '-1px', marginRight: 6 },
+  moreRows: { width: '100%', height: 32, borderRadius: 3 },
   itemText: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   more: { width: 26, height: 26, flex: 'none' },
   // Classic li input.rename. The row supplies the padding (inputs are zeroed by the reset layer too).
@@ -421,7 +423,7 @@ export function Sidebar() {
 
         <div {...stylex.props(styles.list)}>
           {groups.map(g => (
-            <GroupBlock key={g.key} group={g} folded={folded.includes(g.key)} current={current} route={route} onPick={pick} />
+            <GroupBlock key={g.key} group={g} folded={folded.includes(g.key) !== !!g.origin} current={current} route={route} onPick={pick} />
           ))}
         </div>
 
@@ -446,6 +448,7 @@ export function Sidebar() {
 function GroupBlock({
   group, folded, current, route, onPick,
 }: { group: SideGroup; folded: boolean; current: string; route: string; onPick: (id: string) => void }) {
+  const [shown, setShown] = useState(10);   // imported folders hold hundreds of chats: ten, then thirty more at a time
   return (
     <Collapsible
       isOpen={!folded}
@@ -454,13 +457,18 @@ function GroupBlock({
       className="rise-fold-group"
       trigger={(
         <span {...stylex.props(styles.groupTrigger, styles.latin, LANG === 'en' && styles.groupEn)}>
+          {group.origin && <span {...stylex.props(styles.groupIcon)}><Icon name={group.origin === 'codex' ? 'openai' : group.origin} size={12} /></span>}
           {group.fixed ? t(group.label) : group.label}
+          {group.origin && ` ${group.items.length}`}
         </span>
       )}
     >
-      {group.items.map(it => (
+      {!(group.origin && folded) && group.items.slice(0, group.origin ? shown : undefined).map(it => (
         <ChatRow key={it.id} item={it} on={it.id === current && route === `c/${it.id}`} onPick={onPick} />
       ))}
+      {group.origin && !folded && group.items.length > shown && (
+        <Button label={say('더 보기', 'Show more')} variant="ghost" size="sm" xstyle={styles.moreRows} onClick={() => setShown(shown + 30)} />
+      )}
     </Collapsible>
   );
 }

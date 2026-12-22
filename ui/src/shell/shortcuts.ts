@@ -28,7 +28,7 @@ function newChat(): void {
 // Previous or next chat in the order the sidebar shows (classic stepChat L2496-2499 clicks the list rows).
 function stepChat(delta: 1 | -1): void {
   const s = chats.get();
-  const ids = sidebarGroups(s.list, s.current, s.cache[s.current]?.messages[0]).flatMap(g => g.items.map(it => it.id));
+  const ids = sidebarGroups(s.list, s.current, s.cache[s.current]?.messages[0]).filter(g => !g.origin).flatMap(g => g.items.map(it => it.id));
   if (!ids.length) return;
   const i = ids.indexOf(s.current);
   const next = ids[Math.max(0, Math.min(ids.length - 1, i < 0 ? 0 : i + delta))];

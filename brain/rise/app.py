@@ -15,6 +15,7 @@ from rise import agent, chats, clis, council, memory, phone, plugins, macvm, pro
 
 if not winos.WIN:
     import fcntl, pty, termios
+from rise import importer
 from rise import tasks as sched   # 예약된 작업
 
 
@@ -381,6 +382,69 @@ async def council_wrap(cid: str):
     if not council.wrap_up(chat_or_404(cid)):
         raise HTTPException(409, "아직 끝난 답이 없음")
     return {"ok": True}
+
+
+# ---------- 다른 AI에서 가져오기 (importer.py): Claude Code · Codex · Gemini CLI의 대화와 설정 ----------
+def import_state():
+    own = importer.untouched()
+    return {"available": agent.NATIVE, **{"phase": "idle", **importer.STATE}, "imported": len(own), "mcpOn": sorted(importer.custom_mcp()),
+            "own": importer.instructions()}
+
+
+def rise_screen(req):
+    if req.headers.get("x-rise") != "1":   # 이 컴퓨터의 다른 프로그램 기록: RISE 화면에서만
+        raise HTTPException(403, f"{plugins.BRAND} 화면에서만 볼 수 있음")
+
+
+@app.get("/api/import")
+def import_get(req: Request):
+    rise_screen(req)
+    return import_state()
+
+
+@app.post("/api/import/{what}")
+async def import_do(what: str, req: Request):
+    """scan 찾기 · run 고른 것 가져오기 · undo 가져온 뒤 이어 쓰지 않은 대화를 아카이브로 · reset 결과 닫기.
+    찾기와 가져오기는 뒤에서 돌고, 화면은 GET /api/import 로 진행을 봄."""
+    rise_screen(req)
+    need_json(req)
+    body = await req.json()
+    if not agent.NATIVE or importer.busy():
+        raise HTTPException(409, "지금은 할 수 없음")
+    if what == "scan":
+        importer.STATE.update(phase="scan", done=0, total=0)
+        asyncio.get_running_loop().run_in_executor(None, importer.scan)
+    elif what == "run":
+        if importer.STATE.get("phase") != "ready":
+            raise HTTPException(409, "먼저 찾아야 함")
+        importer.STATE.update(phase="import", done=0, total=len(body.get("chats") or []))
+        asyncio.get_running_loop().run_in_executor(None, importer.run, body)
+    elif what == "undo":
+        for c in importer.untouched():
+            chats.remove(c, tab=False)
+        chats.notify("chats")
+    elif what == "reset":
+        importer.STATE.clear()
+        importer.STATE.update(phase="idle")
+    else:
+        raise HTTPException(404)
+    return import_state()
+
+
+@app.put("/api/instructions")
+async def instructions_set(req: Request):
+    """모든 대화에 적용할 사용자의 지침. 빈 글이면 없앰."""
+    rise_screen(req)
+    need_json(req)
+    importer.save_instructions(str((await req.json()).get("text") or ""))
+    return import_state()
+
+
+@app.delete("/api/import/mcp/{name}")
+def import_mcp_remove(name: str, req: Request):
+    rise_screen(req)
+    agent.write_json(importer.MCP, {k: v for k, v in importer.custom_mcp().items() if k != name})
+    return import_state()
 
 
 PHOTO = chats.DATA.parent / "profile.jpg"  # 사용자 프로필 사진 (화면에서 정사각형 JPEG로 줄여서 올림)
@@ -1970,6 +2034,43 @@ async def chat_events(cid: str, frm: int = Query(0, alias="from"), mac: int = 0)
             c.subs.discard(sub)
 
     return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+
+@app.websocket("/api/chats/{cid}/ws")
+async def chat_events_ws(ws: WebSocket, cid: str, frm: int = Query(0, alias="from"), mac: int = 0):
+    """위 events와 같은 진행을 WebSocket으로. 브라우저는 한 서버에 보통 연결을 6개까지만 열어서, 대화를 여럿 함께 돌리면 진행 연결이
+    자리를 다 차지해 보내기·멈추기가 막혔음. WebSocket은 그 6개에 들지 않음."""
+    o = ws.headers.get("origin")
+    try:
+        c = chats.get(cid)
+    except KeyError:
+        c = None
+    if not c or (o and urlparse(o).netloc != ws.headers.get("host", "")):   # 다른 사이트가 여는 것은 거절
+        return await ws.close(1008)
+    await ws.accept()
+    sub, backlog, running = chats.Sub(bool(mac)), c.events[max(frm, 0):], c.running
+    c.attach(sub)   # 등록과 지난 진행 복사 사이에 await가 없어서 빠지거나 겹치는 진행이 없음
+    gone = asyncio.create_task(ws.receive())   # 화면은 아무것도 보내지 않음: 무엇이든 오면 닫힌 것
+    try:
+        for e in backlog:
+            await ws.send_text(json.dumps(e, ensure_ascii=False))
+        while running and not gone.done():
+            nxt = asyncio.create_task(sub.q.get())
+            await asyncio.wait({nxt, gone}, return_when=asyncio.FIRST_COMPLETED)
+            if not nxt.done():
+                nxt.cancel()
+                break
+            e = nxt.result()
+            await ws.send_text(json.dumps(e, ensure_ascii=False))
+            if e["type"] == "done":
+                break
+        if not gone.done():
+            await ws.close()
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        gone.cancel()
+        c.subs.discard(sub)
 
 
 @app.post("/api/approve")

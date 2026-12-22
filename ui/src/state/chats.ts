@@ -29,6 +29,7 @@ export interface ChatState {
   projectName?: string;
   loaded: boolean;       // detail fetched at least once
   queue?: QueueItem[];   // follow-ups waiting for this turn to end (Codex queue), sent one per turn by the brain
+  origin?: ChatDetail['origin'];   // imported from another AI
   queuePaused?: boolean; // stopped while messages were queued: they wait for Resume
 }
 
@@ -117,7 +118,7 @@ async function syncRunning(id: string): Promise<void> {
 }
 
 function detailFields(d: ChatDetail): Partial<ChatState> {
-  return { messages: d.messages, kind: d.kind, agents: d.agents, full: d.full, model: d.model, effort: d.effort, project: d.project ?? '', projectName: d.projectName ?? '',
+  return { messages: d.messages, kind: d.kind, agents: d.agents, full: d.full, model: d.model, effort: d.effort, project: d.project ?? '', projectName: d.projectName ?? '', origin: d.origin,
            queue: d.queue ?? [], queuePaused: !!d.queuePaused };
 }
 

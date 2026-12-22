@@ -23,6 +23,7 @@ import { retryInterrupted } from './actions';
 import { ThinkFold } from './Thinking';
 import { loadTagSources } from './userText';
 import { useFitOneLine } from '../lib/fitText';
+import { SOURCE } from '../pages/import/ImportPanel';
 
 const s = stylex.create({
   root: { position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' },
@@ -187,6 +188,12 @@ export function ChatView() {
               <div role="heading" aria-level={1} ref={titleRef} {...stylex.props(s.title, LANG === 'en' && s.titleEn, /[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(heading) && s.titleKo)}>{heading}</div>
               {c.kind === 'war' && <WarRoomSub name={assistant} />}
             </div>
+          )}
+          {c.origin && (
+            <NoteLine>
+              {pickf('{app}에서 가져온 대화', 'Imported from {app}', { app: SOURCE[c.origin.from]?.name ?? c.origin.from })}
+              {c.origin.cwd ? ` · ${c.origin.cwd.split(/[\\/]/).pop()}` : ''}
+            </NoteLine>
           )}
           {c.messages.map((m, i) => (
             <Message

@@ -66,6 +66,25 @@ export const addFact = (page: string, text: string) => api.post<{ pages: MemoryP
 export const editFact = (page: string, old: string, text: string) => api.patch<{ pages: MemoryPage[] }>('/api/memory/fact', { page, old, text });
 export const deleteFact = (page: string, old: string) => api.post<{ pages: MemoryPage[] }>('/api/memory/fact/delete', { page, old });
 
+// ---- import from other AIs (importer.py) ----
+export interface ImportItem { id: string; from: string; name?: string; text?: string; n?: number; key?: boolean; state?: 'new' | 'have' | 'more' }
+export interface ImportState {
+  available: boolean;
+  phase: 'idle' | 'scan' | 'ready' | 'import' | 'done' | 'error';
+  imported: number;       // imported chats not continued here
+  mcpOn: string[];
+  own: string;            // the standing instructions in use
+  done?: number; total?: number; bad?: number; error?: string;
+  chats?: { id: string; from: string; title: string; n: number; at: number; auto: boolean; cwd: string; state: 'new' | 'have' | 'more' }[];
+  instructions?: ImportItem[]; skills?: ImportItem[]; projects?: ImportItem[]; mcp?: ImportItem[];
+  models?: { id: string; from: string; model: string; effort: string }[];
+  result?: { added: number; updated: number; have: number; failed: number; settings: number; missed: string[] };
+}
+export const getImport = () => api.get<ImportState>('/api/import', { rise: true });
+export const runImport = (what: 'scan' | 'run' | 'undo' | 'reset', body: Record<string, unknown> = {}) => api.post<ImportState>(`/api/import/${what}`, body, { rise: true });
+export const removeImportedMcp = (name: string) => api.del<ImportState>(`/api/import/mcp/${encodeURIComponent(name)}`, { rise: true });
+export const saveInstructions = (text: string) => api.put<ImportState>('/api/instructions', { text }, { rise: true });
+
 // ---- phone ----
 export const getPhone = (check = false) => api.get<Record<string, unknown>>(`/api/phone${qs({ check: check ? 1 : undefined })}`);
 export const setPhone = (body: Record<string, unknown>) => api.post<Record<string, unknown>>('/api/phone', body);

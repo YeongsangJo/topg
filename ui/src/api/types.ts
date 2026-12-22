@@ -13,6 +13,7 @@ export interface ChatListItem {
   project?: string;      // project id ('' = none)
   projectName?: string;
   pinned?: boolean;      // pinned to the top of the sidebar (Codex "Pin chat")
+  origin?: string;       // imported from claude | codex | gemini and not continued here yet (importer.py)
 }
 
 export interface ToolCall {
@@ -90,6 +91,7 @@ export interface ChatDetail {
   project?: string;      // project id ('' = none)
   projectName?: string;
   queue?: QueueItem[];   // follow-ups waiting for the running turn to end (Codex "Queue"); sent one per turn
+  origin?: { from: string; at: number; n: number; cwd?: string };   // imported chat: where from, when, its messages then
   queuePaused?: boolean; // the user stopped the turn: the queue waits for Resume
 }
 

@@ -20,7 +20,8 @@ import { useBrains, refreshBrains, usePlugins, refreshAfterLogin, recheckGemini 
 import { settings } from '../../state/settings';
 import { profilePhotoUrl, getInfo } from '../../api/endpoints';
 import { useShellEvent } from '../../bridge/useShellEvent';
-import { LANG, t } from '../../i18n';
+import { LANG, pick, t } from '../../i18n';
+import { ImportPanel } from '../import/ImportPanel';
 import { BRAND, LANGS, LANG_NAMES, isLang } from '../../config';
 import { Selector } from '@astryxdesign/core/Selector';
 
@@ -63,6 +64,14 @@ export function StepBody({ st }: { st: ObState }) {
       return <Photo st={st} nav={nav} />;
     case 'agent':
       return <Agent st={st} nav={nav} />;
+    case 'import':
+      return (
+        <>
+          <ObTitle>{pick('쓰던 대화를 가져오세요.', 'Bring your chats along.')}</ObTitle>
+          <div {...stylex.props(s.field)}><ImportPanel preview={st.preview} /></div>
+          {nav({ next: t('다음') })}
+        </>
+      );
     case 'tools':
       return <Tools nav={nav} />;
     case 'obsidian':

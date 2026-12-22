@@ -7,7 +7,7 @@ import type { Settings } from '../../api/types';
 import { isNativeApp, isWinApp, BRAND } from '../../config';
 import { nativePlace } from '../../bridge/native';
 
-export type ObStep = 'welcome' | 'place' | 'subs' | 'main' | 'login' | 'me' | 'photo' | 'agent' | 'tools' | 'obsidian' | 'phone' | 'mac' | 'done';
+export type ObStep = 'welcome' | 'place' | 'subs' | 'main' | 'login' | 'me' | 'photo' | 'agent' | 'import' | 'tools' | 'obsidian' | 'phone' | 'mac' | 'done';
 
 export interface ObMe {
   realname: string;
@@ -68,7 +68,7 @@ export function obSteps(s: ObState): ObStep[] {
     ...(s.place || s.step === 'place' ? ['place' as const] : []),
     'subs',
     ...(s.subs.length > 1 ? ['main' as const] : []),
-    'login', 'me', 'photo', 'agent', 'tools', 'obsidian', 'phone',
+    'login', 'me', 'photo', 'agent', 'import', 'tools', 'obsidian', 'phone',
     ...(hasMacStep ? ['mac' as const] : []),
     'done',
   ];

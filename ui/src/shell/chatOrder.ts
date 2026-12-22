@@ -11,7 +11,10 @@ export interface SideGroup {
   label: string;
   fixed: boolean;   // a fixed group's label goes through t()
   items: ChatListItem[];
+  origin?: string;  // chats imported from another AI (claude | codex | gemini): a folder that starts closed
 }
+
+const ORIGINS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI' };
 
 export function sidebarGroups(
   list: ChatListItem[],
@@ -30,8 +33,10 @@ export function sidebarGroups(
   const head: Record<string, ChatListItem[]> = { 'War Rooms': [], Council: [], Coding: [] };
   const tail: Record<string, ChatListItem[]> = { Today: [], Past: [] };
   const projects = new Map<string, SideGroup>();
+  const from: Record<string, ChatListItem[]> = { claude: [], codex: [], gemini: [] };
   for (const it of rows) {
-    if (it.project) {
+    if (it.origin && from[it.origin]) from[it.origin].push(it);   // until it is continued here
+    else if (it.project) {
       const k = `p:${it.project}`;
       if (!projects.has(k)) projects.set(k, { key: k, label: it.projectName || it.project, fixed: false, items: [] });
       projects.get(k)!.items.push(it);
@@ -46,6 +51,7 @@ export function sidebarGroups(
   // Pinned chats (Codex "Pin chat") sit above everything, taken out of their usual group.
   const pinned = rows.filter(r => r.pinned);
   const strip = (g: SideGroup): SideGroup => ({ ...g, items: g.items.filter(r => !r.pinned) });
-  const rest = [...fixed(head), ...projects.values(), ...fixed(tail)].map(strip).filter(g => g.items.length > 0);
+  const imported = Object.keys(from).map((k): SideGroup => ({ key: `from:${k}`, label: ORIGINS[k], fixed: false, items: from[k], origin: k }));
+  const rest = [...fixed(head), ...projects.values(), ...fixed(tail), ...imported].map(strip).filter(g => g.items.length > 0);
   return [...(pinned.length ? [{ key: 'Pinned', label: 'Pinned', fixed: true, items: pinned }] : []), ...rest];
 }
