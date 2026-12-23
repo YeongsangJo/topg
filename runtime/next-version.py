@@ -1,4 +1,4 @@
-"""이번에 낼 판의 번호를 정해 세 파일에 적음 (GitHub이 푸시마다 부름): python3 runtime/next-version.py <공개된 최신 판>
+"""이번에 낼 판의 번호를 정해 세 파일에 적음 (release.sh가 부름): python3 runtime/next-version.py <공개된 최신 판>
 파일에 적힌 번호가 공개된 것보다 높으면 그대로, 아니면 공개된 판의 마지막 숫자 + 1. 정한 번호를 출력."""
 import re, sys
 from pathlib import Path

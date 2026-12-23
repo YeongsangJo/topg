@@ -1,0 +1,39 @@
+# 새 판의 Windows 설치 시험과 공개. runtime/release.sh 가 초안을 올린 뒤 부름 (푸시로는 돌지 않음).
+# 일반 계정으로 설치해 보고 모두 통과하면 그 초안을 공개함. 하나라도 떨어지면 초안으로 남고, 사람들은 지금 최신 판을 계속 받음.
+name: Windows test and publish
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: "The draft release to test, such as v1.0.12", required: true }
+permissions:
+  contents: write   # 초안을 보고 공개하는 데 필요
+env:
+  TAG: ${{ inputs.tag }}
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - shell: powershell
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern TOP-G-Windows.zip --dir zip; exit $LASTEXITCODE
+      - shell: powershell
+        run: |
+          & "$env:SystemRoot\System32\tar.exe" -xf zip\TOP-G-Windows.zip -C zip
+          powershell -NoProfile -ExecutionPolicy Bypass -File runtime\tests\smoke-win.ps1 "$PWD\zip\TOP G-Windows"
+          exit $LASTEXITCODE
+      - run: python runtime/tests/features_win.py "zip/TOP G-Windows"
+        env: { PYTHONUTF8: "1" }
+      - name: Install with the one line as an ordinary user (not an administrator)
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File runtime\tests\install-user-win.ps1 zip\TOP-G-Windows.zip
+  publish:
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+    steps:
+      - run: |
+          gh release edit "$TAG" --draft=false --latest
+          gh release view "$TAG" --json isDraft,assets -q '.isDraft,(.assets[]|.name+" "+.digest)'

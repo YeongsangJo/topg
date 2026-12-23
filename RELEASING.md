@@ -43,12 +43,13 @@ curl -fsSL https://raw.githubusercontent.com/이름/topg/main/install/install.sh
 설치 → 첫 안내 → Google·Slack 연결 준비 화면까지 확인.
 
 ## 다음 판을 낼 때
-`main`에 푸시하면 끝난다 (2026-12-22부터). GitHub이 시험을 돌리고, Mac·Windows 설치 파일을 만들고, Windows에서 실제로 켜 본 뒤
-Releases의 최신 판으로 올린다 (`.github/workflows/no-docker.yml`). 하나라도 떨어지면 올리지 않는다.
+`main`에 푸시한 뒤 이 Mac에서 `./runtime/release.sh` 한 줄 (2026-12-23부터. GitHub의 Mac을 빌리면 한 시간씩 줄을 서서 되돌림).
+깨끗한 사본에서 시험하고, Mac·Windows 설치 파일을 만들어 초안으로 올린다. 공개는 끝에 나오는 한 줄로 한다. GitHub의 Windows에서
+일반 계정으로 먼저 설치해 보려면 `.github/workflows/windows.yml`을 부른다 (부를 때만 돌고, 통과하면 공개한다).
 - **번호:** 공개된 판의 마지막 숫자 + 1 (`runtime/next-version.py`). 1.1.0처럼 크게 올리려면 세 파일의 번호를 직접 고쳐 푸시한다.
-- **설명글:** 지난 판 뒤의 커밋 글이 그대로 들어가므로, 커밋은 사용자가 읽을 영어로 쓴다.
-- 설명서(README 등)만 고친 푸시는 새 판을 만들지 않는다.
-- 빌릴 Mac이 없어 시작도 못 한 빌드는 `retry.yml`이 다시 돌린다.
+- **설명글:** 지난 판 뒤의 커밋 글이 그대로 들어가므로, 커밋은 사용자가 읽을 영어로 쓴다. 사용자와 상관없는 커밋은 `Internal:`로 시작한다 (빠짐).
+- 설명서(README 등)만 고친 때는 푸시만 하면 된다.
+- 개인정보 검사 단어 `.private-words`가 이 폴더에 있어야 한다 (git에는 안 올라감).
 
 ## 화면 고치기
 화면 원본은 `ui/src` (React). 고친 뒤:
