@@ -69,6 +69,10 @@ jobs:
           & "$env:SystemRoot\System32\tar.exe" -xf zip\TOP-G-Windows.zip -C zip
           powershell -NoProfile -ExecutionPolicy Bypass -File runtime\tests\smoke-win.ps1 "$PWD\zip\TOP G-Windows"
           exit $LASTEXITCODE
+      - run: python runtime/tests/features_win.py "zip/TOP G-Windows"
+        env: { PYTHONUTF8: "1" }
+      - name: Install with the one line as an ordinary user (not an administrator)
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File runtime\tests\install-user-win.ps1 zip\TOP-G-Windows.zip
   release:
     needs: [build, windows]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

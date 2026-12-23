@@ -6,18 +6,43 @@ Gemini), keeps its memory as plain Markdown on your disk, and works with your ap
 ![TOP G: Claude, ChatGPT and Gemini argue in the War Room and give one answer](docs/screenshot.png)
 
 - **Your subscriptions, your logins.** TOP G calls the official Claude Code, Codex and Antigravity programs; you sign in
-  to each one yourself. Nothing is sent to a TOP G server (there is none).
+  to each one yourself. Nothing is sent to a TOP G server (there is none). New models show up in the menus by themselves.
 - **Memory you can read.** Chats and the assistant's wiki live in an Obsidian vault on your computer.
-- **War Room.** Put several models in one room and let them argue a goal out, or work alone with your assistant.
-- **Plugins.** Google, Slack, Notion, GitHub, X, Reddit, LinkedIn, Instagram, Facebook, Home Assistant and more.
-- **Voice and phone.** Talk with a hotkey; let the assistant call your phone.
-- **Seven languages.** English, 한국어, Español, Português, 日本語, 中文, Italiano.
+
+## Four ways to work
+
+**War Room** (above). Put several models in one room. They answer each other until the goal is met, and TOP G gives you one
+answer.
+
+**Council.** Ask up to eight models the same question at once. None of them sees the others' answers. TOP G then writes one
+summary: what they agree on, where they differ, and what only one of them noticed.
+
+![Council: Claude, ChatGPT and Gemini answer side by side, with one summary below](docs/council.png)
+
+**Coding.** Choose a folder and say what to build. You pick who leads, who writes the code, who reviews it and who runs the
+checks; they go around again until the work passes or your round limit is reached. You see every changed line, and can undo
+one file or everything, commit and push.
+
+![Coding: the lead, code, review and verify steps on the left, the changed files on the right](docs/coding.png)
+
+**Chat.** Your own assistant, with your memory, files and apps.
 
 <p>
   <img src="docs/home.png" width="32%" alt="Home screen">
   <img src="docs/chat.png" width="32%" alt="A chat that plans the week from Google Calendar">
   <img src="docs/plugins.png" width="32%" alt="Plugins">
 </p>
+
+## Also inside
+
+- **Plugins.** Google, Slack, Notion, GitHub, X, Reddit, LinkedIn, Instagram, Facebook, Home Assistant and more.
+- **Voice.** Hold or press a hotkey and talk. It hears which language you speak, and the recording is turned into text on your
+  own computer. The first time, it downloads the speech model (about 600 MB).
+- **Phone.** Let the assistant call you.
+- **Scheduled tasks.** Hourly, daily, on weekdays or weekly.
+- **Bring your chats.** Import chats, instructions and skills from Claude Code, Codex, Gemini CLI and Antigravity. The originals
+  are only read, never changed.
+- **Seven languages.** English, 한국어, Español, Português, 日本語, 中文, Italiano.
 
 ## Install
 
@@ -41,8 +66,11 @@ irm https://raw.githubusercontent.com/YeongsangJo/topg/main/install/install.ps1 
 ```
 
 No Docker, no WSL and no restart: everything it needs is inside the app, the same as on the Mac, and it opens by itself.
-Windows may ask for permission once for the Microsoft Visual C++ runtime; only voice typing needs it. Or download `TOP-G-Windows.zip` from
-[Releases](https://github.com/YeongsangJo/topg/releases/latest), unzip it, and double-click `TOP G Setup.bat`.
+You do not need to be an administrator. Windows may ask for permission once for the Microsoft Visual C++ runtime; only voice
+typing needs it. Or download `TOP-G-Windows.zip` from [Releases](https://github.com/YeongsangJo/topg/releases/latest),
+unzip it, and double-click `TOP G Setup.bat`.
+
+**Updating.** Settings › About › Update, or run the install line again. Your chats, memory and sign-ins stay.
 
 ## Connecting Google and Slack
 

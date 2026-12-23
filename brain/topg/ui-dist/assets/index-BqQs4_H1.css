@@ -625,20 +625,12 @@
     align-self: flex-start;
   }
 
-  .xemfg65 {
-    animation-duration: .8s;
-  }
-
   .x18hd8ej {
     animation-duration: 1.6s;
   }
 
   .xa4qsjk {
     animation-iteration-count: infinite;
-  }
-
-  .x1aerksh {
-    animation-name: x1wc8ddo-B;
   }
 
   .xkbuz4a {
@@ -2899,16 +2891,6 @@
 
   to {
     background-position: -100% 0;
-  }
-}
-
-@keyframes x1wc8ddo-B {
-  from {
-    transform: rotate(0);
-  }
-
-  to {
-    transform: rotate(360deg);
   }
 }
 

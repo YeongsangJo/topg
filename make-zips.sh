@@ -20,6 +20,9 @@ wa="$stage/win/TOP G/windows-app"
 mkdir -p "$wa/program" && grep -E '^(brain/(topg/|pyproject)|skills/|LICENSE$|THIRD_PARTY_NOTICES\.md$)' dist/files.txt | rsync -a --files-from=- ./ "$wa/program/"
 rsync -a dist/runtime-win-x64/ "$wa/runtime/"
 git rev-parse --short HEAD > "$wa/program/VERSION"
+# 바로가기 파일(symlink)은 진짜 파일로: Windows의 일반 계정은 symlink를 만들 권한이 없어 압축 풀기가 실패하고 설치가 안 됨
+find "$stage/win" -type l | while IFS= read -r l; do cp -RL "$l" "$l.real" && rm "$l" && mv "$l.real" "$l"; done
+if find "$stage/win" -type l | grep .; then echo "❌ Windows 앱에 symlink가 남아 있어요 (위 파일). zip을 만들지 않았어요."; exit 1; fi
 if [ -z "${WIN_ONLY:-}" ]; then   # WIN_ONLY=1: Windows zip만 (자동 점검용)
 # Mac 앱: Docker 없는 판. 실행 환경(Python·세 회사 프로그램·Node)을 앱 안에 넣음 (없으면 먼저 만듦: 1분쯤, 약 1GB 내려받음)
 [ -x dist/runtime-mac-arm64/bin/brain ] || ./runtime/build-mac.sh arm64

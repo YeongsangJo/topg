@@ -79,7 +79,7 @@ put(".claude/RTK.md", "펼친 글")
 put(".codex/AGENTS.md", "코덱스 규칙")
 put(".claude/settings.json", {"model": "opus[1m]", "effortLevel": "high", "hooks": {"x": 1}, "permissions": {"allow": ["*"]}, "env": {"API_KEY": "sk-SECRET"}})
 put(".codex/config.toml", 'model = "gpt-9"', "[mcp_servers.plain]", 'command = "npx"', 'args = ["-y", "thing"]', "[mcp_servers.keyed]", 'command = "x"', "[mcp_servers.keyed.env]", 'TOKEN = "sk-SECRET"',
-    f'[projects."{T / "Desktop/app"}"]', 'trust_level = "trusted"', f'[projects."{T}"]', 'trust_level = "trusted"', '[projects."/etc"]', 'trust_level = "trusted"')
+    f"[projects.'{T / 'Desktop/app'}']", 'trust_level = "trusted"', f"[projects.'{T}']", 'trust_level = "trusted"', '[projects."/etc"]', 'trust_level = "trusted"')
 put(".claude.json", {"mcpServers": {"web": {"type": "http", "url": "https://example.com/mcp"}, "bad": {"url": "https://x.com/mcp?api_key=1"}, "notion": {"command": "x"}}, "oauthAccount": "SECRET"})
 put(".claude/skills/mine/SKILL.md", "---", "name: mine", "description: 내 스킬", "allowed-tools: Bash", "hooks:", "  PreToolUse:", "    - x", "license: MIT", "---", "본문 hooks: 그대로")
 put(".claude/skills/mine/.env", "KEY=1")

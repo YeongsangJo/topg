@@ -149,5 +149,5 @@ for name, f in list(globals().items()):
             async def go(c=x): chats.LOOP = asyncio.get_running_loop(); await c
             asyncio.run(go())
         print("ok", name)
-import shutil; shutil.rmtree(TMP)
+import shutil; shutil.rmtree(TMP, ignore_errors=True)   # Windows: git의 읽기 전용 파일은 바로 안 지워짐
 print("작업 폴더 점검 통과")

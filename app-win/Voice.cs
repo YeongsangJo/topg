@@ -199,8 +199,7 @@ namespace TopG
             if (proc != null && !proc.HasExited) return;
             var exe = Server;
             if (exe == null || !File.Exists(Model)) return;
-            // 받아쓰기 언어: 한국어 아니면 영어만. Windows가 한국어면 한국어 (자동 감지는 짧은 한국어를 일본어·중국어로 적었음. 한국어로 고정해도 영어 문장은 영어로 나옴), 아니면 영어
-            var args = $"-m \"{Model}\" --host 127.0.0.1 --port 8178 -l {(System.Globalization.CultureInfo.InstalledUICulture.TwoLetterISOLanguageName == "ko" || System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ko" ? "ko" : "en")} -sns -t {Math.Max(2, Math.Min(8, Environment.ProcessorCount))}"
+            var args = $"-m \"{Model}\" --host 127.0.0.1 --port 8178 -l auto -sns -t {Math.Max(2, Math.Min(8, Environment.ProcessorCount))}"   // 언어는 말을 듣고 스스로 앎
                 + (File.Exists(Vad) ? $" --vad -vm \"{Vad}\"" : "");
             uint old = SetErrorMode(0x0001 | 0x8000);  // 필요한 파일이 없을 때 Windows 오류 창 대신 조용히 끝나게 (자식에게 이어짐)
             try
@@ -384,31 +383,10 @@ namespace TopG
                 if (!fromApp) Status("받아쓰는 중…"); else hud.Hide();
             }
             Whisper.Start();
-            string text = null;
-            for (int attempt = 0; attempt < 90; attempt++)  // 엔진이 켜지는 중이면 0.5초마다 다시 (최대 45초: 모델을 읽는 데 걸림)
-            {
-                try
-                {
-                    using (var form = new MultipartFormDataContent())
-                    {
-                        form.Add(new StringContent("json"), "response_format");
-                        form.Add(new StringContent("0.0"), "temperature");
-                        var file = new ByteArrayContent(wav);
-                        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("audio/wav");
-                        form.Add(file, "file", "voice.wav");
-                        var res = await Whisper.Http.PostAsync("http://127.0.0.1:8178/inference", form);
-                        var body = await res.Content.ReadAsStringAsync();
-                        text = Json.Obj(body).Get("text", null);
-                        break;
-                    }
-                }
-                catch (HttpRequestException)  // 아직 켜지는 중 (연결 거부)
-                {
-                    if (!Whisper.Running && attempt > 4) break;
-                    await Task.Delay(500);
-                }
-                catch { break; }  // 시간 초과 등: 다시 보내지 않음
-            }
+            var heard = await Listen(wav, "auto");
+            string text = heard?.Get("text", null);
+            if (text != null && Again(heard.Get("language", ""), text, wav.Length / 32000.0) is string lang)
+                text = (await Listen(wav, lang))?.Get("text", null) ?? text;
             State("idle");
             if (text == null)
             {
@@ -416,11 +394,57 @@ namespace TopG
                 return;
             }
             // Whisper는 조각마다 줄을 바꿔 돌려줌. 조각은 단어 중간에서도 끊기므로 줄바꿈 없이 이어 붙임
-            text = Regex.Replace(text.Replace("\n", "").Replace("\r", ""), " {2,}", " ").Trim();
+            text = Regex.Replace(text.Replace("\n", "").Replace("\r", ""), " {2,}", " ");
+            text = Regex.Replace(text, @"(.{4,80}?)(?:\s*\1){4,}", "$1").Trim();   // 같은 말을 끝없이 되풀이해 적은 것은 한 번만
             if (text == "" || text.StartsWith("[") || text.StartsWith("(") || MadeUp(text)) { hud.Hide(); return; }
             var q = Json.Str(text);
             if (fromApp) js($"window.riseDictation && window.riseDictation({q}, {(sendAfter ? "true" : "false")})");  // 마이크 버튼: 입력창에 넣음 (Enter로 끝냈으면 바로 보냄)
             else { Status("“" + text + "”", 4); js($"window.riseVoice && window.riseVoice({q})"); }  // 단축키: 바로 묻고, 답을 소리로
+        }
+
+        /// 받아쓰기 한 번. 엔진이 켜지는 중이면 0.5초마다 다시 (최대 45초: 모델을 읽는 데 걸림). 못 하면 null
+        static async Task<Dictionary<string, object>> Listen(byte[] wav, string lang)
+        {
+            for (int attempt = 0; attempt < 90; attempt++)
+            {
+                try
+                {
+                    using (var form = new MultipartFormDataContent())
+                    {
+                        form.Add(new StringContent("verbose_json"), "response_format");
+                        form.Add(new StringContent("true"), "no_language_probabilities");
+                        form.Add(new StringContent("0.0"), "temperature");
+                        form.Add(new StringContent(lang), "language");
+                        var file = new ByteArrayContent(wav);
+                        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("audio/wav");
+                        form.Add(file, "file", "voice.wav");
+                        var res = await Whisper.Http.PostAsync("http://127.0.0.1:8178/inference", form);
+                        return Json.Obj(await res.Content.ReadAsStringAsync());
+                    }
+                }
+                catch (HttpRequestException)  // 아직 켜지는 중 (연결 거부)
+                {
+                    if (!Whisper.Running && attempt > 4) return null;
+                    await Task.Delay(500);
+                }
+                catch { return null; }  // 시간 초과 등: 다시 보내지 않음
+            }
+            return null;
+        }
+
+        /// 짧은 말은 엉뚱한 언어로 듣기도 함 ("아 네"를 일본어로). 짧은데 이 사람이 쓸 만한 언어(Windows · 키보드 · 화면 언어, 한국어, 영어)가
+        /// 아니면 Windows 언어로 한 번 더. 긴 말은 어느 언어든 맞게 들음
+        static string Again(string heard, string text, double seconds)
+        {
+            if (heard == "" || seconds >= 5 || !Regex.IsMatch(text, @"\p{L}")) return null;
+            try
+            {
+                var spoken = new List<string> { System.Globalization.CultureInfo.InstalledUICulture.TwoLetterISOLanguageName, System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName };
+                foreach (System.Windows.Forms.InputLanguage l in System.Windows.Forms.InputLanguage.InstalledInputLanguages) spoken.Add(l.Culture.TwoLetterISOLanguageName);
+                spoken.AddRange(new[] { Config.Get("screenLang", "en"), "ko", "en" });
+                return spoken.Any(l => new System.Globalization.CultureInfo(l).EnglishName.ToLowerInvariant() == heard) ? null : spoken[0];
+            }
+            catch (ArgumentException) { return null; }   // 모르는 언어 이름
         }
 
         static readonly HashSet<string> Invented = new HashSet<string> { "thank you", "thanks", "thank you for watching", "thanks for watching", "you", "bye",

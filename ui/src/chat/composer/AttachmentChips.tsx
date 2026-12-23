@@ -20,7 +20,7 @@ export function AttachmentList({ items }: { items: Attachment[] }) {
             <img src={i.preview} alt="" {...stylex.props(styles.thumbImg)} />
             {!i.path && (
               <span {...stylex.props(styles.cover)}>
-                <Spinner size="sm" shade="onMedia" aria-label={t('올리는 중…')} xstyle={styles.spin} />
+                <Spinner size="sm" shade="onMedia" aria-label={t('올리는 중…')} />
               </span>
             )}
             <IconButton label={t('빼기')} variant="ghost" size="sm" onClick={() => removeAttachment(i.key)} xstyle={styles.rm} icon={<span {...stylex.props(styles.inkOnAccent)}><Icon name="x" /></span>} />

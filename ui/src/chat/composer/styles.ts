@@ -1,7 +1,6 @@
 // Composer styles (StyleX). Colours are Astryx tokens or the local --rise-skill tokens only (theme/topgTheme.ts).
 import * as stylex from '@stylexjs/stylex';
 
-const rot = stylex.keyframes({ from: { transform: 'rotate(0deg)' }, to: { transform: 'rotate(360deg)' } });
 
 export const styles = stylex.create({
   // Docked at the bottom of the work card, also on an empty chat (Antigravity).
@@ -168,20 +167,6 @@ export const styles = stylex.create({
   fileMeta: { minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.35 },
   fileName: { fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   fileSub: { fontSize: 12, color: 'var(--color-text-secondary)' },
-  spin: {
-    width: 18,
-    height: 18,
-    borderRadius: '50%',
-    borderWidth: 2,
-    borderStyle: 'solid',
-    borderColor: 'var(--color-border)',
-    borderTopColor: 'var(--color-text-primary)',
-    animationName: rot,
-    animationDuration: '0.8s',
-    animationTimingFunction: 'linear',
-    animationIterationCount: 'infinite',
-    flex: 'none',
-  },
   waveBox: { flex: 1, minWidth: 0, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3, overflow: 'hidden' },
   bar: {
     width: 3,
@@ -191,7 +176,7 @@ export const styles = stylex.create({
     flex: 'none',
     transition: 'height 70ms linear',
   },
-  spinWrap: { display: 'flex', alignItems: 'center', alignSelf: 'center', marginInline: 12, flex: 'none' },
+  spinWrap: { alignSelf: 'center', marginInline: 12 },   // no display here: the spinner stacks its ring and arc in its own grid
   waitLabel: { fontSize: 14, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap', alignSelf: 'center', marginRight: 'auto' },
   // Slash and + menus, drawn above the box.
   slash: {

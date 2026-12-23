@@ -707,6 +707,7 @@ namespace TopG
 
         void ApplyLang(string v)
         {
+            Config.Set("screenLang", v);
             Config.Set("lang", v == "ko" ? "ko" : "en");   // 앱 메뉴는 한국어·영어만: 다른 언어는 영어로
             panel?.Relabel();
             BuildTrayMenu();

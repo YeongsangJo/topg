@@ -26,10 +26,18 @@
             try { Invoke-WebRequest $Url -OutFile $Zip -UseBasicParsing } catch { Write-Host "`nDownload failed. Check the internet connection and paste the line again." -ForegroundColor Yellow; return }
         }
         Write-Host 'Unpacking...'
-        $tar = Join-Path $env:SystemRoot 'System32\tar.exe'   # in Windows 10/11; far faster than Expand-Archive for many files
-        try { if (Test-Path $tar) { & $tar -xf $Zip -C $Tmp; if ($LASTEXITCODE -ne 0) { throw 'tar' } } else { Expand-Archive -LiteralPath $Zip -DestinationPath $Tmp -Force | Out-Null } } catch { Write-Host "`nThe download looks damaged. Please paste the line again." -ForegroundColor Yellow; return }
+        $tar = Join-Path $env:SystemRoot 'System32\tar.exe'   # in Windows 10/11; far faster than .NET for many files
+        $Out = Join-Path $Tmp 'a'; New-Item -ItemType Directory -Path $Out | Out-Null
+        $done = $false
+        if (Test-Path $tar) { & $tar -xf $Zip -C $Out; $done = $LASTEXITCODE -eq 0 }
+        if (-not $done) {   # tar stops at a file this account may not create (a link, without administrator rights): unpack once more with .NET
+            Write-Host 'Unpacking another way. This takes a few minutes...'
+            Remove-Item -LiteralPath $Out -Recurse -Force -ErrorAction SilentlyContinue
+            $Out = Join-Path $Tmp 'b'
+            try { Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory($Zip, $Out) } catch { Write-Host "`nCould not unpack the download: $($_.Exception.Message)`nPlease paste the line again." -ForegroundColor Yellow; return }
+        }
         Remove-Item -LiteralPath $Zip -Force
-        $Setup = Get-ChildItem -LiteralPath $Tmp -Recurse -Filter 'windows.ps1' -ErrorAction SilentlyContinue |
+        $Setup = Get-ChildItem -LiteralPath $Out -Recurse -Filter 'windows.ps1' -ErrorAction SilentlyContinue |
             Where-Object { $_.Directory.Name -eq 'install' -and $_.Directory.Parent.Name -eq 'TOP G' } | Select-Object -First 1
         if (-not $Setup) { Write-Host "`nThe download looks damaged. Please paste the line again." -ForegroundColor Yellow; return }
         # remove the 'downloaded from the internet' mark so setup does not warn on every file

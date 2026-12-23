@@ -12,20 +12,23 @@ os.environ.update(HOST_HOME=str(TMP), RISE_VAULT=str(TMP / "vault"), RISE_DATA=s
 (BIN / "codex").write_text(f"""#!{sys.executable}
 import json, os, sys, time
 a = sys.argv[1:]
-open({str(TMP / 'codex.jsonl')!r}, "a").write(json.dumps({{"args": a, "look": os.environ.get("RISE_LOOK"), "stdin": len(sys.stdin.read()) if a[-1] == "-" else 0}}) + "\\n")
+said = sys.stdin.buffer.read().decode("utf-8") if a[-1] == "-" else a[-1]   # Windows에서는 글을 표준 입력으로 받음
+open({str(TMP / 'codex.jsonl')!r}, "a").write(json.dumps({{"args": a, "look": os.environ.get("RISE_LOOK"), "stdin": len(said) if a[-1] == "-" else 0}}) + "\\n")
 def out(d): print(json.dumps(d), flush=True)
 print("WARNING: not json")
 out({{"type": "item.started", "item": {{"id": "i1", "type": "command_execution", "command": "ls"}}}})
 out({{"type": "item.completed", "item": {{"id": "i1", "type": "command_execution", "aggregated_output": "x" * 200000, "exit_code": 0}}}})
 out({{"type": "item.completed", "item": {{"id": "i2", "type": "web_search", "query": "launch"}}}})
-if "FAIL" in a[-1]:
+if "FAIL" in said:
     out({{"type": "turn.failed", "error": {{"message": "no quota"}}}}); sys.exit(1)
 out({{"type": "turn.completed", "usage": {{"input_tokens": 10, "output_tokens": 3}}}})
 open(a[a.index("-o") + 1], "w").write("gpt answer")
 """)
 (BIN / "codex").chmod(0o755)
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from topg import agent, app, chats, council
+from topg import agent, app, chats, council, winos
+if winos.WIN:   # sh 스크립트를 못 띄우는 Windows: 가짜 codex를 Python으로 부름
+    winos.argv = lambda cmd, real=winos.argv: [sys.executable, str(BIN / "codex"), *cmd[1:]] if cmd[0] == "codex" else real(cmd)
 
 OPUS = "claude-opus-5-5"
 SEEN, BEHAVE, ASKS = [], {}, {"reply": "COMPLETE"}

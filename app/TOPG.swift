@@ -190,9 +190,11 @@ final class HUD {
         bg.material = .hudWindow
         bg.appearance = NSAppearance(named: .vibrantDark)   // 밝은 테마에서도 어두운 바탕 (흰 글자가 밝은 화면 위에서 안 보이지 않게)
         bg.state = .active
-        bg.wantsLayer = true
-        bg.layer?.cornerRadius = 24
-        bg.layer?.masksToBounds = true
+        // 둥근 모서리는 maskImage로: layer의 cornerRadius는 창 뒤를 흐리는 바탕을 못 잘라서 모서리에 네모가 남음 (그림자도 이 모양을 따름)
+        let mask = NSImage(size: NSSize(width: 49, height: 49), flipped: false) { NSColor.black.setFill(); NSBezierPath(roundedRect: $0, xRadius: 24, yRadius: 24).fill(); return true }
+        mask.capInsets = NSEdgeInsets(top: 24, left: 24, bottom: 24, right: 24)
+        mask.resizingMode = .stretch
+        bg.maskImage = mask
         label.frame = NSRect(x: 20, y: 12, width: 380, height: 24)
         label.alignment = .center
         label.textColor = .white
@@ -2542,6 +2544,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     /// 화면 언어가 바뀌면: 메뉴와 오른쪽 패널 글자를 다시
     func applyLang(_ v: String) {
+        UserDefaults.standard.set(v, forKey: "screenLang")
         UserDefaults.standard.set(v == "ko" ? "ko" : "en", forKey: "lang")   // 앱 메뉴는 한국어·영어만: 다른 언어는 영어로
         buildMenu()
         panel.relabel()
@@ -2563,16 +2566,25 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         applyHotKey()
     }
 
-    /// 받아쓰기 언어: 한국어 아니면 영어만 (자동 감지는 "응", "아 네" 같은 짧은 한국어를 일본어·중국어로 적었음).
-    /// Mac 언어가 한국어면 한국어 (한국어로 고정해도 영어 문장은 영어로 나옴), 아니면 영어
-    var whisperLang: String { (Locale.preferredLanguages.first ?? "").hasPrefix("ko") ? "ko" : "en" }
+    /// 받아쓰기 언어는 말을 듣고 스스로 앎 (auto. 한 언어로 고정하면 다른 언어로 한 말이 엉뚱한 말로 바뀜).
+    /// 이 사람이 쓸 만한 언어: Mac 언어 목록(맨 앞이 먼저), 화면 언어, 한국어, 영어
+    static var spoken: [String] {
+        (Locale.preferredLanguages + [UserDefaults.standard.string(forKey: "screenLang") ?? "", "ko", "en"])
+            .map { String($0.prefix { $0 != "-" && $0 != "_" }) }.filter { !$0.isEmpty }
+    }
+
+    /// 짧은 말은 엉뚱한 언어로 듣기도 함 ("아 네"를 일본어로). 짧은데 쓸 만한 언어가 아니면 Mac 언어로 한 번 더. 긴 말은 어느 언어든 맞게 들음
+    static func again(heard: String, seconds: Double, spoken: [String]) -> String? {
+        let en = Locale(identifier: "en")
+        return heard.isEmpty || seconds >= 5 || spoken.contains { en.localizedString(forLanguageCode: $0)?.lowercased() == heard } ? nil : spoken.first
+    }
 
     func startWhisper() {
         if whisper?.isRunning == true { return }
         let p = Process()
         guard !whisperBin.isEmpty, FileManager.default.fileExists(atPath: whisperModel) else { return }
         p.executableURL = URL(fileURLWithPath: whisperBin)
-        p.arguments = ["-m", whisperModel, "--host", "127.0.0.1", "--port", "8178", "-l", whisperLang, "-sns"]
+        p.arguments = ["-m", whisperModel, "--host", "127.0.0.1", "--port", "8178", "-l", "auto", "-sns"]
             + (FileManager.default.fileExists(atPath: vadModel) ? ["--vad", "-vm", vadModel] : [])
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
@@ -2722,11 +2734,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         }
     }
 
-    func transcribe(attempt: Int = 0) {
+    func transcribe(attempt: Int = 0, lang: String = "auto", first: String = "") {   // first: 한 번 더 들을 때, 처음에 받아쓴 글
         guard let audio = try? Data(contentsOf: wavURL) else { return }
         let boundary = UUID().uuidString
         var body = Data()
-        for (k, v) in [("response_format", "json"), ("temperature", "0.0")] {
+        for (k, v) in [("response_format", "verbose_json"), ("no_language_probabilities", "true"), ("temperature", "0.0"), ("language", lang)] {
             body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n".data(using: .utf8)!)
         }
         body.append(("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"voice.wav\"\r\n"
@@ -2743,19 +2755,24 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
                 if let error {  // Whisper가 아직 켜지는 중(연결 거부)이면 0.5초 뒤 다시 (최대 45초: 모델을 읽는 데 걸림). 시간 초과는 다시 보내지 않음
                     let code = (error as NSError).code
                     if (code == NSURLErrorCannotConnectToHost || code == NSURLErrorNetworkConnectionLost), attempt < 90 {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.transcribe(attempt: attempt + 1) }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.transcribe(attempt: attempt + 1, lang: lang, first: first) }
                     } else {
                         self.setVoiceState("idle")
                         self.status("받아쓰기 실패", hideAfter: 2)
                     }
                     return
                 }
-                guard let data, let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      // Whisper는 조각마다 줄을 바꿔 돌려줌. 조각은 단어 중간에서도 끊기므로 줄바꿈 없이 이어 붙임
-                      let text = (j["text"] as? String)?.replacingOccurrences(of: "\n", with: "")
-                          .replacingOccurrences(of: " {2,}", with: " ", options: .regularExpression)
-                          .trimmingCharacters(in: .whitespacesAndNewlines),
-                      !text.hasPrefix("["), !text.hasPrefix("("), !Self.madeUp(text) else {  // [BLANK_AUDIO], "-", "…" 같은 것
+                let j = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+                if lang == "auto", let t = j["text"] as? String, t.contains(where: \.isLetter),
+                   let l = Self.again(heard: j["language"] as? String ?? "", seconds: Double(audio.count) / 32000, spoken: Self.spoken) {
+                    self.transcribe(lang: l, first: t); return
+                }
+                // Whisper는 조각마다 줄을 바꿔 돌려줌. 조각은 단어 중간에서도 끊기므로 줄바꿈 없이 이어 붙임. 같은 말을 끝없이 되풀이해 적은 것은 한 번만
+                let text = (j["text"] as? String ?? first).replacingOccurrences(of: "\n", with: "")
+                    .replacingOccurrences(of: " {2,}", with: " ", options: .regularExpression)
+                    .replacingOccurrences(of: "(.{4,80}?)(?:\\s*\\1){4,}", with: "$1", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.hasPrefix("["), !text.hasPrefix("("), !Self.madeUp(text) else {  // [BLANK_AUDIO], "-", "…" 같은 것
                     self.setVoiceState("idle")  // 말이 없었던 것: 아무 일도 안 함
                     self.hud.hide()
                     return
