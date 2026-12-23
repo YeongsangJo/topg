@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
 $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host 'FAIL this account is an administrator'; exit 2 }
 Write-Host "account: $($me.Identity.Name), home: $env:USERPROFILE"
-$env:TOPG_ZIP_URL = 'file:///C:/topg-user/TOP-G-Windows.zip'
+$env:TOPG_ZIP_URL = 'http://127.0.0.1:8899/TOP-G-Windows.zip'
 Get-Content 'C:\topg-user\install.ps1' -Raw | Invoke-Expression
 $app = Join-Path $env:LOCALAPPDATA 'Programs\TOP G'
 foreach ($f in 'TOP G.exe', 'runtime\python\python.exe', 'runtime\git\bin\bash.exe', 'program\brain\topg\app.py') {
@@ -35,15 +35,20 @@ Write-Host 'ok   an ordinary account can install TOP G with the one line'
 exit 0
 '@ | Set-Content (Join-Path $dir 'run.ps1') -Encoding ASCII
 
+# over http, as for real: curl copies a file:// address so slowly that 20 minutes were not enough
+$web = Start-Process python -ArgumentList '-m', 'http.server', '8899', '--bind', '127.0.0.1', '--directory', $dir -WindowStyle Hidden -PassThru
+$t0 = Get-Date
 $p = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$dir\run.ps1" -Credential (New-Object PSCredential 'topguser', $pw) `
     -LoadUserProfile -WorkingDirectory $dir -RedirectStandardOutput "$dir\out.txt" -RedirectStandardError "$dir\err.txt" -PassThru
 $null = $p.Handle   # keeps ExitCode readable
-$ended = $p.WaitForExit(20 * 60 * 1000)
+$ended = $p.WaitForExit(35 * 60 * 1000)
+Write-Host "took $([int]((Get-Date) - $t0).TotalSeconds) s"
+Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
 $out = Get-Content "$dir\out.txt" -Raw
 Write-Host $out
-Get-Content "$dir\err.txt" -Tail 30 | Where-Object { $_ -notmatch '#' }
+Get-Content "$dir\err.txt" -Tail 30 | Where-Object { $_ -notmatch '#|%' }
 Get-Process -Name 'TOP G' -ErrorAction SilentlyContinue | Stop-Process -Force
-if (-not $ended) { throw 'setup did not end within 20 minutes' }
+if (-not $ended) { throw 'setup did not end within 35 minutes' }
 if ($out -match 'Unpacking another way') { throw 'tar could not unpack the zip as an ordinary user' }
 if ($out -notmatch 'ok   an ordinary account can install') { throw "setup failed (exit $($p.ExitCode))" }
 exit 0
