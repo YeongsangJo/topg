@@ -123,6 +123,44 @@ CODING = (Path(__file__).parent / "coding_prompt.md").read_text(encoding="utf-8"
 WAR_MAX = 6  # ponytail: 목표 판단이 계속 "아직"이라고 해도 이 바퀴에서 멈춤 (사용량 안전장치)
 
 
+class Broken(Exception):
+    """답이 끝까지 가지 못한 까닭. shown: 화면에 이미 보인 오류 (두 번 보이지 않게)."""
+
+    def __init__(self, why, shown=False):
+        super().__init__(why)
+        self.shown = shown
+
+
+class Steps:
+    """진행 이벤트에서 기록에 남길 것을 모음: 지금 하는 말, 쓴 도구(바로 앞에 한 말까지), 생각, 오류. 끝난 답도 끊긴 답도 이것으로 저장함."""
+
+    def __init__(self):
+        self.text, self.tools, self.think, self.error, self.why = "", [], "", "", ""
+
+    def add(self, e):
+        kind = e["type"]
+        if kind == "text":
+            self.text += e["v"]
+        elif kind == "thinking":
+            self.think += e["v"]
+        elif kind == "tool":   # 도구 앞에 한 말은 답이 아니라 과정: 그 도구에 붙여 "작업 N개"에서 함께 보임
+            say, self.text = self.text.strip(), ""
+            self.tools.append({"id": e.get("id"), "name": e["name"], "args": e["args"], "out": "", **({"say": say} if say else {})})
+        elif kind == "tool_result":
+            for t in self.tools:
+                if t["id"] == e["id"]:
+                    t.update(out=e["v"][:2000], err=bool(e.get("error")))   # 실패·거부한 파일 변경은 "바뀐 파일"에서 뺌
+        elif kind == "error":
+            self.error, self.why = str(e["v"]), e.get("why") or ""
+
+    def __bool__(self):
+        return bool(self.text.strip() or self.tools or self.think.strip() or self.error)
+
+    def did(self):
+        """메시지에 붙일 칸들 (있는 것만)."""
+        return {**({"tools": self.tools} if self.tools else {}), **({"thinking": self.think} if self.think.strip() else {})}
+
+
 class Sub:
     """대화방을 보고 있는 화면 하나. mac=True 면 RISE Mac 앱 (화면 조작을 맡을 수 있음)."""
 
@@ -163,8 +201,10 @@ def notify_event(e):
 
 class Chat:
     def __init__(self, id, title="", messages=None, session="", updated=0.0, kind="chat", agents=None, full=False, model="", effort="", project="",
-                 queue=None, paused=False, pinned=False, origin=None, plan=False, base="", rounds=3):
-        self.rounds = rounds   # 코딩 루프의 최대 바퀴 (loop.py)
+                 queue=None, paused=False, pinned=False, origin=None, plan=False, base="", rounds=3, at=None):
+        self.rounds = rounds   # 코딩 루프의 최대 바퀴 (loop.py). 0 = 목표를 이룰 때까지
+        self.at = at or {}     # 코딩 루프가 어디까지 했나 (loop.py). 비어 있으면 하던 일이 없음
+        self.kept, self.first, self.live = 0, 0, None   # events 중 기록에 들어간 데까지 · 이번 차례 전의 메시지 수 · 아직 기록에 없는 진행을 적는 파일
         self.plan = plan   # 계획 모드: 읽기만 하고 계획을 내놓음
         self.base = base   # 이 대화가 시작될 때의 폴더 스냅샷 (work.py)
         self.id, self.title, self.messages, self.session, self.updated = id, title, messages or [], session, updated
@@ -203,12 +243,20 @@ class Chat:
         for a in self.agents:   # 이 계정에 없는 모델의 멤버: 실제로 쓸 모델과 이름으로 보임 (다음 차례에 저장됨)
             if (m := usable(a["model"])) != a["model"]:
                 a.update(model=m, base=NAMES.get(m, m), name=NAMES.get(m, m))
-        return {"messages": self.messages, "running": self.running, "events": self.events if self.running else [],
+        # 도는 중에는 이번 차례 전의 메시지만: 차례 안에서 이미 저장한 말(코딩 루프의 멤버 등)은 events에도 있어 두 번 보였음
+        return {"messages": self.messages[:self.first] if self.running else self.messages, "running": self.running, "events": self.events if self.running else [],
                 "kind": self.kind, "agents": self.agents, "full": self.id in agent.FULL, "title": self.title,
                 "model": usable(self.model) if self.model else main_brain()[0], "effort": "" if self.model and no_effort(usable(self.model)) else self.effort or main_brain()[1],
                 "project": self.project, "projectName": projects.name(self.project), "queue": self.queue, "queuePaused": self.paused,
                 "plan": self.plan, "folder": folder_of(self), "rounds": self.rounds,
+                **({"at": at} if (at := self.where()) else {}),
                 **({"origin": self.origin} if self.origin else {})}
+
+    def where(self):
+        """코딩 루프가 지금 하는, 또는 멈춰 있는 단계 (화면이 그 역할을 칠하고 '이어서 하기'를 보임)."""
+        if self.kind != "code" or not self.agents or not self.at:
+            return None
+        return {"step": {"judge": "lead"}.get(self.at["step"], self.at["step"]), "round": self.at["round"], "rounds": self.rounds}
 
     def save(self):
         if getattr(self, "deleted", False):
@@ -218,8 +266,32 @@ class Chat:
              "kind": self.kind, "agents": self.agents, "full": self.id in agent.FULL, "model": self.model, "effort": self.effort,
              "project": self.project, "queue": self.queue, "paused": self.paused, "pinned": self.pinned,
              **({"plan": True} if self.plan else {}), **({"rounds": self.rounds} if self.rounds != 3 else {}), **({"base": self.base} if self.base else {}),
-             **({"origin": self.origin} if self.origin else {})}
+             **({"at": self.at} if self.at else {}), **({"origin": self.origin} if self.origin else {})}
         agent.write_json(DATA / f"{self.id}.json", d)
+
+    # ----- 아직 기록에 없는 진행: 앱이 갑자기 꺼져도 남게 <대화>.live 에 한 줄씩 -----
+    def begin(self):
+        """차례의 시작."""
+        self.events, self.kept, self.first = [], 0, len(self.messages)
+        with contextlib.suppress(OSError):   # 못 적어도 (디스크가 참 등) 답은 그대로 함
+            self.live = open(DATA / f"{self.id}.live", "w", encoding="utf-8")
+
+    def said(self, *msgs):
+        """끝난 말을 기록에 넣고 저장. 여기까지의 진행은 이제 기록에 있음."""
+        self.messages += msgs
+        self.kept = len(self.events)
+        self.save()
+        if self.live:
+            with contextlib.suppress(OSError, ValueError):
+                self.live.seek(0)
+                self.live.truncate()
+
+    def end(self):
+        if self.live:
+            with contextlib.suppress(OSError):
+                self.live.close()
+                os.unlink(self.live.name)
+            self.live = None
 
     def publish(self, e):
         if e["type"] in MAC_KINDS:  # 화면 조작·인앱 브라우저·GPT는 Mac 앱 하나에만 보냄. 앱이 없으면 바로 알려 줌
@@ -231,6 +303,10 @@ class Chat:
                 asyncio.get_running_loop().call_later(8, self.give_up, e)
             return
         self.events.append(e)
+        if self.live and e["type"] not in ("queue", "done"):
+            with contextlib.suppress(OSError, ValueError):
+                self.live.write(json.dumps(e, ensure_ascii=False) + "\n")
+                self.live.flush()
         for s in self.subs:
             s.q.put_nowait(e)
         if e["type"] in ("approve", "decided", "done"):
@@ -261,6 +337,18 @@ def load_all():
             CHATS[d["id"]] = Chat(**d)
         except (ValueError, KeyError, TypeError) as ex:   # 못 읽는 대화 파일: 조용히 사라지지 않게 한 줄 적음 (파일은 그대로 둠)
             print(f"못 읽는 대화 파일 {f.name}: {type(ex).__name__}: {ex}", flush=True)
+    for f in DATA.glob("*.live") if DATA.exists() else []:   # 답하는 중에 앱이 갑자기 꺼짐: 그때까지의 진행을 되살림
+        try:
+            if chat := CHATS.get(f.stem):
+                for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+                    with contextlib.suppress(ValueError):   # 마지막 줄은 쓰다 끊겼을 수 있음
+                        chat.events.append(json.loads(line))
+                keep_rest(chat, "closed", crashed=True)
+                chat.events, chat.kept = [], 0
+            if chat or not f.with_suffix(".json").exists():   # 대화 파일을 못 읽은 것이면 진행도 지우지 않고 둠
+                f.unlink()
+        except Exception as ex:
+            print(f"진행을 되살리지 못함 {f.name}: {type(ex).__name__}: {ex}", flush=True)
 
 
 def get(cid, create=False):
@@ -309,7 +397,7 @@ def remove(chat, tab=True):
 def rewind(chat, index):
     """index 번째 메시지부터 버림 (수정·다시 생성). Claude 세션은 버린 답을 기억하므로 새로 시작해 앞 대화를 글로 넘김."""
     del chat.messages[index:]
-    chat.session = ""
+    chat.session, chat.at = "", {}
 
 
 def search(q):
@@ -386,12 +474,20 @@ def make_agents(models):
     return out
 
 
-def start(chat, text, voice, auto=False):
-    # auto: 사용자가 친 글이 아니라 RISE가 이어서 하라고 넣은 것 (대화 중 플러그인을 연결한 뒤). 화면은 작은 알림 줄로 보여 줌
-    chat.messages.append({"role": "user", "content": text, **({"auto": True} if auto else {})})
-    chat.title = chat.title if chat.title and chat.title not in ("War Room", "Council") else text[:40]
-    chat.updated, chat.events = time.time(), []
+GO_ON = "Continue exactly where you stopped. Everything done so far is still in place: check where it stands, then do only what is left. Do not start over."
+
+
+def start(chat, text, voice, auto=False, go=False):
+    # auto: 사용자가 친 글이 아니라 RISE가 이어서 하라고 넣은 것 (대화 중 플러그인을 연결한 뒤, 이어서 하기). 화면은 작은 알림 줄로 보여 줌
+    # go: '이어서 하기'를 누름. 새 부탁이 아니라 멈춘 자리에서 계속
+    if text:
+        chat.messages.append({"role": "user", "content": text, **({"auto": True} if auto else {}), **({"go": True} if go else {})})
+        chat.title = chat.title if chat.title and chat.title not in ("War Room", "Council") else text[:40]
+    if not chat.agents:
+        chat.at = {}   # 역할을 나누지 않고 이어 감: 멈춰 있던 루프는 더 이어 갈 수 없음
+    chat.updated = time.time()
     chat.save()
+    chat.begin()
     if chat.kind == "council":
         from topg import council  # council이 chats를 불러오므로 쓸 때 불러옴
         chat.task = asyncio.create_task(council.turn(chat))
@@ -403,8 +499,31 @@ def start(chat, text, voice, auto=False):
     chat.task.add_done_callback(lambda _t: after_turn(chat))
 
 
+def asked(messages):
+    """마지막으로 사용자가 부탁한 메시지의 자리 ('이어서 하기'는 부탁이 아님). 없으면 -1."""
+    return max((i for i, m in enumerate(messages) if m["role"] == "user" and not m.get("go")), default=-1)
+
+
+def unfinished(chat):
+    """이어서 할 것이 있는지: 멈춘 코딩 루프, 끊긴 말, 아직 답이 없는 질문."""
+    if not chat.messages:
+        return False
+    last = chat.messages[-1]
+    return bool(chat.where() or last.get("cut") or last["role"] in ("user", "agent"))
+
+
+def go_on(chat):
+    """'이어서 하기': 멈춘 바로 그 자리에서. Council은 답하지 못한 멤버만 다시 (같은 질문이라 새 줄을 넣지 않음)."""
+    if chat.kind == "council":
+        from topg import council
+        council.reopen(chat)
+        return start(chat, "", False)
+    start(chat, GO_ON, False, auto=True, go=True)
+
+
 def after_turn(chat):
     """차례가 완전히 끝난 뒤(작업이 끝난 다음): 대화 중 연결한 플러그인이 있으면 이어서 하고, 아니면 대기열 맨 앞을 보냄."""
+    chat.end()
     if chat.running or getattr(chat, "deleted", False):
         return
     if name := agent.RESUME.pop(chat.id, None):   # 카드에서 연결한 플러그인: 그 도구는 다음 차례부터 쓸 수 있어서 바로 이어서 함
@@ -438,40 +557,30 @@ def queue_take(chat, qid):
     return None
 
 
-async def relay(chat, events, keep_session=True, who=None, think=None, held=None):
-    """agent.run 이벤트를 화면에 보내며 답과 쓴 도구를 모음. who: War Room에서 승인을 묻는 에이전트 이름."""
-    seg, final, tools = "", "", []  # tools: 이번 답에 쓴 도구 (화면의 "작업 N개"에서 펼쳐 봄)
+async def relay(chat, events, keep_session=True, who=None, on_session=None):
+    """agent.run 이벤트를 화면에 보내며 답과 과정을 모음: (답, {tools, thinking}). 오류로 끝나면 Broken (그때까지의 진행은 화면과 chat.events에 있음).
+    who: War Room에서 승인을 묻는 에이전트 이름. on_session: 세션을 대화가 아니라 부른 쪽이 가질 때 (코딩 루프의 멤버마다)."""
+    st, final = Steps(), ""
     async for e in events:
         if e["type"] == "session":
-            if keep_session:
+            if keep_session and chat.session != e["id"]:
                 chat.session = e["id"]
-            if held is not None:   # 세션을 대화가 아니라 부른 쪽이 가짐 (코딩 루프의 멤버마다)
-                held["id"] = e["id"]
+                chat.save()   # 시작하자마자 적어 둠: 도중에 앱이 꺼져도 같은 세션에서 이어 말하게
+            if on_session:
+                on_session(e["id"])
             continue
         if e["type"] == "final":
             final = e["v"]
             continue
-        if e["type"] == "error" and held is not None:
-            held["error"] = str(e["v"])
         if e["type"] == "usage":
             chat.last_usage = e["v"]
-        if e["type"] == "tool":
-            tools.append({"id": e.get("id"), "name": e["name"], "args": e["args"], "out": ""})
-        if e["type"] == "tool_result":
-            for t in tools:
-                if t["id"] == e["id"]:
-                    t["out"] = e["v"][:2000]
-                    t["err"] = bool(e.get("error"))  # 실패·거부한 파일 변경은 "바뀐 파일"에서 뺌
-        if e["type"] in ("tool", "approve"):
-            seg = ""  # 화면처럼: 도구 앞의 말은 버리고 마지막 답만 남김
-        elif e["type"] == "text":
-            seg += e["v"]
-        if e["type"] == "thinking" and think is not None:  # 생각 글은 답과 함께 저장 (다시 열어도 보임)
-            think.append(e["v"])
         if e["type"] == "approve" and who:
             e["who"] = who
+        st.add(e)
         chat.publish(e)
-    return final or seg, tools
+    if st.error:
+        raise Broken(st.error, shown=True)
+    return final or st.text, st.did()
 
 
 def inject(chat, text):
@@ -506,6 +615,68 @@ def settle(chat):
     chat.delivered = []
 
 
+CLOSING = [False]   # 앱이 꺼지는 중 (app.lifespan)
+
+
+def keep_rest(chat, why, crashed=False):
+    """차례가 끝까지 못 감: 화면에 보이던 진행을 버리지 않고 '끊긴 말'(cut)로 기록함. 다른 데 갔다 와도, 앱을 껐다 켜도 그대로 보이고
+    이어서 하기도 여기서부터. why: stopped(사용자) · closed(앱이 꺼짐) · error. crashed: 앱이 갑자기 꺼져 적어 둔 진행만 남음 (끝난 말도 여기 있을 수 있음)."""
+    from topg import council, loop
+    settle(chat)
+    out, st, who = [], Steps(), None
+
+    def block(end=None):
+        """한 사람의 말을 닫음. end: 끝까지 말한 것(spoke). 없으면 끊긴 것."""
+        if not st:
+            return
+        by = who or {}
+        text, v = loop.verdict(st.text, *loop.SAID) if by.get("job") else (st.text.strip(), "")
+        m = {"role": "assistant", **({"name": by["name"]} if by else {})} if not by or by["provider"] == "rise" else {
+            "role": "agent", "agent": by["agent"], "name": by["name"], "provider": by["provider"],
+            **({"job": by["job"], "round": chat.at.get("round", 0)} if by.get("job") else {})}
+        out.append({**m, "content": text, **st.did(), **({"verdict": v} if v and end else {}), **({"error": st.error} if st.error else {}),
+                    **({} if end else {"cut": st.why or ("error" if st.error and why != "stopped" else why)})})
+
+    rest = chat.events[chat.kept:]
+    for e in rest:
+        if e["type"] == "speaker":
+            block()
+            st, who = Steps(), e
+        elif e["type"] == "spoke":
+            block(e)
+            st, who = Steps(), None
+        elif e["type"] == "user" and crashed:   # 답하는 중 보낸 말 (꺼지지 않았으면 settle·unsend가 맡음)
+            out.append({"role": "user", "content": e["v"]})
+        else:
+            st.add(e)
+    block()
+    if crashed:
+        out = council.revive(rest) + out
+    if out:
+        chat.said(*out)
+
+
+def halt(chat, ex):
+    """차례의 except에서: 까닭을 화면에 보이고, 한 데까지 기록하고, 못 전한 글은 입력창으로, 대기열은 멈춤 (재개를 눌러야 보냄)."""
+    stopped = isinstance(ex, asyncio.CancelledError)
+    if stopped:
+        chat.publish({"type": "stopped"})
+    elif not getattr(ex, "shown", False):
+        chat.publish({"type": "error", "v": str(ex) if isinstance(ex, Broken) else f"{type(ex).__name__}: {ex}".rstrip(": ")})
+    keep_rest(chat, ("closed" if CLOSING[0] else "stopped") if stopped else "error")
+    unsend(chat)
+    chat.paused = bool(chat.queue)
+
+
+def finish(chat, answer):
+    """차례의 끝 (잘 끝났든 멈췄든)."""
+    deliver(chat)
+    settle(chat)
+    chat.updated = time.time()
+    chat.save()
+    chat.publish({"type": "done", "answer": answer})
+
+
 async def turn(chat, voice):
     t0, answer = time.time(), ""
     model, effort = (chat.model, chat.effort or main_brain()[1]) if chat.model else main_brain()
@@ -515,38 +686,28 @@ async def turn(chat, voice):
         if chat.model and (model, effort) != (chat.model, chat.effort):
             chat.model, chat.effort = model, effort   # 이 계정에서 안 되던 선택을 실제로 쓰는 모델로 (화면 칩도 같이)
         while True:
-            answer, tools, think, chat.last_usage = "", [], [], None
+            answer, chat.last_usage = "", None
             if brand(model) != "claude":  # GPT·Gemini CLI는 도는 중에 글을 받지 못함: 아래에서 다음 차례로
-                answer, tools = await cli_turn(chat, brand(model), model, effort, think)
+                answer, did = await cli_turn(chat, brand(model), model, effort)
             else:
-                answer, tools = await relay(chat, agent.run(chat.messages, chat.session, chat.id, voice, model=model, effort=effort,
-                                                            take=lambda: deliver(chat), extra=projects.note(chat.project) + coding_note(chat),
-                                                            folder=folder_of(chat), look=chat.plan), think=think)
+                answer, did = await relay(chat, agent.run(chat.messages, chat.session, chat.id, voice, model=model, effort=effort,
+                                                          take=lambda: deliver(chat), extra=projects.note(chat.project) + coding_note(chat),
+                                                          folder=folder_of(chat), look=chat.plan, steps=None if chat.kind == "code" else agent.STEPS))
             settle(chat)
-            if answer:
-                chat.messages.append({"role": "assistant", "content": answer, "secs": round(time.time() - t0),  # "2분 46초 동안 작업함"
-                                      **({"tools": tools} if tools else {}), **({"thinking": "".join(think)} if think else {}),
-                                      **({"usage": chat.last_usage} if chat.last_usage else {})})
-            if not answer:
-                unsend(chat)   # 답이 실패했는데 그 사이 보낸 메시지: 답 없이 기록에 묻히지 않게 입력창으로 돌려줌
-            if not (answer and chat.inbox):
+            if not answer:   # 아무 말 없이 끝남
+                keep_rest(chat, "error")
+                unsend(chat)   # 그 사이 보낸 메시지: 답 없이 기록에 묻히지 않게 입력창으로 돌려줌
+                break
+            chat.said({"role": "assistant", "content": answer, "secs": round(time.time() - t0),  # "2분 46초 동안 작업함"
+                       **did, **({"usage": chat.last_usage} if chat.last_usage else {})})
+            if not chat.inbox:
                 break
             deliver(chat)  # 답이 끝났는데 남은 메시지: 그 메시지를 다음 차례로 바로 이어 답함
             settle(chat)
             voice = False
-    except asyncio.CancelledError:  # 사용자가 멈춤
-        chat.publish({"type": "stopped"})
-        unsend(chat)
-        chat.paused = bool(chat.queue)   # Codex처럼: 멈추면 대기열도 멈춤 (재개를 눌러야 보냄)
-    except Exception as ex:
-        chat.publish({"type": "error", "v": f"{type(ex).__name__}: {ex}"})
-        unsend(chat)
-        chat.paused = bool(chat.queue)   # 실패했으면 다음 메시지를 바로 보내지 않음
-    deliver(chat)
-    settle(chat)
-    chat.updated = time.time()
-    chat.save()
-    chat.publish({"type": "done", "answer": answer})
+    except (asyncio.CancelledError, Exception) as ex:
+        halt(chat, ex)
+    finish(chat, answer)
 
 
 # ---------- GPT·Gemini 두뇌: 컨테이너 안의 공식 프로그램 (Codex CLI, Antigravity CLI). 로그인은 사용자가 그 프로그램에 직접 ----------
@@ -603,6 +764,9 @@ def codex_event(line):
     return []
 
 
+QUIET = 900   # 초. 이만큼 아무 소식이 없으면 멈춘 것으로 봄
+
+
 async def codex_stream(p, feed, on):
     """Codex의 진행(JSON 줄)을 읽는 대로 on에 넘김. 오류를 보여 줄 때 쓸 글만 모아 돌려줌."""
     if feed:
@@ -610,7 +774,7 @@ async def codex_stream(p, feed, on):
         await p.stdin.drain()
         p.stdin.close()
     log = []
-    async for raw in p.stdout:
+    while raw := await asyncio.wait_for(p.stdout.readline(), QUIET):   # 일하는 동안에는 줄이 계속 옴: 오래 걸려도 끊지 않고, 아무 소식이 없을 때만
         line = raw.decode("utf-8", errors="replace").strip()
         if not line.startswith("{"):
             log.append(line)
@@ -692,9 +856,9 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
                                                          env={**os.environ, "RISE_CHAT": chat_id, **({"RISE_LOOK": "1"} if look else {})})
                 try:
                     if on and not gemini:
-                        raw = await asyncio.wait_for(codex_stream(p, feed, on), 900)
+                        raw = await codex_stream(p, feed, on)
                     else:
-                        raw, _ = await asyncio.wait_for(p.communicate(feed), 900)
+                        raw, _ = await asyncio.wait_for(p.communicate(feed), QUIET)
                 except asyncio.TimeoutError:   # 15분 동안 답이 없음: 오류로 돌려줌 (War Room은 이 멤버만 빼고 계속)
                     p.kill()
                     await p.wait()
@@ -725,37 +889,30 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
     return text or log, False
 
 
-def progress(chat, think=None):
-    """cli_ask가 알려 주는 진행을 화면에 보내며 모음. (쓴 도구 목록, 받을 함수)"""
-    tools = []
+def progress(chat):
+    """cli_ask가 알려 주는 진행을 화면에 보내며 모음. (모은 것, 받을 함수)"""
+    st = Steps()
 
     def on(e):   # GPT의 진행 (명령·파일 변경·검색·할 일)을 Claude처럼 보여 줌. Gemini CLI는 진행을 알려 주지 않음
-        if e["type"] == "tool":
-            tools.append({"id": e["id"], "name": e["name"], "args": e["args"], "out": ""})
-        elif e["type"] == "tool_result":
-            for t in tools:
-                if t["id"] == e["id"]:
-                    t.update(out=e["v"][:2000], err=bool(e.get("error")))
-        elif e["type"] == "thinking" and think is not None:
-            think.append(e["v"])
-        elif e["type"] == "usage":
+        st.add(e)
+        if e["type"] == "usage":
             chat.last_usage = e["v"]
         if e["type"] in ("tool", "tool_result", "thinking"):
             chat.publish(e)
-    return tools, on
+    return st, on
 
 
-async def cli_turn(chat, provider, model, effort, think=None):
-    """메인 대화를 GPT·Gemini로: 정체·기억·앞 대화를 글 하나로 넘겨 답을 받음 (두 CLI는 세션을 이어가지 않음). (답, 쓴 도구)"""
-    tools, on = progress(chat, think)
+async def cli_turn(chat, provider, model, effort):
+    """메인 대화를 GPT·Gemini로: 정체·기억·앞 대화를 글 하나로 넘겨 답을 받음 (두 CLI는 세션을 이어가지 않음). (답, 과정)"""
+    st, on = progress(chat)
     text, err = await cli_ask(provider, agent.codex_prompt(chat.messages, full=chat.id in agent.FULL, project=projects.note(chat.project) + coding_note(chat), folder=folder_of(chat), look=chat.plan),
                               model, effort, write=True, full=chat.id in agent.FULL, chat_id=chat.id, folder=folder_of(chat), look=chat.plan, on=on)
-    chat.publish({"type": "error" if err else "text", "v": text})
     if err:
-        return "", tools
+        raise Broken(text)
+    chat.publish({"type": "text", "v": text})
     chat.session = ""   # Claude 세션은 이 차례를 모름: 다음에 Claude가 답할 때 앞 대화를 글로 넘겨받게
     await asyncio.to_thread(agent.log_turn, chat.messages[-1]["content"], text)
-    return text, tools
+    return text, st.did()
 
 
 # ---------- War Room ----------
@@ -765,7 +922,7 @@ def war_log(chat):
     lines = []
     for m in chat.messages[-40:]:
         who = {"user": agent.user_name() or "User", "note": f"{agent.assistant_name()} (진행)"}.get(m["role"]) or m.get("name") or agent.assistant_name()
-        lines.append(f"[{who}]\n{m['content'][:6000]}")
+        lines.append(f"[{who}]\n{agent.told(m)[:6000]}")
     return "\n\n".join(lines)
 
 
@@ -803,7 +960,7 @@ async def mac_call(chat, kind, payload, timeout):
 
 
 async def speak(chat, a, goal):
-    """에이전트 한 명의 차례. 답과 쓴 도구를 돌려줌."""
+    """에이전트 한 명의 차례. (답, 과정). 못 했으면 Broken."""
     m, e = await fit(a["model"], a.get("effort"))
     if m != a["model"]:  # 이 계정에서 안 되는 모델: 실제로 쓰는 모델과 이름으로 (칩도 같이)
         a.update(model=m, provider=brand(m), base=NAMES.get(m, m), name=NAMES.get(m, m))
@@ -812,15 +969,19 @@ async def speak(chat, a, goal):
     if a["provider"] in ("gpt", "gemini"):
         text, err = await cli_ask(a["provider"], prompt, a["model"], a["effort"], full=chat.id in agent.FULL, chat_id=chat.id,
                                   folder=folder_of(chat), look=chat.plan)
-        chat.publish({"type": "error" if err else "text", "v": text})
-        return (f"({a['name']} 오류) " if err else "") + text, []
+        if err:
+            raise Broken(text)
+        chat.publish({"type": "text", "v": text})
+        return text, {}
     who = (f"You are {a['name']}, an AI agent taking part in the user's War Room: a group discussion with other AI agents "
            f"(Claude and GPT models), moderated by {agent.assistant_name()}, the user's personal assistant. " + agent.call_note()
            + agent.lang_note() + f" You are not {agent.assistant_name()}.")
-    text, tools = await relay(chat, agent.run([{"role": "user", "content": prompt}], None, chat.id, False,
-                                              model=a["model"], who=who, log=False, effort=a["effort"], folder=folder_of(chat), look=chat.plan),
-                              keep_session=False, who=a["name"])
-    return text or f"({a['name']} 오류) 응답 없음", tools   # 빈 답: 오류로 쳐서 남은 바퀴에서 다시 부르지 않음
+    text, did = await relay(chat, agent.run([{"role": "user", "content": prompt}], None, chat.id, False,
+                                            model=a["model"], who=who, log=False, effort=a["effort"], folder=folder_of(chat), look=chat.plan),
+                            keep_session=False, who=a["name"])
+    if not text:   # 빈 답: 오류로 쳐서 남은 바퀴에서 다시 부르지 않음
+        raise Broken("응답 없음")
+    return text, did
 
 
 async def brain_ask(prompt):
@@ -855,7 +1016,12 @@ async def moderate(chat, goal):
 
 
 async def war_turn(chat):
-    goal = chat.messages[-1]["content"]
+    i = asked(chat.messages)
+    goal, said = chat.messages[i]["content"], chat.messages[i + 1:]
+    # '이어서 하기': 이번 바퀴(마지막 진행 줄 뒤)에 말을 마친 멤버는 건너뛰고 멈춘 멤버부터
+    rnd = sum(m["role"] == "note" for m in said)
+    last = max((k for k, m in enumerate(said) if m["role"] == "note"), default=-1)
+    spoke = {m["agent"] for m in said[last + 1:] if m["role"] == "agent" and not m.get("cut")}
     try:
         if any(a["provider"] not in connected() for a in chat.agents):  # 연결이 끊긴 두뇌의 멤버는 빼고, 아무도 안 남으면 기본 멤버로
             chat.agents = [a for a in chat.agents if a["provider"] in connected()] or (make_agents(default_agents()) if chat.kind == "war" else [])
@@ -866,32 +1032,30 @@ async def war_turn(chat):
                 chat.session = None   # 에이전트가 말한 기록이 있음: 이어지는 세션엔 그 발언이 없으니 앞 대화를 글로 다시 붙임
             return await turn(chat, False)
         down = set()   # 이번 차례에 오류 난 멤버 (로그인·계정 문제 등): 남은 바퀴에서 다시 부르지 않음
-        for rnd in range(WAR_MAX):
+        while True:
             # 토론 중 보낸 메시지는 기다림: 에이전트들은 하던 이야기를 끝까지 하고, 정리 뒤에 그 메시지에 따로 답함 (아래)
-            for a in [a for a in chat.agents if a["id"] not in down]:  # 도중에 부른 에이전트는 다음 차례부터
+            for a in [a for a in chat.agents if a["id"] not in down | spoke]:  # 도중에 부른 에이전트는 다음 차례부터
                 chat.publish({"type": "speaker", "agent": a["id"], "name": a["name"], "provider": a["provider"]})
                 try:
-                    text, tools = await speak(chat, a, goal)
+                    text, did = await speak(chat, a, goal)
+                    chat.said({"role": "agent", "agent": a["id"], "name": a["name"], "provider": a["provider"], "content": text, **did})
                 except asyncio.CancelledError:
                     raise
-                except Exception as ex:   # 한 멤버의 오류로 방 전체가 멈추지 않게: 이 멤버만 빼고 계속
-                    text, tools = f"({a['name']} 오류) {type(ex).__name__}: {ex}".rstrip(": "), []
-                    chat.publish({"type": "error", "v": text})
-                if text.startswith(f"({a['name']} 오류)"):
+                except Exception as ex:   # 한 멤버의 오류로 방 전체가 멈추지 않게: 하던 데까지 남기고 이 멤버만 빼고 계속
                     down.add(a["id"])
-                chat.messages.append({"role": "agent", "agent": a["id"], "name": a["name"], "provider": a["provider"],
-                                      "content": text, **({"tools": tools} if tools else {})})
-                chat.save()
+                    if not getattr(ex, "shown", False):
+                        chat.publish({"type": "error", "v": str(ex) if isinstance(ex, Broken) else f"{type(ex).__name__}: {ex}".rstrip(": ")})
+                    keep_rest(chat, "error")
                 chat.publish({"type": "spoke"})
+            spoke = set()
             if not [a for a in chat.agents if a["id"] not in down]:
                 break
             done, nxt = await moderate(chat, goal)
-            if rnd == WAR_MAX - 1 or done:
+            rnd += 1
+            if rnd >= WAR_MAX or done:
                 break
-            if not done:
-                chat.messages.append({"role": "note", "content": nxt or "정리할 점이 남아 계속 토론"})
-                chat.save()
-                chat.publish({"type": "note", "v": chat.messages[-1]["content"]})
+            chat.said({"role": "note", "content": nxt or "정리할 점이 남아 계속 토론"})
+            chat.publish({"type": "note", "v": chat.messages[-1]["content"]})
         deliver(chat)
         settle(chat)
         chat.publish({"type": "speaker", "agent": "rise", "name": agent.assistant_name(), "provider": "rise"})
@@ -903,30 +1067,22 @@ async def war_turn(chat):
                "anything) and the next steps. Keep it short. " + agent.lang_note())
         m, e = await fit(*main_brain())  # 정리도 연결된 주 두뇌로
         if brand(m) == "claude":
-            summary, tools = await relay(chat, agent.run([{"role": "user", "content": ask}], None, chat.id, False, log=False,
-                                                         model=m, effort=e), keep_session=False)
+            summary, did = await relay(chat, agent.run([{"role": "user", "content": ask}], None, chat.id, False, log=False,
+                                                       model=m, effort=e), keep_session=False)
         else:
             summary, err = await cli_ask(brand(m), ask, m, e, chat_id=chat.id)
-            chat.publish({"type": "error" if err else "text", "v": summary})
-            summary, tools = ("" if err else summary), []
+            if err:
+                raise Broken(summary)
+            chat.publish({"type": "text", "v": summary})
+            did = {}
         if summary:
-            chat.messages.append({"role": "assistant", "name": agent.assistant_name(), "content": summary, **({"tools": tools} if tools else {})})
+            chat.said({"role": "assistant", "name": agent.assistant_name(), "content": summary, **did})
             await asyncio.to_thread(agent.log_turn, f"[War Room] {goal}", summary)
         if chat.inbox:   # 토론 중에 사용자가 보낸 메시지: 이제 그것을 새 목표로 이어서 답함 (전에는 답 없이 끝나 '중단됨·다시 시도'가 떴음)
             deliver(chat)
             settle(chat)
             chat.save()
             return await war_turn(chat)
-    except asyncio.CancelledError:
-        chat.publish({"type": "stopped"})
-        unsend(chat)
-        chat.paused = bool(chat.queue)
-    except Exception as ex:
-        chat.paused = bool(chat.queue)
-        chat.publish({"type": "error", "v": f"{type(ex).__name__}: {ex}"})
-        unsend(chat)
-    deliver(chat)
-    settle(chat)
-    chat.updated = time.time()
-    chat.save()
-    chat.publish({"type": "done", "answer": ""})
+    except (asyncio.CancelledError, Exception) as ex:
+        halt(chat, ex)
+    finish(chat, "")

@@ -1,9 +1,10 @@
 // The thinking fold: "생각" above an answer. Saved answers open closed; the live row (a running turn) opens and grows as the
 // model streams it. Claude only: the SDK sends summarized thinking text (agent.py thinking_delta). Muted text, like Claude's app.
 import * as stylex from '@stylexjs/stylex';
-import { useState } from 'react';
+import { useId } from 'react';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { t } from '../i18n';
+import { useKept } from '../lib/kept';
 
 const shimmer = stylex.keyframes({
   from: { backgroundPosition: '100% 0' },
@@ -49,8 +50,9 @@ const s = stylex.create({
   },
 });
 
-export function ThinkFold({ text, live = false }: { text: string; live?: boolean }) {
-  const [open, setOpen] = useState(live);
+export function ThinkFold({ text, live = false, fold }: { text: string; live?: boolean; fold?: string }) {
+  const own = useId();
+  const [open, setOpen] = useKept(`fold:${fold ?? own}`, live);
   if (!text.trim()) return null;
   return (
     <Collapsible

@@ -41,6 +41,9 @@ ui/
       settings.ts         settings snapshot and the language sync with the server
       ui.ts               layout state (sidebar open)
       draft.ts            unsent composer text (checked before a reload)
+      brainLogin.ts       signing in to a brain: runs outside the screens, so opening another tab does not end it
+    lib/
+      kept.ts             useKept(): useState that outlives its screen (typed text, opened logs). Use it for anything a page must not lose
     bridge/
       window.d.ts         typings for window.webkit, riseOS, riseHotkey(s)
       native.ts           page -> shell: PageMessage union, postNative(), typed helpers
@@ -61,13 +64,14 @@ ui/
       Toast.tsx           showToast(), ToastLayer (Astryx ToastViewport)
     shell/
       AppShell.tsx        frame: sidebar | header + page/thread + composer | right panels | toasts
-      Sidebar.tsx         new chat, page links, dated chat list (Today / Past), account row
+      Sidebar.tsx         rooms (War Room, Council, Coding go back to the last one; + starts a new one), new chat, page links, chat list, account row
       Header.tsx          sidebar toggle, back/forward, brand, new chat
       headerActions.tsx   extra header buttons (one line per worker)
       PluginsPage / ArchivePage / SettingsPage are mounted by AppShell (section 13)
       shortcuts.ts       page keys and riseKey actions (one handler, mounted in AppShell)
     chat/
-      ChatView.tsx        thread: saved messages, live turn, interrupted-answer retry
+      ChatView.tsx        thread: saved messages, live turn, Continue after a stop (from the same step in a coding loop)
+      rooms.ts            which War Room, Council or coding chat was open last
       turns.ts            pure: events -> rows (buildTurn), waiting indicator
       Composer.tsx        input, Enter to send, stop while running
     pages/                full-page screens (WP D, E, F, C)

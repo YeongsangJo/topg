@@ -18,6 +18,7 @@ import { Link } from '@astryxdesign/core/Link';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Icon } from '../../components/Icon';
 import { PhoneNumberField, type PhoneStatus } from './PhoneNumber';
+import { drop, useKept } from '../../lib/kept';
 
 const BLAND_PLAN = 'https://app.bland.ai/dashboard/pay?tab=plan';
 
@@ -108,9 +109,12 @@ export const PhoneForm = forwardRef<PhoneFormHandle, PhoneFormProps>(function Ph
   const { data: settings } = useSettings();
   const agentName = settings?.assistant || BRAND;
   const [s, setS] = useState<PhoneStatus | null>(null);
-  const [prov, setProv] = useState('');
-  const [to, setTo] = useState('');
-  const [voice, setVoice] = useState('');
+  // Chosen or typed here and not saved yet: still here after a visit to another tab. The rest is what the brain has.
+  const [edit, setEdit] = useKept<{ prov?: string; to?: string; voice?: string }>('draft:phone', {});
+  const prov = edit.prov ?? s?.provider ?? '', to = edit.to ?? s?.to ?? '', voice = edit.voice ?? s?.voice ?? '';
+  const setProv = (v: string) => setEdit(e => ({ ...e, prov: v }));
+  const setTo = (v: string) => setEdit(e => ({ ...e, to: v }));
+  const setVoice = (v: string) => setEdit(e => ({ ...e, voice: v }));
   const [busy, setBusy] = useState(false);
   const sRef = useRef<PhoneStatus | null>(null);
   sRef.current = s;
@@ -126,9 +130,6 @@ export const PhoneForm = forwardRef<PhoneFormHandle, PhoneFormProps>(function Ph
     void getPhone(true).then(raw => {
       const st = raw as unknown as PhoneStatus;
       setS(st);
-      setProv(st.provider || '');
-      setTo(st.to || '');
-      setVoice(st.voice || '');
     }).catch(e => showToast(t('저장 실패: ') + errText(e)));
   }, []);
 
@@ -170,6 +171,7 @@ export const PhoneForm = forwardRef<PhoneFormHandle, PhoneFormProps>(function Ph
     if (voiceRef.current) body.voice = voiceRef.current;
     const st = await setPhone(body) as unknown as PhoneStatus;
     setS(st);
+    drop('draft:phone');
     onSavedRef.current?.(st);
     return st;
   };
@@ -289,7 +291,7 @@ export const PhoneForm = forwardRef<PhoneFormHandle, PhoneFormProps>(function Ph
           )}
           <div {...stylex.props(styles.field)}>
             <b {...stylex.props(styles.fieldLabel)}>{t('내 휴대폰 번호')}</b>
-            <PhoneNumberField value={to} onChange={setTo} onSaved={st => { setS(st); setTo(st.to); }} />
+            <PhoneNumberField value={to} onChange={setTo} onSaved={st => { setS(st); setEdit(({ to: _saved, ...rest }) => rest); }} />
           </div>
           {on && (
             <div {...stylex.props(styles.field)}>

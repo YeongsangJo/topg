@@ -5,7 +5,7 @@ import { createStore } from './store';
 import * as ep from '../api/endpoints';
 import { ApiError } from '../api/client';
 import { isStreaming, subscribe } from '../api/events';
-import type { ChatDetail, ChatEvent, ChatKind, ChatListItem, ChatMessage, QueueItem, QueueState, WarAgent } from '../api/types';
+import type { ChatDetail, ChatEvent, ChatKind, ChatListItem, ChatMessage, LoopAt, QueueItem, QueueState, WarAgent } from '../api/types';
 import { BOOT, isNativeApp } from '../config';
 import { pick } from '../i18n';
 import { postNative, nativeNotify, nativeKeepAwake } from '../bridge/native';
@@ -13,10 +13,11 @@ import { settings } from './settings';
 import { macRun } from '../bridge/macRun';
 import { notifyApproval } from '../chat/ApprovalCard';
 import { draft } from './draft';
+import { hasDrafts } from '../lib/kept';
 
 export interface ChatState {
   messages: ChatMessage[];
-  events: ChatEvent[];   // progress of the running turn only
+  events: ChatEvent[];   // progress of the running turn. After its end they stay until the saved messages are here
   running: boolean;
   voice: boolean;        // asked by voice: the answer is read aloud in the native app
   kind: ChatKind;
@@ -32,7 +33,8 @@ export interface ChatState {
   origin?: ChatDetail['origin'];   // imported from another AI
   queuePaused?: boolean; // stopped while messages were queued: they wait for Resume
   plan?: boolean;        // coding chat: plan mode (read only)
-  rounds?: number;       // coding loop: at most this many rounds
+  rounds?: number;       // coding loop: at most this many rounds (0 = until the goal is reached)
+  at?: LoopAt;           // coding loop: the step it is at, or stopped at
   folder?: string;       // coding chat: the folder it works in
 }
 
@@ -99,7 +101,7 @@ export async function refreshList(): Promise<void> {
     return;
   }
   // A brain restart changes BOOT: this page is stale, so reload (unless something is typed).
-  if (BOOT && BOOT !== '__BOOT__' && res.headers.get('X-Rise-Boot') !== BOOT && !draft.text.trim()) {
+  if (BOOT && BOOT !== '__BOOT__' && res.headers.get('X-Rise-Boot') !== BOOT && !draft.text.trim() && !hasDrafts()) {
     location.reload();
     return;
   }
@@ -122,7 +124,7 @@ async function syncRunning(id: string): Promise<void> {
 
 function detailFields(d: ChatDetail): Partial<ChatState> {
   return { messages: d.messages, kind: d.kind, agents: d.agents, full: d.full, model: d.model, effort: d.effort, project: d.project ?? '', projectName: d.projectName ?? '', origin: d.origin,
-           queue: d.queue ?? [], queuePaused: !!d.queuePaused, plan: !!d.plan, rounds: d.rounds, folder: d.folder ?? '' };
+           queue: d.queue ?? [], queuePaused: !!d.queuePaused, plan: !!d.plan, rounds: d.rounds, at: d.at, folder: d.folder ?? '' };
 }
 
 // Open a room: fetch its detail (unless it is streaming here already) and follow it if it is running.
@@ -165,12 +167,7 @@ export function subscribeChat(id: string, from: number): void {
 // Text of queued messages that were not taken before a stop; the Composer puts it back in the input.
 export const unsent = createStore<{ text: string; n: number }>({ text: '', n: 0 });
 
-// The first error of the running turn, per room. The turn's rows are dropped when it ends, so an answer that failed
-// (not logged in, the model refused) left only "response interrupted" with no reason: finishTurn shows this instead.
-const turnErrors = new Map<string, string>();
-
 function onEvent(id: string, e: ChatEvent): void {
-  if (e.type === 'error' && !turnErrors.has(id)) turnErrors.set(id, String(e.v));
   // Live only (a replay of a finished chat has running false): give the text back to the composer of the open room.
   if (e.type === 'unsent' && id === chats.get().current && chatOf(chats.get(), id).running) unsent.set({ text: e.v, n: unsent.get().n + 1 });
   if (e.type === 'mac' || e.type === 'browser' || e.type === 'codex') return macRun(e);   // the Mac/Windows app only
@@ -221,9 +218,7 @@ setTimeout(() => { chats.subscribe(syncKeepAwake); settings.subscribe(syncKeepAw
 async function finishTurn(id: string, answer?: string): Promise<void> {
   const c = chatOf(chats.get(), id);
   notifyDone(id, answer);
-  const failed = turnErrors.get(id);
-  turnErrors.delete(id);
-  patchChat(id, { running: false, events: [], voice: false });
+  patchChat(id, { running: false, voice: false });   // the progress stays on screen until the saved messages replace it
   if (c.voice && isNativeApp) postNative({ kind: 'speak', text: answer ?? '' });
   try {
     const d = await ep.getChat(id);
@@ -234,9 +229,7 @@ async function finishTurn(id: string, answer?: string): Promise<void> {
       void refreshList();
       return;
     }
-    // Still no answer after the user's message: say why (the error the turn reported) above the retry button.
-    const unanswered = d.messages[d.messages.length - 1]?.role === 'user';
-    patchChat(id, { ...detailFields(d), ...(failed && unanswered ? { error: failed } : {}) });
+    patchChat(id, { ...detailFields(d), events: [] });
   } catch { /* keep the local messages */ }
   void refreshList();
 }
@@ -252,7 +245,6 @@ export async function startTurn(send: () => Promise<unknown>, userText: string |
   }
   const mine = userText != null ? { role: 'user' as const, content: userText } : null;
   const messages = mine ? [...c.messages, mine] : c.messages;
-  turnErrors.delete(id);
   patchChat(id, { messages, events: [], running: true, voice, error: undefined });
   try {
     await send();
@@ -269,6 +261,19 @@ export async function startTurn(send: () => Promise<unknown>, userText: string |
       error: pick('연결 오류: ', 'Connection error: ') + (err as Error).message,
     });
     if (shown && id === chats.get().current) unsent.set(u => ({ text: userText ?? '', n: u.n + 1 }));
+  }
+}
+
+// "Continue": the brain goes on from exactly where it stopped (coding loop: the same step), so the room is read from there.
+export async function continueTurn(): Promise<void> {
+  const id = chats.get().current;
+  if (chatOf(chats.get(), id).running) return;
+  try {
+    await ep.continueChat(id);
+    await loadChat(id);
+    void refreshList();
+  } catch (err) {
+    patchChat(id, { error: pick('연결 오류: ', 'Connection error: ') + (err as Error).message });
   }
 }
 

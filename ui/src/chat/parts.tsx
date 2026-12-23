@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import { Icon } from '../components/Icon';
 import { ChatSystemMessage } from '@astryxdesign/core/Chat';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { Link } from '@astryxdesign/core/Link';
+import { pick } from '../i18n';
 
 // Classic `@keyframes shimmer` (L173). The pulsing dot is a StatusDot.
 const shimmer = stylex.keyframes({
@@ -80,4 +82,11 @@ export function ThinkingLine({ text }: { text: string }) {
       <span {...stylex.props(s.thinkingText)}>{text}</span>
     </div>
   );
+}
+
+// Error text with its web addresses as links (e.g. the Google account check a brain asks for). They open in the browser.
+export function linked(text: string): ReactNode {
+  return text.split(/(https:\/\/\S+)/).map((p, i) => i % 2
+    ? <Link key={i} href={p} target="_blank" color="inherit" type="inherit" hasUnderline>{p.startsWith('https://accounts.google.com') ? pick('계정 확인', 'Verify account') : p}</Link>
+    : p);
 }

@@ -13,6 +13,7 @@ import { showToast } from '../../components/Toast';
 import { confirmAction } from '../../components/Confirm';
 import { Card, Row, RowButton, SettingsTitle, errText, styles as shared } from './shared';
 import { openObsidian } from './obsidian';
+import { drop, useKept } from '../../lib/kept';
 
 const local = stylex.create({
   page: { marginTop: 22 },
@@ -44,14 +45,15 @@ interface Edit { page: string; old: string; text: string }
 
 export function MemoryTab() {
   const [pages, setPages] = useState<MemoryPage[] | null>(null);
-  const [edit, setEdit] = useState<Edit | null>(null);
-  const [adds, setAdds] = useState<Record<string, string>>({});
+  const [edit, setEdit] = useKept<Edit | null>('draft:memory/edit', null);   // typed and not saved yet: still here after a visit to another tab
+  const [adds, setAdds] = useKept<Record<string, string>>('draft:memory/adds', {});
+  const closeEdit = () => drop('draft:memory/edit');
 
   const load = () => listMemory().then(r => setPages(r.pages)).catch(e => showToast(errText(e)));
   useEffect(() => { void load(); }, []);
 
   // Each write returns the whole list again, so the screen always shows what the brain holds.
-  const done = (r: { pages: MemoryPage[] }) => { setPages(r.pages); setEdit(null); };
+  const done = (r: { pages: MemoryPage[] }) => { setPages(r.pages); closeEdit(); };
   const fail = (e: unknown) => {
     if (e instanceof ApiError && e.status === 409) {   // the line changed or is gone: show the current list
       showToast(t('이미 바뀜. 새로 불러옴'));
@@ -71,7 +73,7 @@ export function MemoryTab() {
     if (!text) return;
     try {
       done(await addFact(page, text));
-      setAdds(a => ({ ...a, [page]: '' }));
+      if (Object.keys(adds).every(k => k === page || !adds[k])) drop('draft:memory/adds'); else setAdds(a => ({ ...a, [page]: '' }));
     } catch (e) { fail(e); }
   };
 
@@ -105,9 +107,9 @@ export function MemoryTab() {
                     <>
                       <TextInput label={t('기억')} isLabelHidden size="sm" hasAutoFocus value={edit.text} containerXstyle={local.inputField} controlXstyle={local.input}
                         onChange={v => setEdit({ ...edit, text: v })}
-                        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void saveEdit(); if (e.key === 'Escape') setEdit(null); }} />
+                        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void saveEdit(); if (e.key === 'Escape') closeEdit(); }} />
                       <div {...stylex.props(local.controls)}>
-                        <RowButton variant="secondary" label={t('취소')} onClick={() => setEdit(null)} />
+                        <RowButton variant="secondary" label={t('취소')} onClick={closeEdit} />
                         <RowButton variant="primary" label={t('저장')} onClick={() => void saveEdit()} />
                       </div>
                     </>

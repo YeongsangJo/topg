@@ -3,7 +3,7 @@
 // the picked answer, numbers and the activity log). The data comes from ./council.ts; messages, tool rows, avatars and the
 // summary header are the ones the other rooms use.
 import * as stylex from '@stylexjs/stylex';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
@@ -15,7 +15,7 @@ import type { WarAgent } from '../api/types';
 import { BRAND, LOCALE } from '../config';
 import { pick, pickf, t } from '../i18n';
 import { showToast } from '../components/Toast';
-import { TurnRowView } from './ChatView';
+import { GoOn, TurnRowView } from './ChatView';
 import { Message } from './Message';
 import { Markdown } from './Markdown';
 import { ToolRow, toolDetail, toolLabel } from './ToolRow';
@@ -149,7 +149,7 @@ const PaneBody = memo(function PaneBody({ p }: { p: PaneView; n: number }) {
       {...stylex.props(s.body)}
     >
       {p.status === 'queued' && <div {...stylex.props(s.muted)}>{pick('Gemini는 하나씩 차례로 답해요', 'Gemini models answer one at a time')}</div>}
-      {p.tools.map(x => <ToolRow key={x.id} name={x.name} args={x.args} out={x.out} />)}
+      {p.tools.map((x, i) => <Fragment key={i}>{x.say && <Markdown text={x.say} />}<ToolRow name={x.name} args={x.args} out={x.out} /></Fragment>)}
       {rows.map((r, i) => (r.kind === 'error' ? null : <TurnRowView key={r.kind === 'tool' ? r.id : i} r={r} agentName="" />))}
       {p.content && <Markdown text={p.content} />}
       {p.status === 'run' && !rows.some(r => r.kind === 'text') && <ThinkingLine text={t('생각하는 중')} />}
@@ -323,14 +323,15 @@ export function CouncilView({ id }: { id: string }) {
   const follow = useRef(true);
 
   const rounds = useMemo(() => savedRounds(c.messages), [c.messages]);
-  const live = useMemo<LiveRound[]>(() => (c.running ? liveRounds(c.events) : []), [c.running, c.events]);
+  const live = useMemo<LiveRound[]>(() => liveRounds(c.events), [c.events]);
+  const busy = c.running || live.length > 0;   // after the end the progress stays until the saved answers are here
   const last = rounds[rounds.length - 1];
   const cur = live[live.length - 1];
   const answering = !!cur && cur.phase === 'answers';
   const now = useNow(c.running);
 
   const base = cur ? cur.panes : last ? last.panes : [];
-  const fresh = !c.running && !base.length;
+  const fresh = !busy && !base.length;
   const agents: WarAgent[] = c.agents;
   const panes = useMemo(() => withNew(base, agents), [base, agents]);
   const mode: CouncilMode = chosen ?? (panes.length > 3 ? 'dashboard' : 'columns');
@@ -353,7 +354,7 @@ export function CouncilView({ id }: { id: string }) {
     ? <Columns panes={ps} now={now} tall={tall} focus={focus} />
     : <Dashboard panes={ps} now={now} tall={tall} assistant={assistant} lead={lead} onOpen={x => { setFocus(x); choose('columns'); }} />);
   const msg = (m: Parameters<typeof Message>[0]['m'], index: number, isLast: boolean) => (
-    <Message m={m} index={index} isLast={isLast && !c.running} editable={!c.running} war agentName={assistant} />
+    <Message m={m} index={index} isLast={isLast && !c.running} editable={!c.running} war agentName={assistant} room={id} end={index === c.messages.length - 1} />
   );
   const wrap = async () => {
     setWrapping(true);
@@ -377,14 +378,17 @@ export function CouncilView({ id }: { id: string }) {
       >
         {fresh && <div {...stylex.props(s.hello)}><RoomHello icon="council" title={t('Council')} sub={status} /></div>}
         {rounds.map(r => {
-          const isLast = r === last, open = isLast && !c.running;
-          const failed = open && !r.sum;
+          const isLast = r === last, open = isLast && !busy;
+          // Stopped with something to keep (an answer, or a summary cut short): Continue asks only the members that have not answered.
+          const goOn = open && (r.sum ? !!r.sum.cut : r.panes.some(p => p.status !== 'error'));
+          const failed = open && !r.sum && !goOn;
           return (
             <div key={r.userIndex} {...stylex.props(s.round, isLast && answering && live.length === 1 && s.fill)}>
               {r.user && msg(r.user, r.userIndex, false)}
               {open ? (panes.length > 0 && board(panes, false))
                 : r.panes.length > 0 && <PastAnswers panes={r.panes} now={now} />}
               {r.sum && <div {...stylex.props(s.sum)}>{msg(r.sum, r.sumIndex, isLast)}<SumNotes panes={r.panes} checked={r.sum.checked} /></div>}
+              {goOn && <GoOn at={r.sum ? pick('정리', 'Summary') : pickf('{n}개 중 {done}개 완료', '{done} of {n} answered', { n: r.panes.length, done: r.panes.filter(p => p.status === 'done').length })} />}
               {failed && (
                 <div {...stylex.props(s.wait)}>
                   <span {...stylex.props(s.muted)}>

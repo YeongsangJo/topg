@@ -1,5 +1,4 @@
 // Settings > Defaults (classic drawDefaults L1900-1919; save 1983-2015 sends chat and war; empty current chat gets the new defaults, L2003).
-import { useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { Selector } from '@astryxdesign/core/Selector';
 import { t } from '../../i18n';
@@ -21,6 +20,7 @@ import { useModelCatalog } from '../../chat/composer/conversation';
 import { modelTree } from '../../chat/composer/Chips';
 import { brainOn, defaultEffort, effortFor, effortName, modelName, type ModelCatalog } from '../../chat/composer/models';
 import type { Settings } from '../../api/types';
+import { drop, useKept } from '../../lib/kept';
 
 // Classic .perm.model (L276-280), .member chips (L270-273, 537), .add-agent (L274-275). Latin text in Porsche.
 const porsche = '-apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Pretendard", system-ui, sans-serif';
@@ -92,9 +92,9 @@ export function DefaultsTab() {
 
 function DefaultsForm({ data }: { data: Settings }) {
   const cat = useModelCatalog();
-  const [chat, setChat] = useState(data.chat);
-  const [war, setWar] = useState<{ agents: Agent[]; full: boolean }>({ agents: data.war.agents, full: data.war.full });
-  const [style, setStyle] = useState(data.style ?? { preset: '', custom: '' });
+  const [chat, setChat] = useKept('draft:defaults/chat', data.chat);   // changed and not saved yet: still here after a visit to another tab
+  const [war, setWar] = useKept<{ agents: Agent[]; full: boolean }>('draft:defaults/war', { agents: data.war.agents, full: data.war.full });
+  const [style, setStyle] = useKept('draft:defaults/style', data.style ?? { preset: '', custom: '' });
 
   const newest = cat.claude.find(m => m.isDefault)?.model ?? data.defaultModel;   // what "always the newest" means today for this account
   const onSave = async () => {
@@ -112,7 +112,8 @@ function DefaultsForm({ data }: { data: Settings }) {
     if (c && c.loaded && !c.messages.length && c.kind !== 'war') {
       await patchChat(id, { full: d.chat.full, model: d.defaultModel || d.chat.model, effort: d.chat.effort }).catch(() => undefined);   // classic L2007 sends defaultModel
     }
-    void refreshSettings();
+    await refreshSettings();
+    drop('draft:defaults/*');
   };
 
   return (

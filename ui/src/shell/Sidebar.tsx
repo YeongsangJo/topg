@@ -9,6 +9,7 @@ import { chats, chatOf, pendingApprovals, renameChat, deleteChat, newChatId } fr
 import { navigate, routes } from '../state/route';
 import { ui, toggleSide, closeSideIfNarrow, NARROW_MAX } from '../state/ui';
 import { startWarRoom, startCouncil, startCoding } from '../chat/WarRoom';
+import { lastRoom, type RoomKind } from '../chat/rooms';
 import { pick as say, t } from '../i18n';
 import { Icon } from '../components/Icon';
 import { Button } from '@astryxdesign/core/Button';
@@ -122,9 +123,16 @@ async function copyMarkdown(id: string, title: string): Promise<void> {
 const styles = stylex.create({
   unreadText: { fontWeight: 600 },
   side: {
-    width: 270,   // the longest row ("Scheduled tasks" in the display font) fits at the size of the others
+    // Dragged with SideGrip (panels/Grip.tsx). At 270 the longest row ("Scheduled tasks" in the display font) fits; narrower, all row
+    // names shrink together. A card of its own, with the corners of the chat card beside it.
+    width: { default: 'max(220px, min(var(--rise-side-w, 270px), calc(100vw - 384px)))', '@media (max-width: 640px)': 270 },
     flex: 'none',
-    height: '100%',
+    boxSizing: 'border-box',
+    containerType: 'inline-size',
+    marginLeft: { default: 8, '@media (max-width: 640px)': 0 },
+    marginBlock: { default: 8, '@media (max-width: 640px)': 0 },
+    borderRadius: { default: 12, '@media (max-width: 640px)': '0 12px 12px 0' },
+    overflow: 'hidden',
     display: 'flex',
     flexDirection: 'column',
     backgroundColor: 'var(--color-background-body)',
@@ -163,13 +171,18 @@ const styles = stylex.create({
     paddingRight: 0,
     justifyContent: 'flex-start',
     width: '100%',
-    borderRadius: 3,
+    borderRadius: 12,
     fontSize: 14,
     textAlign: 'left',
     minWidth: 0,
   },
-  rowBtnOn: { backgroundColor: 'var(--color-background-muted)', boxShadow: 'inset 3px 0 0 var(--hl, var(--color-text-primary))' },
-  rowInner: { position: 'relative', display: 'flex', alignItems: 'center', gap: 10, width: '100%', minWidth: 0, paddingBlock: 8, paddingLeft: 10, paddingRight: 2 },
+  rowBtnOn: { backgroundColor: 'var(--color-background-muted)' },
+  // The mark of the open page: a short bar inside the rounded row.
+  mark: { position: 'absolute', left: 6, top: 11, bottom: 11, width: 3, borderRadius: 2, pointerEvents: 'none', backgroundColor: 'var(--hl, var(--color-text-primary))' },
+  rowWrap: { position: 'relative', display: 'flex', width: '100%', minWidth: 0 },
+  plus: { position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', width: 28, height: 28, borderRadius: 8 },
+  rowPlus: { paddingRight: 34 },
+  rowInner: { position: 'relative', display: 'flex', alignItems: 'center', gap: 10, width: '100%', minWidth: 0, paddingBlock: 8, paddingLeft: 4, paddingRight: 2 },
   rowLabel: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   list: { overflowY: 'auto', flex: 1, minHeight: 0, marginTop: 6, paddingBottom: 16, paddingInline: 8 },
   // Classic .side h4: margin 16px 10px 4px (the list adds its own 8 px).
@@ -192,7 +205,7 @@ const styles = stylex.create({
     paddingBlock: 7,
     paddingInline: 6,
     paddingLeft: 10,
-    borderRadius: 3,
+    borderRadius: 12,
     fontSize: 14,
     ':hover': { backgroundColor: 'var(--color-background-muted)' },
   },
@@ -208,7 +221,7 @@ const styles = stylex.create({
     textAlign: 'left',
   },
   groupIcon: { display: 'inline-flex', verticalAlign: '-1px', marginRight: 6 },
-  moreRows: { width: '100%', height: 32, borderRadius: 3 },
+  moreRows: { width: '100%', height: 32, borderRadius: 12 },
   itemText: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   more: { width: 26, height: 26, flex: 'none' },
   // Classic li input.rename. The row supplies the padding (inputs are zeroed by the reset layer too).
@@ -232,17 +245,18 @@ const styles = stylex.create({
     paddingBlock: 0,
     display: 'flex',
     justifyContent: 'flex-start',
-    borderRadius: 10,
+    borderRadius: 12,
     fontSize: 14,
     textAlign: 'left',
     minWidth: 0,
   },
-  accountInner: { display: 'flex', alignItems: 'center', gap: 10, width: '100%', minWidth: 0, paddingBlock: 8, paddingInline: 10 },
+  accountInner: { display: 'flex', alignItems: 'center', gap: 10, width: '100%', minWidth: 0, paddingBlock: 8, paddingLeft: 4, paddingRight: 10 },
   meName: { flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10 },
   // Classic label fonts: the action rows and group headings are set in RISE Porsche with the classic stack. Latin names
   // only get the 13 px and .05em of :lang(en) .side .row-btn when the UI is English.
   latin: { fontFamily: '"TopG Display", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif' },
-  latinEn: { fontSize: 13, letterSpacing: '.05em' },
+  rowSize: { fontSize: 'clamp(10px, calc(7cqw - 4.9px), 14px)' },   // 14 px at 270; the icon beside it keeps its size, so the text gives a little more
+  latinEn: { fontSize: 'clamp(9px, calc(6.8cqw - 5.36px), 13px)', letterSpacing: '.05em' },   // 13 px at 270
   groupEn: { letterSpacing: '.05em' },   // classic :lang(en) .side h4
   gear: { display: 'flex', flex: 'none', marginLeft: 'auto', color: 'var(--color-text-secondary)', width: 18, height: 18 },
 });
@@ -255,19 +269,40 @@ const GEAR =
 // Every row has the same letter size (owner rule, 2026-12-22): a label must fit 270 px as it is, so keep translations short.
 // on: the page this row opens is showing. Classic .side .row-btn.on: the list tint and a 3 px orange bar on the left.
 // Shortcuts are listed in Settings, not here: over a row they covered its name.
-function ActionRow({ icon, label, on, onClick }: { icon: string; label: string; on?: boolean; onClick: () => void }) {
+function ActionRow({ icon, label, on, onClick, plus }: { icon: string; label: string; on?: boolean; onClick: () => void; plus?: boolean }) {
   return (
-    <Button
-      label={label}
-      variant="ghost"
-      xstyle={on ? [styles.rowBtn, styles.rowBtnOn] : styles.rowBtn}
-      onClick={onClick}
-    >
-      <span {...stylex.props(styles.rowInner)}>
-        <Icon name={icon} size={18} />
-        <span {...stylex.props(styles.rowLabel, styles.latin, LANG === 'en' && styles.latinEn)}>{label}</span>
-      </span>
-    </Button>
+    <div {...stylex.props(styles.rowWrap)} data-on={on || undefined}>
+      <Button
+        label={label}
+        variant="ghost"
+        xstyle={on ? [styles.rowBtn, styles.rowBtnOn] : styles.rowBtn}
+        onClick={onClick}
+      >
+        <span {...stylex.props(styles.rowInner, plus && styles.rowPlus)}>
+          <Icon name={icon} size={18} />
+          <span {...stylex.props(styles.rowLabel, styles.latin, styles.rowSize, LANG === 'en' && styles.latinEn)}>{label}</span>
+        </span>
+      </Button>
+      {/* Outside the button, which cuts off what lies in its own margin. */}
+      {on && <span aria-hidden="true" {...stylex.props(styles.mark)} />}
+    </div>
+  );
+}
+
+// War Room, Council, Coding: the row goes back to the room you were in (chat/rooms.ts), the + starts a new one.
+// States: no room yet: the row makes the first, no + · a room, but another page is open: the row returns to it, + · in the room: the row
+// is marked, + · in a room where nothing was said yet: marked, no + (this is the new one).
+function RoomRow({ icon, label, kind, start, route }: { icon: string; label: string; kind: RoomKind; start: () => Promise<void>; route: string }) {
+  const last = chats.useStore(s => lastRoom(s, kind));
+  const here = chats.useStore(s => chatOf(s, s.current).kind === kind && route === `c/${s.current}`);
+  const blank = chats.useStore(s => { const c = chatOf(s, s.current); return !c.messages.length && !c.running; });
+  const plus = here ? !blank : !!last;
+  const add = say('새로 시작', 'Start a new one');
+  return (
+    <div {...stylex.props(styles.rowWrap)} data-room-row={kind}>
+      <ActionRow icon={icon} label={label} on={here} plus={plus} onClick={() => { if (here) closeSideIfNarrow(); else if (last) pick(last); else void start(); }} />
+      {plus && <IconButton label={`${add}: ${label}`} tooltip={add} variant="ghost" size="sm" xstyle={styles.plus} icon={<Icon name="plus" size={15} />} onClick={() => void start()} />}
+    </div>
   );
 }
 
@@ -392,7 +427,7 @@ export function Sidebar() {
   // does not hide them.
   return (
     <>
-    <aside {...stylex.props(styles.side, styles.overlay, !sideOpen && styles.hidden)} style={sideStyle(tint, hl)} aria-label={name}>
+    <aside {...stylex.props(styles.side, styles.overlay, !sideOpen && styles.hidden)} style={sideStyle(tint, hl)} aria-label={name} data-rise-side>
         <div {...stylex.props(styles.top)}>
           <div {...stylex.props(styles.brand)}>
             <img src="/logo.png" alt="" {...stylex.props(styles.brandLogo)} />
@@ -408,9 +443,9 @@ export function Sidebar() {
           />
         </div>
         <div {...stylex.props(styles.rowsWrap)}>
-          <ActionRow icon="newWar" label={t('War Room')} onClick={() => void startWarRoom()} />
-          <ActionRow icon="council" label={t('Council')} onClick={() => void startCouncil()} />
-          <ActionRow icon="code" label={t('코딩')} onClick={() => void startCoding()} />
+          <RoomRow icon="newWar" label={t('War Room')} kind="war" start={startWarRoom} route={route} />
+          <RoomRow icon="council" label={t('Council')} kind="council" start={startCouncil} route={route} />
+          <RoomRow icon="code" label={t('코딩')} kind="code" start={() => startCoding()} route={route} />
           <ActionRow icon="newChat" label={t('새 대화')} onClick={newChat} />
           <ActionRow icon="search" label={t('채팅 검색')} onClick={openSearch} />
           <ActionRow icon="projects" label={t('프로젝트')} on={page === 'projects'} onClick={() => { navigate('projects'); closeSideIfNarrow(); }} />

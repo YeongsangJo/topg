@@ -101,6 +101,7 @@ button.rise-row-fill > span, button.rise-row-fill > span > span { width: 100%; }
 
 /* Council panes are narrow: a long path in a tool row ends in an ellipsis instead of running under the pane's edge. */
 [data-council-body] .rise-fold { min-width: 0; max-width: 100%; }
+[data-council-body] .rise-tool > .astryx-collapsible-trigger > span:last-child > span + span { margin-inline-start: 8px; }   /* the +N −M beside a file name */
 [data-council-body] .rise-fold > .astryx-collapsible-trigger { width: 100%; justify-content: flex-start; }
 [data-council-body] .rise-fold > .astryx-collapsible-trigger > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 7px; margin-block: -7px; }   /* Astryx trims this box to the letters: the padding keeps their tops */
 

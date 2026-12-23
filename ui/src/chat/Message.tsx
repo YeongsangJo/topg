@@ -2,7 +2,7 @@
 // Port of classic userMsg (L841-847), riseMsg (889-921) and the message actions (click handler L908-916).
 // Memoized: a streaming turn never re-renders the saved list (classic rule, section 1.8).
 import * as stylex from '@stylexjs/stylex';
-import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
@@ -17,14 +17,15 @@ import { Markdown } from './Markdown';
 import { ToolRow, StatPair } from './ToolRow';
 import { undoTo } from '../panels/WorkPanel';
 import { LIST_TOOLS } from './TaskList';
-import { jobName, resultName, verdictName } from './loop';
+import { jobName, resultName, stepsUsed, verdictName } from './loop';
 import { showWork } from '../panels/actions';
 import { setConversationPlan } from './composer/conversation';
 import { chats, chatOf, sendText } from '../state/chats';
 import { ThinkFold } from './Thinking';
 import { changedFiles } from './diff';
+import { useKept } from '../lib/kept';
 import { FileChips, highlightTags, splitFiles, useTagSources } from './userText';
-import { NoteLine, Who } from './parts';
+import { linked, NoteLine, Who } from './parts';
 import { editAndResend, retryLast } from './actions';
 
 import { openArtifact } from '../panels/artifactState';
@@ -138,7 +139,9 @@ const s = stylex.create({
   loopSoft: { color: 'var(--color-text-primary)' },
   jobRow: { marginBlock: -7 },   // folded roles sit closer together than whole answers
   jobBody: { paddingTop: 8, paddingBottom: 10 },
-  jobErr: { fontSize: 14, color: 'var(--color-error)', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' },
+  cut: { marginTop: 10, fontSize: 14, color: 'var(--color-text-secondary)', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' },
+  say: { fontSize: 14, color: 'var(--color-text-primary)', paddingBlock: 4 },
+  jobErr: { marginTop: 10, fontSize: 14, color: 'var(--color-error)', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' },
 });
 
 // Icon-only action button with an accessible name (classic aria-label).
@@ -183,6 +186,8 @@ interface Props {
   editable: boolean;     // not running: user messages can be edited
   war: boolean;          // War Room room: the summary carries a header
   agentName: string;
+  room: string;          // chat id: what was opened in it stays open (lib/kept.ts)
+  end: boolean;          // the last message of the room: its "stopped" line with Continue is drawn below it (ChatView)
 }
 
 export const Message = memo(function Message(p: Props) {
@@ -277,27 +282,38 @@ function LoopLine({ m }: { m: Extract<ChatMessage, { role: 'assistant' }> }) {
   );
 }
 
-// Coding loop: what one role said, folded to its name and verdict (the report below is what the user reads first).
-function JobMessage({ m }: { m: Extract<ChatMessage, { role: 'agent' }> }) {
-  const tools = (m.tools ?? []).filter(x => !LIST_TOOLS.has(x.name));
-  const [open, setOpen] = useState(!!m.error);
-  const sub = [jobName(m.job!), (m.round ?? 0) > 1 && pickf('{n}번째 바퀴', 'Round {n}', { n: m.round! }), m.error ? t('오류') : verdictName(m.verdict)].filter(Boolean).join(' · ');
+// Why an answer has no end. "Stopped" on the last message is said by the Continue line below it.
+function CutLine({ m, end }: { m: Extract<ChatMessage, { role: 'agent' | 'assistant' }>; end: boolean }) {
+  if (m.cut === 'limit') return <div {...stylex.props(s.cut)}>{stepsUsed()}</div>;
+  if (m.error) return <div {...stylex.props(s.jobErr)}>{linked(t(m.error))}</div>;
+  if (m.cut === 'closed') return <div {...stylex.props(s.cut)}>{pick('앱이 꺼져서 여기서 멈췄어요', 'Stopped here because the app closed')}</div>;
+  return m.cut && !end ? <div {...stylex.props(s.cut)}>{pick('여기서 멈췄어요', 'Stopped here')}</div> : null;
+}
+
+// Coding loop: what one role said, folded to its name and verdict (the report below is what the user reads first). A role that was
+// cut off starts open: nothing below it says what it had done.
+function JobMessage({ m, room, index, end }: { m: Extract<ChatMessage, { role: 'agent' }>; room: string; index: number; end: boolean }) {
+  const tools = m.tools ?? [];
+  const [open, setOpen] = useKept(`fold:${room}/${index}/job`, !!m.error || !!m.cut);
+  const sub = [jobName(m.job!), (m.round ?? 0) > 1 && pickf('{n}번째 바퀴', 'Round {n}', { n: m.round! }), m.error ? t('오류') : m.cut ? t('멈춤') : verdictName(m.verdict)].filter(Boolean).join(' · ');
   return (
     <div {...stylex.props(s.msg, s.jobRow)} data-job-said={m.job}>
       <Collapsible isOpen={open} onOpenChange={setOpen} chevronPosition="start" className="rise-fold" trigger={<Who provider={m.provider} name={m.name} sub={sub} />}>
         <div {...stylex.props(s.jobBody)}>
-          {tools.length > 0 && <WorkFold tools={tools} />}
-          {m.error ? <div {...stylex.props(s.jobErr)}>{m.error}</div> : <Markdown text={m.content || verdictName(m.verdict)} />}
+          {m.thinking && <ThinkFold text={m.thinking} fold={`${room}/${index}/think`} />}
+          {tools.length > 0 && <WorkFold tools={tools} fold={`${room}/${index}`} cut={!!m.cut} />}
+          {(m.content || (!m.error && !m.cut)) && <Markdown text={m.content || verdictName(m.verdict)} />}
+          <CutLine m={m} end={end} />
         </div>
       </Collapsible>
     </div>
   );
 }
 
-function AnswerMessage({ m, isLast, war, agentName, wrap, visible }: Props & { wrap: WrapProps; visible: boolean }) {
+function AnswerMessage({ m, isLast, war, agentName, wrap, visible, room, index, end }: Props & { wrap: WrapProps; visible: boolean }) {
   if (m.role !== 'assistant' && m.role !== 'agent') return null;
-  if (m.role === 'agent' && m.job) return <JobMessage m={m} />;
-  const tools = (m.tools ?? []).filter(x => !LIST_TOOLS.has(x.name));
+  if (m.role === 'agent' && m.job) return <JobMessage m={m} room={room} index={index} end={end} />;
+  const tools = m.tools ?? [];
   const changed = changedFiles(tools);
   const isMember = m.role === 'agent';
   const docs = versionsOf([m]).filter(v => v.kind === 'md');   // Markdown files this answer wrote: open beside the chat
@@ -306,10 +322,11 @@ function AnswerMessage({ m, isLast, war, agentName, wrap, visible }: Props & { w
       {m.role === 'agent' && <Who provider={m.provider} name={m.name} />}
       {m.role === 'assistant' && m.loop && <Who provider={m.provider ?? 'rise'} name={m.name ?? agentName} sub={jobName('report')} />}
       {m.role === 'assistant' && war && !m.loop && <Who provider="rise" name={agentName} sub={pick('정리', 'Summary')} />}
-      {m.role === 'assistant' && m.thinking && <ThinkFold text={m.thinking} />}
-      {tools.length > 0 && <WorkFold secs={m.role === 'assistant' ? m.secs : undefined} tools={tools} usage={m.role === 'assistant' ? m.usage : undefined} />}
+      {m.thinking && <ThinkFold text={m.thinking} fold={`${room}/${index}/think`} />}
+      {tools.length > 0 && <WorkFold fold={`${room}/${index}`} cut={!!m.cut} secs={m.role === 'assistant' ? m.secs : undefined} tools={tools} usage={m.role === 'assistant' ? m.usage : undefined} />}
       {m.role === 'assistant' && m.loop && <LoopLine m={m} />}
-      <Markdown text={m.content} />
+      {m.content && <Markdown text={m.content} />}
+      <CutLine m={m} end={end} />
       {changed.length > 0 && <ChangedFiles files={changed} />}
       {isLast && m.role === 'assistant' && <GoAhead />}
       <div {...stylex.props(s.acts, visible ? s.actsShown : s.actsHidden)}>
@@ -335,10 +352,13 @@ const timeText = (secs: number): string => (secs >= 60
   ? pickf('{m}분 {s}초', '{m}m {s}s', { m: Math.floor(secs / 60), s: secs % 60 })
   : pickf('{s}초', '{s}s', { s: secs }));
 
-// "Worked for 1m 5s · 3 steps" (fold of the tool rows). Classic L889-899.
-function WorkFold({ secs, tools, usage }: { secs?: number; tools: ToolCall[]; usage?: { in: number; out: number; cached?: number } }) {
-  const [open, setOpen] = useState(false);
+// "Worked for 1m 5s · 3 steps" (fold of the tool rows). Classic L889-899. Inside, what the model wrote before a step stands above it, as
+// it did while it worked. Work that was cut off starts open.
+function WorkFold({ secs, tools: all, usage, fold, cut }: { secs?: number; tools: ToolCall[]; usage?: { in: number; out: number; cached?: number }; fold: string; cut: boolean }) {
+  const [open, setOpen] = useKept(`fold:${fold}`, cut);
+  const tools = all.filter(x => !LIST_TOOLS.has(x.name));
   const n = tools.length;
+  if (!n && !all.some(x => x.say)) return null;
   const time = secs == null ? '' : timeText(secs);
   const summary = secs != null
     ? pickf('{time} 동안 작업 · 작업 {n}개', 'Worked for {time} · {n} steps', { time, n })
@@ -353,7 +373,12 @@ function WorkFold({ secs, tools, usage }: { secs?: number; tools: ToolCall[]; us
     >
       <div {...stylex.props(s.workBody)}>
         {usage && <div {...stylex.props(s.workSummary)}>{pickf('토큰 {n} · 캐시에서 읽음 {p}%', '{n} tokens · {p}% read from cache', { n: (usage.in + usage.out).toLocaleString(), p: usage.in ? Math.round((usage.cached ?? 0) / usage.in * 100) : 0 })}</div>}
-        {tools.map(tc => <ToolRow key={tc.id} name={tc.name} args={tc.args} out={tc.out} />)}
+        {open && all.map((tc, i) => (
+          <Fragment key={i}>
+            {tc.say && <div {...stylex.props(s.say)}><Markdown text={tc.say} /></div>}
+            {!LIST_TOOLS.has(tc.name) && <ToolRow name={tc.name} args={tc.args} out={tc.out} fold={`${fold}/${i}`} />}
+          </Fragment>
+        ))}
       </div>
     </Collapsible>
   );

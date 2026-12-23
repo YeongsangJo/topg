@@ -14,6 +14,7 @@ import * as ep from '../../api/endpoints';
 import { pluginFlow, connectPlugin, disconnectPlugin, setOpen, submitPluginUrl } from './flow';
 import { pillFont, pillXs } from './pill';
 import type { PluginDetail, PluginInfo } from './types';
+import { drop, useKept } from '../../lib/kept';
 
 // Official logos (icons/SOURCES.txt). Other plugins show the plug icon (classic PL_LOGOS, L1310).
 const PL_LOGOS = ['notion', 'slack', 'google', 'github', 'bland', 'home', 'x', 'reddit', 'instagram', 'facebook', 'linkedin'];
@@ -112,14 +113,14 @@ export function PluginLogo({ id, logo, flat }: { id: string; logo?: boolean; fla
 
 // Address field for a paste-URL plugin (Home Assistant). Enter submits. The button is the card's one Connect button.
 export function PasteRow({ id }: { id: string }) {
-  const [value, setValue] = useState('');
+  const [value, setValue] = useKept(`draft:address/${id}`, '');
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => { field.current?.focus(); }, []);
   const submit = async () => {
     if (busy) return;
     setBusy(true);
-    await submitPluginUrl(id, value);
+    if (await submitPluginUrl(id, value)) drop(`draft:address/${id}`);
     setBusy(false);
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') void submit(); };

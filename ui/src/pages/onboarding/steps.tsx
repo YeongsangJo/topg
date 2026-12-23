@@ -13,6 +13,7 @@ import {
 } from './parts';
 import { obBack, obNext, obPickLang, obPickPhoto, obOpenObsidian, obMacPerm, obPickPlace, setPhoneHandle } from './actions';
 import { BrainLogin } from '../settings/BrainLogin';
+import { cancelLogin } from '../../state/brainLogin';
 import { PhoneForm, type PhoneFormHandle } from '../settings/PhoneForm';
 import { PluginCard } from '../plugins/PluginCard';
 import type { PluginInfo } from '../plugins/types';
@@ -161,7 +162,7 @@ function Login({ st, nav }: { st: ObState; nav: Nav }) {
             : ok === true
             ? <span {...stylex.props(cardKeyStyle)}><span>{t('연결 완료 ✓')}</span></span>
             : ok === false
-              ? <Button size="sm" variant="primary" label={open ? t('처음부터') : t('로그인')} onClick={() => { ob.set({ loginOpen: '' }); setTimeout(() => ob.set({ loginOpen: id }), 0); }} />
+              ? <Button size="sm" variant="primary" label={open ? t('처음부터') : t('로그인')} onClick={() => { cancelLogin(id); ob.set({ loginOpen: '' }); setTimeout(() => ob.set({ loginOpen: id }), 0); }} />
               : brains.error && !brains.loading
                 ? <Button size="sm" variant="secondary" label={t('다시 확인')} onClick={() => void refreshBrains()} />   // the check failed: not "checking" forever
                 : <span>{t('확인 중…')}</span>;

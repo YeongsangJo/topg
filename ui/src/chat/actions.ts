@@ -24,7 +24,7 @@ export function retryLast(): void {
   const id = chats.get().current;
   const c = chatOf(chats.get(), id);
   if (c.running) return;
-  const i = c.messages.map(m => m.role).lastIndexOf('user');
+  const i = c.messages.map(m => m.role === 'user' && !m.go).lastIndexOf(true);   // the last request, not a "Continue" (chats.asked)
   if (i < 0) return;
   truncate(id, i + 1);
   void startTurn(keepOnFail(id, c.messages, () => ep.retryChat(id)), null);

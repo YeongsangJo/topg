@@ -1,11 +1,12 @@
 // Settings > Brains (classic drawBrains L1884-1898). Connected brains stay connected; the main brain is chosen among them.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Badge } from '@astryxdesign/core/Badge';
 import { t, pickf } from '../../i18n';
-import { useBrains, useSettings, refreshSettings, refreshAfterLogin, recheckGemini } from '../../state/resources';
+import { useBrains, useSettings, refreshBrains, refreshSettings, refreshAfterLogin, recheckGemini } from '../../state/resources';
 import { patchSettings } from '../../api/endpoints';
+import { logins } from '../../state/brainLogin';
 import { showToast } from '../../components/Toast';
 import { Card, Row, RowButton, SettingsTitle, styles as shared, errText } from './shared';
 import { BrainLogin } from './BrainLogin';
@@ -23,7 +24,8 @@ const local = stylex.create({
 export function BrainsTab() {
   const brains = useBrains();
   const { data: settings } = useSettings();
-  const [login, setLogin] = useState<string | null>(null);
+  const login = logins.useStore(x => x.open);   // kept outside: the box is still there after a visit to another tab
+  useEffect(() => { void refreshBrains(); }, []);
   const [busy, setBusy] = useState(false);
 
   if (!brains.loaded || !settings) return <Spinner label={t('불러오는 중…')} xstyle={shared.state} />;
@@ -58,7 +60,7 @@ export function BrainsTab() {
                 {verify && <RowButton variant="primary" label={t('계정 확인')} onClick={() => window.open(verify, '_blank')} />}
                 {verify && <RowButton variant="secondary" label={t('확인 완료')} onClick={() => void recheckGemini()} />}
                 {ok && !verify && !main && <RowButton variant="secondary" label={t('주 두뇌로')} isDisabled={busy} onClick={() => void makeMain(b.id)} />}
-                <RowButton variant={ok ? 'secondary' : 'primary'} label={t(ok ? '다시 연결' : '연결')} onClick={() => setLogin(b.id)} />
+                <RowButton variant={ok ? 'secondary' : 'primary'} label={t(ok ? '다시 연결' : '연결')} onClick={() => logins.set({ open: b.id })} />
               </span>
             </Row>
           );
@@ -68,7 +70,7 @@ export function BrainsTab() {
             key={login}
             brainId={login}
             name={BRAINS.find(b => b.id === login)?.name ?? login}
-            onDone={() => { setLogin(null); void refreshAfterLogin(); }}
+            onDone={() => { logins.set({ open: null }); void refreshAfterLogin(); }}
           />
         )}
       </Card>

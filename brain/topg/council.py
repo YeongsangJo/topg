@@ -36,12 +36,27 @@ class Pane:
     def __init__(self, chat, a):
         self.chat, self.a, self.cid = chat, a, f"{chat.id}-{a['id']}"   # cid: 이 멤버만의 이름 (승인·자리·브라우저 탭이 섞이지 않게)
         self.t0 = self.secs = 0
-        self.state, self.error, self.text, self.tokens = "", "", "", None
-        self.tools, self.log = [], []
+        self.state, self.text, self.tokens = "", "", None
+        self.st, self.log = chats.Steps(), []
         self.buf, self.timer = None, None
 
-    def send(self, e):
-        self.chat.publish({"type": "pane", "id": self.a["id"], "at": round(time.time(), 1), "e": e})
+    @property
+    def error(self):
+        return self.st.error
+
+    def send(self, e, at=0):
+        self.chat.publish({"type": "pane", "id": self.a["id"], "at": round(at or time.time(), 1), "e": e})
+
+    def again(self, m):
+        """'이어서 하기': 이미 답한 멤버. 다시 묻지 않고 그 답을 그대로 화면에 보임."""
+        self.old, self.state, self.text, self.t0, self.secs = m, "done", m["content"], m.get("at") or 0, m.get("secs") or 0
+        self.send({"type": "start"}, self.t0)
+        for t in m.get("tools") or []:
+            self.send({"type": "tool", "id": t["id"], "name": t["name"], "args": t["args"]}, self.t0)
+            self.send({"type": "tool_result", "id": t["id"], "v": t.get("out") or "", "error": bool(t.get("err"))}, self.t0)
+        self.send({"type": "text", "v": self.text}, self.t0)
+        self.send({"type": "end", "state": "done", "secs": self.secs}, self.t0 + self.secs)
+        return self
 
     def flush(self):
         if self.timer:
@@ -53,9 +68,8 @@ class Pane:
 
     def publish(self, e):
         kind = e["type"]
+        self.st.add(e)
         if kind in ("text", "thinking"):
-            if kind == "text":
-                self.text += e["v"]
             if self.buf and self.buf["type"] != kind:
                 self.flush()
             self.buf = {"type": kind, "v": (self.buf["v"] if self.buf else "") + e["v"]}
@@ -66,29 +80,54 @@ class Pane:
         if kind == "start":
             self.t0 = time.time()
         elif kind == "tool":
-            self.text = ""   # relay처럼: 도구 앞의 말은 답이 아님
             self.log.append({"at": round(time.time(), 1), "name": e["name"], "args": e["args"][:300]})
         elif kind == "usage":
             self.tokens = e["v"]
-        elif kind == "error":
-            self.error = str(e["v"])
         self.send(e)
 
     def finish(self, state, text=None):
         if self.state:
             return
         self.flush()
-        self.state, self.text = state, (self.text if text is None else text).strip()
+        self.state, self.text = state, (self.st.text if text is None else text).strip()
         self.secs = round(time.time() - self.t0) if self.t0 else 0
         self.send({"type": "end", "state": state, "secs": self.secs})
 
     def message(self):
         a = self.a
+        if old := getattr(self, "old", None):
+            return old
         return {"role": "agent", "agent": a["id"], "name": a["name"], "provider": a["provider"], "model": a["model"], "effort": a["effort"],
                 "content": self.text, "state": self.state, "secs": self.secs, "at": round(self.t0, 1),
                 **({"error": self.error} if self.error and self.state == "error" else {}),
-                **({"tokens": self.tokens} if self.tokens else {}), **({"tools": self.tools} if self.tools else {}),
+                **({"tokens": self.tokens} if self.tokens else {}), **self.st.did(),
                 **({"log": self.log[-60:]} if self.log else {})}
+
+
+def reopen(chat):
+    """'이어서 하기': 마지막 질문 뒤의 것을 거두고, 답을 마친 멤버의 답은 그대로 씀 (one이 나머지에게만 다시 물음)."""
+    i = chats.asked(chat.messages)
+    chat.prior = {m["agent"]: m for m in chat.messages[i + 1:] if m["role"] == "agent" and m.get("state") == "done"}
+    del chat.messages[i + 1:]
+
+
+def revive(events):
+    """앱이 갑자기 꺼져 진행(events)만 남은 질문: 멤버마다 거기까지의 답을 기록할 말로."""
+    out = {}
+    for e in events:
+        if e["type"] == "council":
+            out.update({a["id"]: [a, chats.Steps(), 0, "stopped", 0] for a in e["agents"]})
+        elif e["type"] == "pane" and e["id"] in out:
+            p, x = out[e["id"]], e["e"]
+            if x["type"] == "start":
+                p[2] = e["at"]
+            elif x["type"] == "end":
+                p[3:] = x["state"], x["secs"]
+            else:
+                p[1].add(x)
+    return [{"role": "agent", "agent": a["id"], "name": a["name"], "provider": a["provider"], "model": a["model"], "effort": a["effort"],
+             "content": st.text.strip(), "state": state, "secs": secs, "at": at, **({"error": st.error} if st.error else {}), **st.did()}
+            for a, st, at, state, secs in out.values()]
 
 
 def earlier(messages, aid):
@@ -129,7 +168,6 @@ async def answer(chat, p, prompt):
             if a["provider"] == "gpt":
                 p.publish({"type": "start"})   # Gemini는 앞 차례가 끝나 실제로 시작할 때 cli_ask가 알려 줌
             text, err = await chats.cli_ask(a["provider"], prompt, m, e, chat_id=p.cid, folder=chats.folder_of(chat), look=True, on=p.publish)
-            p.tools = p.log and [{"id": str(i), "name": x["name"], "args": x["args"], "out": ""} for i, x in enumerate(p.log)]
             if err:
                 p.publish({"type": "error", "v": text})
                 return p.finish("error", "")
@@ -138,24 +176,24 @@ async def answer(chat, p, prompt):
         p.publish({"type": "start"})
         who = (f"You are {a['name']}, an AI agent answering one question on your own for the user. You are not {agent.assistant_name()}. "
                + agent.call_note() + agent.lang_note())
-        text, p.tools = await chats.relay(p, agent.run([{"role": "user", "content": prompt}], None, p.cid, False, model=m, who=who, log=False,
+        text, _ = await chats.relay(p, agent.run([{"role": "user", "content": prompt}], None, p.cid, False, model=m, who=who, log=False,
                                                        effort=e, folder=chats.folder_of(chat), look=True), keep_session=False)
-        if text and not p.error:
+        if text:
             return p.finish("done", text)
-        if not p.error:
-            p.publish({"type": "error", "v": "응답 없음"})
+        p.publish({"type": "error", "v": "응답 없음"})
         p.finish("error", text)
     except asyncio.CancelledError:
         raise
     except Exception as ex:
-        p.publish({"type": "error", "v": f"{type(ex).__name__}: {ex}".rstrip(": ")})
+        if not getattr(ex, "shown", False):
+            p.publish({"type": "error", "v": f"{type(ex).__name__}: {ex}".rstrip(": ")})
         p.finish("error")
 
 
 async def gather(chat, panes, prompts):
     """모두 동시에 답하게 하고 기다림. '지금 정리하기'(chat.wrap)를 누르면 아직 답하는 멤버는 멈추고 넘어감."""
     chat.wrap = asyncio.Event()
-    tasks = [asyncio.create_task(answer(chat, p, q)) for p, q in zip(panes, prompts)]
+    tasks = [asyncio.create_task(answer(chat, p, q)) for p, q in zip(panes, prompts) if not p.state]   # 이미 답한 멤버는 묻지 않음 (이어서 하기)
     wrap = asyncio.create_task(chat.wrap.wait())
     left = set(tasks)
     try:
@@ -172,8 +210,7 @@ async def gather(chat, panes, prompts):
         await asyncio.gather(wrap, *tasks, return_exceptions=True)
         for p in panes:
             p.finish("skipped" if early else "stopped")
-        chat.messages += [p.message() for p in panes]
-        chat.save()
+        chat.said(*[p.message() for p in panes])
 
 
 def wrap_up(chat):
@@ -214,8 +251,9 @@ async def merge(chat, panes, question):
                                                     look=True), keep_session=False)
     else:
         text, err = await chats.cli_ask(chats.brand(m), ask, m, e, chat_id=f"{chat.id}-rise", look=True)   # 이 대화의 id가 아님: 승인 카드가 뜰 곳이 없어 바꾸는 도구는 거절됨
-        chat.publish({"type": "error" if err else "text", "v": text})
-        text = "" if err else text
+        if err:
+            raise chats.Broken(text)
+        chat.publish({"type": "text", "v": text})
     if not text.strip():
         return ""
     chat.publish({"type": "checking"})
@@ -227,8 +265,7 @@ async def merge(chat, panes, question):
             text += "\n\n" + more
             chat.publish({"type": "text", "v": "\n\n" + more})
     finally:   # 대조하는 중에 멈춰도 이미 쓴 정리는 남김
-        chat.messages.append({"role": "assistant", "name": me, "content": text, "checked": checked})
-        chat.save()
+        chat.said({"role": "assistant", "name": me, "content": text, "checked": checked})
     return text
 
 
@@ -262,6 +299,8 @@ async def one(chat):
         chat.save()
     panes = chat.panes = [Pane(chat, dict(a)) for a in chat.agents[:MAX]]   # 복사: 답하는 중에 멤버를 바꾸면 다음 질문부터
     chat.publish({"type": "council", "agents": [p.a for p in panes], "at": round(time.time(), 1)})
+    prior, chat.prior = getattr(chat, "prior", {}), {}
+    panes = chat.panes = [p.again(prior[p.a["id"]]) if p.a["id"] in prior else p for p in panes]
     await gather(chat, panes, [prompt_for(chat, p.a, question) for p in panes])
     text = await merge(chat, panes, question) if any(p.state == "done" for p in panes) else ""
     if text:
@@ -281,15 +320,7 @@ async def turn(chat):
         if not text:
             chats.unsend(chat)
             chat.paused = bool(chat.queue)
-    except asyncio.CancelledError:
-        chat.publish({"type": "stopped"})
-        chats.unsend(chat)
-        chat.paused = bool(chat.queue)
-    except Exception as ex:
-        chat.publish({"type": "error", "v": f"{type(ex).__name__}: {ex}"})
-        chats.unsend(chat)
-        chat.paused = bool(chat.queue)
+    except (asyncio.CancelledError, Exception) as ex:
+        chats.halt(chat, ex)
     chat.panes = []
-    chat.updated = time.time()
-    chat.save()
-    chat.publish({"type": "done", "answer": text})
+    chats.finish(chat, text)

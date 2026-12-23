@@ -74,6 +74,11 @@ async def lifespan(_):
         await asyncio.to_thread(selfupdate.tidy)
         tasks.append(asyncio.create_task(cli_upkeep()))
     yield
+    chats.CLOSING[0] = True   # 답하던 대화: 한 데까지 기록하고 멈춤 (다시 켜면 그대로 보이고 이어서 할 수 있음)
+    if busy := [c.task for c in chats.CHATS.values() if c.running]:
+        for t in busy:
+            t.cancel()
+        await asyncio.wait(busy, timeout=2)
     for t in tasks:
         t.cancel()
     if plugins.nbrowser.OK:   # 앱을 끄면 전용 브라우저도 같이 끔
@@ -1533,10 +1538,20 @@ async def chat_retry(cid: str):
     c = chat_or_404(cid)
     if c.running or not c.messages:
         raise HTTPException(409, "다시 할 수 없음")
-    i = max(j for j, m in enumerate(c.messages) if m["role"] == "user")
-    text = c.messages[i]["content"]
+    i = chats.asked(c.messages)
+    text, auto = c.messages[i]["content"], bool(c.messages[i].get("auto"))
     chats.rewind(c, i)
-    chats.start(c, text, False)
+    chats.start(c, text, False, auto=auto)
+    return {"ok": True}
+
+
+@app.post("/api/chats/{cid}/continue")
+async def chat_continue(cid: str):
+    """이어서 하기: 멈춘(또는 오류·앱 종료로 끊긴) 바로 그 자리에서. 코딩 루프는 멈춘 단계부터."""
+    c = chat_or_404(cid)
+    if c.running or not chats.unfinished(c):
+        raise HTTPException(409, "이어서 할 것이 없음")
+    chats.go_on(c)
     return {"ok": True}
 
 
@@ -1615,6 +1630,8 @@ async def work_act(cid: str, act: str, req: Request):
         if r["files"]:   # 다음 차례의 두뇌가 자기가 고친 것이 사라진 줄 알게
             c.messages.append({"role": "note", "content": "파일을 되돌림: " + ", ".join(r["files"][:20]) + (" …" if len(r["files"]) > 20 else "")})
             c.session = ""
+            if c.at:   # 멈춰 있던 코딩 루프: 이어서 할 때 멤버들이 알게
+                c.at["log"].append(["The app", "While the loop was stopped, the user put these files back to an earlier state: " + ", ".join(r["files"][:60])])
             c.save()
         return r
     if act == "init":

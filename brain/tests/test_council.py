@@ -177,6 +177,50 @@ async def test_stop_and_wrap():
     assert c.messages[-1]["content"] == "sum medium" and c.messages[-1]["checked"] is False
 
 
+async def test_continue():
+    """멈춘 뒤 이어서 하기: 답을 마친 멤버는 다시 묻지 않고, 못 마친 멤버만. 정리하다 멈췄으면 정리만."""
+    c = room("low", "high"); BEHAVE["high"] = {"sleep": 30}
+    chats.start(c, "q", False); await asyncio.sleep(0.5); await app.chat_stop(c.id); await asyncio.gather(c.task, return_exceptions=True)
+    assert [(m["state"], bool(m["tools"])) for m in panes(c)] == [("done", True), ("stopped", True)] and chats.unfinished(c), panes(c)
+    BEHAVE.clear(); SEEN.clear(); await app.chat_continue(c.id); d = c.detail(); assert [m["role"] for m in d["messages"]] == ["user"]; await c.task
+    assert [x["effort"] for x in SEEN if x["kind"] == "pane"] == ["high"] and [m["role"] for m in c.messages] == ["user", "agent", "agent", "assistant"], SEEN
+    ev = [e["e"] for e in c.events if e["type"] == "pane" and e["id"] == c.agents[0]["id"]]
+    assert ev[0]["type"] == "start" and ev[-1] == {"type": "end", "state": "done", "secs": 0} and any(e.get("v") == "pane low" for e in ev), "끝난 답이 화면에서 사라짐"
+    assert not chats.unfinished(c) and not (chats.DATA / f"{c.id}.live").exists()
+    c = room("low"); BEHAVE["sum"] = {"sleep": 30}
+    chats.start(c, "q", False); await asyncio.sleep(0.6); await app.chat_stop(c.id); await asyncio.gather(c.task, return_exceptions=True)
+    m = c.messages[-1]; assert m["cut"] == "stopped" and m["role"] == "assistant" and m["content"] == "sum medium", m
+    BEHAVE.clear(); SEEN.clear(); await app.chat_continue(c.id); await c.task
+    assert [x["kind"] for x in SEEN] == ["sum", "check"] and [m["role"] for m in c.messages] == ["user", "agent", "assistant"] and "cut" not in c.messages[-1]
+
+
+async def test_crash():
+    """답하는 중에 앱이 갑자기 꺼짐: 멤버마다 거기까지의 답이 남음."""
+    c = room("low", "high"); BEHAVE["high"] = {"sleep": 30}
+    chats.start(c, "q", False); await asyncio.sleep(0.5)
+    f = chats.DATA / f"{c.id}.live"; kept, log = (chats.DATA / f"{c.id}.json").read_text(), f.read_text()
+    await app.chat_stop(c.id); await asyncio.gather(c.task, return_exceptions=True)
+    (chats.DATA / f"{c.id}.json").write_text(kept); f.write_text(log); del chats.CHATS[c.id]; chats.load_all(); c = chats.CHATS[c.id]
+    assert [(m["state"], m["content"], m["tools"][0]["say"]) for m in panes(c)] == [("done", "pane low", "thinking aloud"), ("stopped", "pane high", "thinking aloud")], panes(c)
+    assert not f.exists()
+
+
+async def test_war():
+    """War Room: 멈춘 멤버부터 이어서. 앞에서 말한 멤버는 다시 부르지 않고, 오류 난 멤버의 까닭은 기록에 남음."""
+    c = room("low", "high", "max"); c.kind = "war"; BEHAVE["high"] = {"sleep": 30}
+    real, chats.moderate = chats.moderate, lambda chat, goal: asyncio.sleep(0, (True, ""))
+    try:
+        chats.start(c, "goal", False); await asyncio.sleep(0.6); await app.chat_stop(c.id); await asyncio.gather(c.task, return_exceptions=True)
+        assert [(m["content"], m.get("cut")) for m in panes(c)] == [("pane low", None), ("pane high", "stopped")], panes(c)
+        BEHAVE.clear(); BEHAVE["max"] = {"fail": True}; SEEN.clear(); await app.chat_continue(c.id); await c.task
+        assert [x["effort"] for x in SEEN] == ["high", "max", "medium"] and "The user's goal for this discussion: goal" in SEEN[0]["prompt"], SEEN
+        assert panes(c)[-1]["error"] == "RuntimeError: boom" and panes(c)[-1]["cut"] == "error" and c.messages[-1]["role"] == "assistant" and not chats.unfinished(c), panes(c)[-1]
+        await app.chat_retry(c.id); await asyncio.sleep(0.05); assert [m["content"] for m in c.messages] == ["goal"], "다시 시도가 '이어서' 줄을 새 질문으로 봄"
+        await c.task
+    finally:
+        chats.moderate = real
+
+
 async def test_check():
     c = room("low")
     ASKS["reply"] = "### Also\n- one more"

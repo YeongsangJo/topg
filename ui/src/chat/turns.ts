@@ -15,7 +15,7 @@ export type TurnRow =
   | { kind: 'note'; text: string }
   | { kind: 'wait' }
   | { kind: 'vmhelp'; text: string }
-  | { kind: 'error'; text: string }
+  | { kind: 'error'; text: string; limit?: boolean }
   | { kind: 'user'; id: string; text: string; queued: boolean }
   | { kind: 'stopped' };
 
@@ -94,7 +94,7 @@ export function buildTurn(events: ChatEvent[]): TurnRow[] {
         rows.push({ kind: 'vmhelp', text: e.v });
         break;
       case 'error':
-        rows.push({ kind: 'error', text: e.v });
+        rows.push({ kind: 'error', text: e.v, limit: e.why === 'limit' });
         break;
       case 'stopped':
         rows.push({ kind: 'stopped' });

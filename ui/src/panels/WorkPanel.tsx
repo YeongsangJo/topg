@@ -21,6 +21,7 @@ import { Grip } from './Grip';
 import { showFiles, showWork } from './actions';
 import { StatPair } from '../chat/ToolRow';
 import { localLinks } from '../chat/links';
+import { drop, useKept } from '../lib/kept';
 
 const sans = '-apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Pretendard", system-ui, sans-serif';
 const s = stylex.create({
@@ -135,9 +136,11 @@ export async function undoTo(index: number): Promise<void> {
 
 function Git({ locked }: { locked: boolean }) {
   const d = work.useStore(x => x.data);
-  const [msg, setMsg] = useState('');
-  const [who, setWho] = useState<{ name: string; email: string } | null>(null);   // asked only when git has no name yet
-  const [busy, setBusy] = useState('');
+  // Kept per chat: closing the panel or opening another chat loses neither the message nor "Committing…" of one that still runs.
+  const room = chats.useStore(x => x.current);
+  const [msg, setMsg] = useKept(`draft:commit/${room}/text`, '');
+  const [who, setWho] = useKept<{ name: string; email: string } | null>(`draft:commit/${room}/who`, null);   // asked only when git has no name yet
+  const [busy, setBusy] = useKept(`busy:git/${room}`, '');
   const run = async (what: string, fn: () => Promise<void>) => { setBusy(what); try { await fn(); } finally { setBusy(''); } };
   if (!d) return null;
   if (d.gitWhy) return <div {...stylex.props(s.sec)}><div {...stylex.props(s.head)}>Git</div><div {...stylex.props(s.muted)}>{t(d.gitWhy)}</div></div>;
@@ -153,7 +156,7 @@ function Git({ locked }: { locked: boolean }) {
   }
   const commit = () => run('commit', async () => {
     const r = await workAct<{ commit: string }>('commit', { message: msg, ...(who ?? {}) }, why => { if (why !== '커밋 이름 필요') return false; setWho({ name: '', email: '' }); return true; });
-    if (r) { setMsg(''); setWho(null); showToast(pickf('커밋했어요 · {id}', 'Committed · {id}', { id: r.commit })); }
+    if (r) { drop(`draft:commit/${room}/*`); showToast(pickf('커밋했어요 · {id}', 'Committed · {id}', { id: r.commit })); }
   });
   const push = async () => {
     const ok = await confirmAction({ title: '이 브랜치를 푸시할까요?', text: `${g.branch} → ${g.remote}`, ok: '푸시', calm: true });

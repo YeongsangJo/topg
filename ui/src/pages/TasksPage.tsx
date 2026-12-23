@@ -21,6 +21,7 @@ import { navigate } from '../state/route';
 import { refreshList } from '../state/chats';
 import { fieldStyles } from './plugins/fields';
 import { onLive } from '../state/live';
+import { drop, useKept } from '../lib/kept';
 
 export interface Task {
   id: string; name: string; prompt: string; freq: 'hourly' | 'daily' | 'weekdays' | 'weekly'; time: string; days: number[];
@@ -63,8 +64,7 @@ export function scheduleLabel(x: Pick<Task, 'freq' | 'time' | 'days'>): string {
 
 const BLANK: Partial<Task> = { name: '', prompt: '', freq: 'daily', time: '09:00', days: [0], mode: 'new' };
 
-function Editor({ init, onDone }: { init: Partial<Task>; onDone: (saved: boolean) => void }) {
-  const [v, setV] = useState<Partial<Task>>(init);
+function Editor({ v, setV, onDone }: { v: Partial<Task>; setV: (v: Partial<Task>) => void; onDone: (saved: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   const ok = !!v.name?.trim() && !!v.prompt?.trim() && (v.freq !== 'weekly' || (v.days?.length ?? 0) > 0);
   const save = async (run: boolean) => {
@@ -119,7 +119,7 @@ function Editor({ init, onDone }: { init: Partial<Task>; onDone: (saved: boolean
 
 export function TasksPage() {
   const [items, setItems] = useState<Task[] | null>(null);
-  const [edit, setEdit] = useState<Partial<Task> | null>(null);
+  const [edit, setEdit] = useKept<Partial<Task> | null>('draft:task', null);   // the open form, also after a visit to another tab
   const load = useCallback(() => { listTasks().then(setItems).catch(() => setItems([])); }, []);
   useEffect(() => { load(); return onLive('task', load); }, [load]);
 
@@ -139,7 +139,7 @@ export function TasksPage() {
           <div role="heading" aria-level={2} {...stylex.props(P.title)}>{t('예약된 작업')}</div>
           {!edit && <Button variant="secondary" size="sm" label={`+ ${t('작업 예약')}`} xstyle={pillXs.secondary} style={pillFont} onClick={() => setEdit({ ...BLANK })} />}
         </div>
-        {edit && <Editor init={edit} onDone={saved => { setEdit(null); if (saved) load(); }} />}
+        {edit && <Editor v={edit} setV={setEdit} onDone={saved => { drop('draft:task'); if (saved) load(); }} />}
         {items && items.length === 0 && !edit && <div {...stylex.props(P.empty)}>{t('예약된 작업 없음')}</div>}
         {items && items.length > 0 && (
           <div {...stylex.props(s.card)}>

@@ -22,17 +22,22 @@ export interface ToolCall {
   args: string; // JSON string
   out?: string;
   err?: string;
+  say?: string;   // what the model wrote just before this step
 }
+
+// Why an answer has no end (chats.py keep_rest): the user stopped it, the app closed, it used up its steps, or an error.
+export type Cut = 'stopped' | 'closed' | 'limit' | 'error';
 
 export interface UserMessage {
   role: 'user';
   content: string; // attachments are a trailing "\n\n[첨부 파일]\n- <path>" block
   auto?: boolean;  // RISE's own "go on" after a plugin was connected from a card (chats.after_turn): shown as a note line
+  go?: boolean;    // "Continue" was pressed: not a new request (chats.go_on)
   snap?: string;   // coding chat: how the folder looked before this question (undo)
 }
 
 export type LoopJob = 'lead' | 'code' | 'review' | 'verify' | 'report';
-export type LoopVerdict = 'OK' | 'FIX' | 'PASS' | 'FAIL' | 'UNSURE' | 'CODE' | 'STOP' | 'ANSWER' | '';
+export type LoopVerdict = 'OK' | 'FIX' | 'PASS' | 'FAIL' | 'UNSURE' | 'CODE' | 'STOP' | 'DONE' | 'ANSWER' | 'CONTINUE' | '';
 export type LoopResult = 'pass' | 'reviewed' | 'unsure' | 'fail' | 'ask' | 'coded';
 
 export interface AssistantMessage {
@@ -45,6 +50,8 @@ export interface AssistantMessage {
   name?: string;       // coding loop: the lead that wrote the report
   provider?: string;
   loop?: { result: LoopResult; rounds: number };   // coding loop: how the run ended, decided by the brain from what was run
+  cut?: Cut;           // not finished: what it had done so far is kept
+  error?: string;      // the reason, when an error ended it
   checked?: boolean;   // Council: the summary was compared with the full answers (false = that check failed)
 }
 
@@ -55,6 +62,8 @@ export interface AgentMessage {
   name: string;
   content: string;
   tools?: ToolCall[];
+  thinking?: string;
+  cut?: Cut;           // not finished: what it had done so far is kept
   job?: LoopJob;       // coding loop: this one's role, the round, and its verdict
   round?: number;
   verdict?: LoopVerdict;
@@ -107,9 +116,12 @@ export interface ChatDetail {
   origin?: { from: string; at: number; n: number; cwd?: string };   // imported chat: where from, when, its messages then
   queuePaused?: boolean; // the user stopped the turn: the queue waits for Resume
   plan?: boolean;        // coding chat: plan mode (read only)
-  rounds?: number;       // coding loop: how often it may go round
+  rounds?: number;       // coding loop: how often it may go round (0 = until the goal is reached)
+  at?: LoopAt;           // coding loop: the step it is at, or stopped at. Missing = nothing under way
   folder?: string;       // the project folder it works in ('' = none)
 }
+
+export interface LoopAt { step: LoopJob; round: number; rounds: number }
 
 // A message in the follow-up queue (chats.py queue_add)
 export interface QueueItem { id: string; text: string }
@@ -123,7 +135,7 @@ export type ChatEvent =
   | { type: 'tool_result'; id: string; v?: string; error?: string }
   | { type: 'approve'; id: string; tool: string; input?: unknown; always?: boolean; who?: string }
   | { type: 'decided'; id: string; v: 'allow' | 'always' | 'deny' | 'timeout' }
-  | { type: 'error'; v: string }
+  | { type: 'error'; v: string; why?: 'limit' }   // limit: used all the steps it may take in one go
   | { type: 'stopped' }
   | { type: 'user'; id: string; v: string }   // sent while a turn runs (queued until picked)
   | { type: 'picked'; id: string }          // the agent took the queued message at its next step

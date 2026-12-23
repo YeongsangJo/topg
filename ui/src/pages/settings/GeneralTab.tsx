@@ -22,6 +22,7 @@ import { Card, Row, SaveButton, SettingsTitle, errText, styles as shared } from 
 import { fieldStyles } from '../plugins/fields';
 import { pillFont, rowXs } from '../plugins/pill';
 import { PhoneNumberField, type PhoneStatus } from './PhoneNumber';
+import { drop, useKept } from '../../lib/kept';
 
 const stylesLocal = stylex.create({
   photo: { display: 'flex', alignItems: 'center', gap: 8 },
@@ -54,12 +55,13 @@ export function GeneralTab() {
   const { data } = useSettings();
   const fileRef = useRef<HTMLInputElement>(null);
   const mode = themeMode.useStore(s => s.mode);
-  const [phone, setPhoneValue] = useState('');
+  const [typed, setPhoneValue] = useKept<string | null>('draft:general/phone', null);
   const [storedPhone, setStoredPhone] = useState<string | null>(null);
+  const phone = typed ?? storedPhone ?? '';
 
   useEffect(() => {
     let alive = true;
-    getPhone().then(st => { if (alive) { const to = String((st as unknown as PhoneStatus).to ?? ''); setStoredPhone(to); setPhoneValue(to); } })
+    getPhone().then(st => { if (alive) { const to = String((st as unknown as PhoneStatus).to ?? ''); setStoredPhone(to); } })
       .catch(() => { if (alive) setStoredPhone(''); });
     return () => { alive = false; };
   }, []);
@@ -76,7 +78,7 @@ export function GeneralTab() {
       phone={phone}
       storedPhone={storedPhone}
       onPhone={setPhoneValue}
-      onPhoneSaved={(st: PhoneStatus) => { setStoredPhone(st.to); setPhoneValue(st.to); }}
+      onPhoneSaved={(st: PhoneStatus) => { setStoredPhone(st.to); drop('draft:general/phone'); }}
       mode={mode}
       fileRef={fileRef}
     />
@@ -92,8 +94,8 @@ interface FormProps {
 function GeneralForm(p: FormProps) {
   const hl = accent.useStore(s => s.value);
   const side = sideColor.useStore(s => s.value);
-  const [name, setName] = useState(p.name);
-  const [assistant, setAssistant] = useState(p.assistant);
+  const [name, setName] = useKept('draft:general/name', p.name);   // typed and not saved yet: still here after a visit to another tab
+  const [assistant, setAssistant] = useKept('draft:general/assistant', p.assistant);
   const [photo, setPhoto] = useState(p.photo);
 
   const pickPhoto = async (file: File | undefined) => {
@@ -140,7 +142,8 @@ function GeneralForm(p: FormProps) {
       const st = await setPhone({ to: p.phone });
       p.onPhoneSaved(st as unknown as PhoneStatus);
     }
-    void refreshSettings();
+    await refreshSettings();
+    drop('draft:general/*');
   };
 
   return (

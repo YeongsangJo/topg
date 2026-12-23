@@ -11,6 +11,7 @@ export const patchChat = (id: string, body: Record<string, unknown>) => api.patc
 export const deleteChat = (id: string) => api.del<{ ok: boolean }>(`/api/chats/${id}`);
 export const sendChat = (id: string, text: string, voice = false) => api.post<{ ok: boolean }>(`/api/chats/${id}/send`, { text, voice });
 export const retryChat = (id: string) => api.post<{ ok: boolean }>(`/api/chats/${id}/retry`);
+export const continueChat = (id: string) => api.post<{ ok: boolean }>(`/api/chats/${id}/continue`);   // go on from exactly where it stopped
 export const editChat = (id: string, index: number, text: string) => api.post<{ ok: boolean }>(`/api/chats/${id}/edit`, { index, text });
 export const injectChat = (id: string, text: string) => api.post<{ ok: boolean; id: string }>(`/api/chats/${id}/inject`, { text });
 export const stopChat = (id: string) => api.post<{ ok: boolean }>(`/api/chats/${id}/stop`);

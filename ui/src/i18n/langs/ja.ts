@@ -955,4 +955,12 @@ export const JA: Record<string, string> = {
   "Round {n}": "{n}周目",
   "War Room": "作戦室",
   "Council": "評議会",
+  "No limit: until the goal is reached": "上限なし：目標を達成するまで",
+  "Until done": "達成まで",
+  "Goal reached": "目標達成",
+  "Stopped here: it used all the steps it may take in one go": "一度に使えるステップを使い切ったため、ここで停止しました",
+  "Stopped here because the app closed": "アプリが終了したため、ここで停止しました",
+  "Stopped here": "ここで停止しました",
+  "Start a new one": "新しく始める",
+  "Nothing to continue": "続けるものがありません",
 };

@@ -954,4 +954,12 @@ export const ZH: Record<string, string> = {
   "Round {n}": "第 {n} 轮",
   "War Room": "作战室",
   "Council": "议会",
+  "No limit: until the goal is reached": "不限：直到达成目标",
+  "Until done": "直到完成",
+  "Goal reached": "目标已达成",
+  "Stopped here: it used all the steps it may take in one go": "已用完单次可执行的步骤，在此停止",
+  "Stopped here because the app closed": "应用已关闭，在此停止",
+  "Stopped here": "在此停止",
+  "Start a new one": "新建一个",
+  "Nothing to continue": "没有可继续的内容",
 };

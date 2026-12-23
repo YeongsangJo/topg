@@ -4,19 +4,19 @@ import { BRAND } from '../config';
 // approvals in ApprovalCard.tsx, War Room rows in WarRoom.tsx, the plugin connect card in pages/plugins/ConnectCard.tsx.
 import * as stylex from '@stylexjs/stylex';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { chats, chatOf } from '../state/chats';
+import { chats, chatOf, continueTurn } from '../state/chats';
 import { settings } from '../state/settings';
 import { Button } from '@astryxdesign/core/Button';
 import { IconButton } from '@astryxdesign/core/IconButton';
-import { Link } from '@astryxdesign/core/Link';
 import { Icon } from '../components/Icon';
 import { t, pick, pickf } from '../i18n';
 import { buildTurn, waitingText, type TurnRow } from './turns';
 import { Message } from './Message';
 import { ToolRow } from './ToolRow';
+import { atName, stepsUsed } from './loop';
 import { ApprovalCard } from './ApprovalCard';
 import { Markdown } from './Markdown';
-import { NoteLine, ThinkingLine } from './parts';
+import { linked, NoteLine, ThinkingLine } from './parts';
 import { WarRoomRow, WarRoomSub } from './WarRoom';
 import { ConnectCard } from '../pages/plugins/ConnectCard';
 import { retryInterrupted } from './actions';
@@ -87,11 +87,14 @@ export function ChatView() {
   const follow = useRef(true);
   const [away, setAway] = useState(false);
 
-  const rows = useMemo(() => buildTurn(c.running ? c.events : []).filter(r => r.kind !== 'tool' || !LIST_TOOLS.has(r.name)), [c.running, c.events]);
+  const rows = useMemo(() => buildTurn(c.events).filter(r => r.kind !== 'tool' || !LIST_TOOLS.has(r.name)), [c.events]);
   const waiting = waitingText(rows, c.running);
   const lastAnswer = c.messages.map(m => m.role).lastIndexOf('assistant');
   const lastMsg = c.messages[c.messages.length - 1];
-  const interrupted = !c.running && lastMsg?.role === 'user';
+  // Not finished: a coding loop that waits at a step, an answer that was cut off, or a question without an answer yet.
+  const ended = !c.running && !c.events.length;
+  const goOn = ended && (!!c.at || (lastMsg?.role === 'assistant' && !!lastMsg.cut) || lastMsg?.role === 'agent');
+  const interrupted = ended && !goOn && lastMsg?.role === 'user';
   const empty = c.messages.length === 0 && !c.running;
   const war = c.kind === 'war' || (c.kind === 'code' && c.messages.some(m => m.role === 'agent'));
   const code = c.kind === 'code';
@@ -181,11 +184,14 @@ export function ChatView() {
               editable={!c.running}
               war={war}
               agentName={assistant}
+              room={id}
+              end={i === c.messages.length - 1}
             />
           ))}
-          {rows.map((r, i) => <TurnRowView key={rowKey(r, i)} r={r} agentName={assistant} />)}
+          {rows.map((r, i) => <TurnRowView key={rowKey(r, i)} r={r} agentName={assistant} room={id} />)}
           {waiting && <ThinkingLine text={t(waiting)} />}
-          {c.error && <div {...stylex.props(s.rowText, s.error)}><Linked text={t(c.error)} /></div>}
+          {c.error && <div {...stylex.props(s.rowText, s.error)}>{linked(t(c.error))}</div>}
+          {goOn && <GoOn at={c.at ? atName(c.at) : ''} />}
           {interrupted && (
             <div {...stylex.props(s.interrupted)}>
               <span>{t('응답 중단됨')}</span>
@@ -201,20 +207,30 @@ export function ChatView() {
   );
 }
 
+// Stopped partway: where, and the button that goes on from exactly there. The reason, if there is one, is under the cut-off answer.
+export function GoOn({ at }: { at: string }) {
+  return (
+    <div {...stylex.props(s.interrupted)} data-go-on>
+      <span>{t('멈춤')}{at && ` · ${at}`}</span>
+      <Button label={pick('이어서 하기', 'Continue')} variant="primary" size="sm" onClick={() => void continueTurn()} />
+    </div>
+  );
+}
+
 function rowKey(r: TurnRow, i: number): string {
   if (r.kind === 'tool' || r.kind === 'approve') return `${r.kind}:${r.id}`;
   return `${r.kind}:${i}`;
 }
 
 // The event switch for the live turn (S5): one row per event kind. Classic apply (L922-938).
-export function TurnRowView({ r, agentName }: { r: TurnRow; agentName: string }) {
+export function TurnRowView({ r, agentName, room = '' }: { r: TurnRow; agentName: string; room?: string }) {
   switch (r.kind) {
     case 'text':
       return <Markdown text={r.text} />;
     case 'think':
       return <ThinkFold text={r.text} live />;
     case 'tool':
-      return <ToolRow name={r.name} args={r.args} out={r.out} running={r.running} />;
+      return <ToolRow name={r.name} args={r.args} out={r.out} running={r.running} fold={`${room}/live/${r.id}`} />;
     case 'approve':
       return (
         <ApprovalCard
@@ -240,13 +256,13 @@ export function TurnRowView({ r, agentName }: { r: TurnRow; agentName: string })
     case 'vmhelp':
       return <NoteLine>{t('컴퓨터: 직접 처리 후 돌려주기')}{r.text ? ` · ${r.text}` : ''}</NoteLine>;
     case 'error':
-      return <ErrorLine text={r.text} />;
+      return r.limit ? <NoteLine>{stepsUsed()}</NoteLine> : <ErrorLine text={r.text} />;
     case 'stopped':
       return <StoppedLine />;
     case 'user':
       return (
         <>
-          <Message m={{ role: 'user', content: r.text }} index={-1} isLast={false} editable={false} war={false} agentName={agentName} />
+          <Message m={{ role: 'user', content: r.text }} index={-1} isLast={false} editable={false} war={false} agentName={agentName} room={room} end={false} />
           {r.queued && <div {...stylex.props(s.queued)}>{t('대기 중')}</div>}
         </>
       );
@@ -254,14 +270,7 @@ export function TurnRowView({ r, agentName }: { r: TurnRow; agentName: string })
 }
 
 function ErrorLine({ text }: { text: string }) {
-  return <div {...stylex.props(s.errorLine)}>{pick('오류: ', 'Error: ')}<Linked text={text} /></div>;
-}
-
-// Error text with its web addresses as links (e.g. the Google account check a brain asks for). They open in the browser.
-function Linked({ text }: { text: string }) {
-  return <>{text.split(/(https:\/\/\S+)/).map((p, i) => i % 2
-    ? <Link key={i} href={p} target="_blank" color="inherit" type="inherit" hasUnderline>{p.startsWith('https://accounts.google.com') ? pick('계정 확인', 'Verify account') : p}</Link>
-    : p)}</>;
+  return <div {...stylex.props(s.errorLine)}>{pick('오류: ', 'Error: ')}{linked(text)}</div>;
 }
 
 function StoppedLine() {

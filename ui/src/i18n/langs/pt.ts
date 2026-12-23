@@ -948,4 +948,12 @@ export const PT: Record<string, string> = {
   "War Room": "Sala de guerra",
   "War Rooms": "Sala de guerra",
   "Council": "Conselho",
+  "No limit: until the goal is reached": "Sem limite: até atingir o objetivo",
+  "Until done": "Até concluir",
+  "Goal reached": "Objetivo atingido",
+  "Stopped here: it used all the steps it may take in one go": "Parou aqui: usou todos os passos que pode dar de uma vez",
+  "Stopped here because the app closed": "Parou aqui porque o app foi fechado",
+  "Stopped here": "Parou aqui",
+  "Start a new one": "Começar outra",
+  "Nothing to continue": "Nada para continuar",
 };

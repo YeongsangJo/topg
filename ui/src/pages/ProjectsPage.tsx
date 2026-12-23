@@ -11,6 +11,8 @@ import { pillFont, pillXs } from './plugins/pill';
 import { pageStyles as P } from './pageStyles';
 import { routes, navigate } from '../state/route';
 import { newChatId } from '../state/chats';
+import { createStore } from '../state/store';
+import { drop, useKept } from '../lib/kept';
 import { projectList, refreshProjects } from '../state/projects';
 import { confirmAction } from '../components/Confirm';
 import { showToast } from '../components/Toast';
@@ -84,7 +86,7 @@ export function ProjectsRoute() {
 
 function ProjectList() {
   const { list, loaded } = projectList.useStore(x => x);
-  const [name, setName] = useState('');
+  const [name, setName] = useKept('draft:newproject', '');
   useEffect(() => { void refreshProjects(); }, []);
   const adding = useRef(false);   // a fast double press made two projects
   const add = async () => {
@@ -93,7 +95,7 @@ function ProjectList() {
     adding.current = true;
     try {
       const d = await createProject(v);
-      setName('');
+      drop('draft:newproject');
       void refreshProjects();
       navigate(`projects/${d.id}`);
     } catch {
@@ -127,19 +129,22 @@ function ProjectList() {
   );
 }
 
+const uploads = createStore<Record<string, string>>({});   // project -> how far adding its files is
+
 function ProjectPage({ id }: { id: string }) {
   const [d, setD] = useState<ProjectDetail | null>(null);
-  const [name, setName] = useState('');
-  const [instr, setInstr] = useState('');
+  const draft = `draft:project/${id}`;
+  const [edit, setEdit] = useKept<{ name?: string; instructions?: string }>(draft, {});   // what was changed here and not saved yet
+  const name = edit.name ?? d?.name ?? '', instr = edit.instructions ?? d?.instructions ?? '';
+  const setName = (v: string) => setEdit(e => ({ ...e, name: v }));
+  const setInstr = (v: string) => setEdit(e => ({ ...e, instructions: v }));
+  const up = uploads.useStore(x => x[id] ?? '');   // "2 / 5" while files are added, also when that began before a visit to another tab
   const [failed, setFailed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
-  const load = () => getProject(id).then(x => {
-    setD(x);
-    setName(x.name);
-    setInstr(x.instructions);
-  }).catch(() => setFailed(true));
-  useEffect(() => { setD(null); setFailed(false); void load(); }, [id]);
+  const load = () => getProject(id).then(setD).catch(() => setFailed(true));
+  useEffect(() => { setD(null); setFailed(false); }, [id]);
+  useEffect(() => { void load(); }, [id, up]);   // and after each added file
 
   if (failed) return <Frame title={t('프로젝트')}><div {...stylex.props(s.empty)}>{t('아무것도 없음')}</div></Frame>;
   if (!d) return <Frame title={t('프로젝트')}>{null}</Frame>;
@@ -149,19 +154,21 @@ function ProjectPage({ id }: { id: string }) {
   const save = guard(async () => {
     const v = name.trim() || d.name;
     setD(await patchProject(id, { name: v, instructions: instr }));
-    setName(v);
+    drop(draft);
     void refreshProjects();
   });
   const addFiles = async (files: FileList | null) => {
-    for (const f of Array.from(files ?? [])) {
+    const all = Array.from(files ?? []);
+    if (input.current) input.current.value = '';
+    for (const [i, f] of all.entries()) {
+      uploads.set({ [id]: `${i + 1} / ${all.length}` });
       try {
         await addProjectFile(id, f.name, f);
       } catch {
-        showToast(t('오류'));
+        showToast(`${t('오류')}: ${f.name}`);
       }
     }
-    if (input.current) input.current.value = '';
-    await load();
+    uploads.set({ [id]: '' });
   };
   const dropFile = (fname: string) => guard(async () => {
     if (!await confirmAction({ title: t('파일 삭제'), ok: t('삭제') })) return;
@@ -214,7 +221,8 @@ function ProjectPage({ id }: { id: string }) {
       <div {...stylex.props(s.section)}>
         <div {...stylex.props(s.row)}>
           <div {...stylex.props(s.label, s.grow)}>{t('파일')}</div>
-          <Button label={t('파일 추가')} variant="secondary" size="sm" xstyle={pillXs.secondary} style={pillFont} onClick={() => input.current?.click()} />
+          {up && <span {...stylex.props(s.meta)} role="status">{t('첨부 파일 올리는 중')} · {up}</span>}
+          <Button label={t('파일 추가')} variant="secondary" size="sm" xstyle={pillXs.secondary} style={pillFont} isDisabled={!!up} onClick={() => input.current?.click()} />
           <input ref={input} type="file" multiple {...stylex.props(s.hidden)} onChange={e => void addFiles(e.target.files)} />
         </div>
         {d.files.map(f => (

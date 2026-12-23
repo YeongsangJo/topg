@@ -9,14 +9,33 @@ import { showToast } from '../../components/Toast';
 import { refreshList } from '../../state/chats';
 import { pick, pickf, t } from '../../i18n';
 import { Card, Row, RowButton, errText } from '../settings/shared';
-import { ImportPanel } from './ImportPanel';
+import { drop, useKept } from '../../lib/kept';
+import { closeImport, ImportPanel } from './ImportPanel';
+
+// The line under "Import from other AIs": which programs, or what is going on there.
+function news(st: ImportState): string {
+  const n = st.total ? ` · ${st.done ?? 0} / ${st.total}` : '';
+  if (st.phase === 'scan') return pick('이 컴퓨터에서 찾는 중', 'Looking on this computer') + n;
+  if (st.phase === 'import') return pick('가져오는 중', 'Importing') + n;
+  if (st.phase === 'done' && st.result) return `${pick('가져왔어요', 'Imported')} · ${pickf('대화 {n}개 · 설정 {m}개', '{n} chats · {m} settings', { n: st.result.added + st.result.updated, m: st.result.settings })}`;
+  if (st.phase === 'error') return `${t('오류')}${st.error ? `: ${st.error}` : ''}`;
+  return 'Claude Code · Codex · Gemini CLI · Antigravity';
+}
 
 export function ImportCard() {
   const [st, setSt] = useState<ImportState | null>(null);
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState<string | null>(null);   // the instructions being edited, null = closed
+  const [text, setText] = useKept<string | null>('draft:instructions', null);   // the instructions being edited, null = closed
+  const closeText = () => drop('draft:instructions');
   const load = () => void getImport().then(setSt).catch(() => undefined);
   useEffect(load, []);
+  const busy = st?.phase === 'scan' || st?.phase === 'import';
+  useEffect(() => {   // the line below says how far it is, also when its window is closed
+    if (!busy || open) return;
+    const i = setInterval(load, 1000);
+    return () => clearInterval(i);
+  }, [busy, open]);
+  const close = () => { setOpen(false); void closeImport().then(setSt).catch(() => undefined); };
   const run = (p: Promise<ImportState>, said: string) => p.then(x => { setSt(x); showToast(said); return true; }, e => { showToast(t('저장 실패: ') + errText(e)); return false; });
   if (!st) return null;
 
@@ -32,8 +51,8 @@ export function ImportCard() {
     <>
       <Card>
         {st.available && (
-          <Row label={pick('다른 AI에서 가져오기', 'Import from other AIs')} small="Claude Code · Codex · Gemini CLI · Antigravity">
-            <RowButton variant="secondary" label={pick('가져오기', 'Import')} onClick={() => setOpen(true)} />
+          <Row label={pick('다른 AI에서 가져오기', 'Import from other AIs')} small={news(st)}>
+            <RowButton variant="secondary" label={busy || st.phase === 'done' || st.phase === 'error' ? pick('보기', 'View') : pick('가져오기', 'Import')} onClick={() => setOpen(true)} />
           </Row>
         )}
         {st.imported > 0 && (
@@ -51,15 +70,15 @@ export function ImportCard() {
         ))}
       </Card>
       <div style={{ height: 16 }} />
-      <Modal isOpen={open} onClose={() => { setOpen(false); load(); }} title={pick('다른 AI에서 가져오기', 'Import from other AIs')} width={600}>
-        <div style={{ padding: '14px 22px 20px' }}>{open && <ImportPanel onClose={() => { setOpen(false); load(); }} />}</div>
+      <Modal isOpen={open} onClose={close} title={pick('다른 AI에서 가져오기', 'Import from other AIs')} width={600}>
+        <div style={{ padding: '14px 22px 20px' }}>{open && <ImportPanel onClose={close} />}</div>
       </Modal>
-      <Modal isOpen={text !== null} onClose={() => setText(null)} title={pick('내 지침', 'My instructions')} width={600}>
+      <Modal isOpen={text !== null} onClose={closeText} title={pick('내 지침', 'My instructions')} width={600}>
         <div style={{ padding: '14px 22px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <TextArea label={pick('내 지침', 'My instructions')} isLabelHidden rows={14} value={text ?? ''} onChange={v => setText(v)} />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button size="sm" variant="secondary" label={t('취소')} onClick={() => setText(null)} />
-            <Button size="sm" variant="primary" label={t('저장')} onClick={() => void run(saveInstructions(text ?? ''), t('저장 완료')).then(ok => { if (ok) setText(null); })} />
+            <Button size="sm" variant="secondary" label={t('취소')} onClick={closeText} />
+            <Button size="sm" variant="primary" label={t('저장')} onClick={() => void run(saveInstructions(text ?? ''), t('저장 완료')).then(ok => { if (ok) closeText(); })} />
           </div>
         </div>
       </Modal>

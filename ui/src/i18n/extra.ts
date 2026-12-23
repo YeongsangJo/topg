@@ -76,6 +76,8 @@ export const EN_EXTRA: Readonly<Record<string, string>> = {
   'RISE(으)로 이동': 'Go to RISE',
   '모두 선택': 'Select all',
   '계속': 'Continue',
+  '응답 없음': 'No answer',
+  '이어서 할 것이 없음': 'Nothing to continue',
   // WP G (right-side panels)
   '보는 중': 'Watching',
   '내가 조작 중': "You're in control",

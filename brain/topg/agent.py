@@ -5,7 +5,7 @@ from pathlib import Path
 
 from topg import clis, plugins, readguard, seat, winos
 from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, HookMatcher, PermissionResultAllow, RateLimitEvent,
-                              PermissionResultDeny, ResultMessage, StreamEvent, ToolResultBlock, ToolUseBlock, UserMessage,
+                              PermissionResultDeny, ResultError, ResultMessage, StreamEvent, SystemMessage, ToolResultBlock, ToolUseBlock, UserMessage,
                               create_sdk_mcp_server, query, tool)
 
 MODEL = os.environ.get("RISE_MODEL", "claude-opus-5-5")   # 이 계정의 목록을 받기 전에만 씀
@@ -626,6 +626,23 @@ def skill_hint(text):
             + ". Use the Skill tool for each one as part of this request.)") if names else ""
 
 
+def told(m):
+    """기록된 말 하나를 다음 두뇌에게 넘길 글로. 끊긴 답이면 어디까지 했는지도 (이미 한 일을 다시 하지 않고 이어서 하게)."""
+    if not m.get("cut"):
+        return m["content"]
+    def step(x):
+        try:
+            a = json.loads(x["args"])
+        except (ValueError, TypeError):
+            a = {}
+        a = a if isinstance(a, dict) else {}
+        what = next((str(a[k]) for k in ("file_path", "command", "pattern", "query", "url", "action") if a.get(k)), "")
+        return f"- {x['name']} {' '.join(what.split())[:160]}".rstrip() + (" (failed)" if x.get("err") else "")
+    steps = [step(x) for x in m.get("tools") or []]
+    return (m["content"] + "\n" if m["content"] else "") + "(Cut off here, not finished" + (f": {m['error'][:300]}" if m.get("error") else "") + "." + (
+        f"\nSteps already done{f' (the last 80 of {len(steps)})' if len(steps) > 80 else ''}:\n" + "\n".join(steps[-80:]) if steps else "") + ")"
+
+
 def transcript(history):
     """이전 세션을 이어갈 수 없을 때(새 대화, 지워진 세션) 앞 대화를 글로 붙임."""
     if len(history) == 1:
@@ -636,7 +653,7 @@ def transcript(history):
     past_n = len(history) - 1
     first = max(0, (past_n - 20) // 10 * 10)   # 최근 20-29개. 열 개씩 한꺼번에 버림: 매번 한 개씩 밀리면 GPT·Gemini가 앞부분을 캐시에서 못 읽음
     for m in reversed(history[first:-1]):
-        one = f"{who(m)}: {m['content'][:room]}"
+        one = f"{who(m)}: {told(m)[:room]}"
         parts.insert(0, one)
         room -= len(one)
         if room <= 0:
@@ -738,6 +755,7 @@ def note_usage(m):
     USAGE.update(windows={**USAGE.get("windows", {}), **wins}, at=time.time())
 
 
+STEPS = 40   # 보통 대화가 한 번에 하는 걸음 수. 다 쓰면 그 자리에서 멈추고 "이어서 하기"로 계속함
 EFFORTS = ("low", "medium", "high", "xhigh", "max", "ultracode")  # Claude. ultracode: 여러 에이전트가 함께 (아래 모델만)
 ULTRACODE = {"opus": (5, 5), "sonnet": (5, 5), "fable": (5, 1)}  # Claude Code가 ultracode를 받는 모델: 이 판부터 (2026-11-07 확인, Haiku는 안 됨)
 
@@ -789,10 +807,11 @@ async def wait_plugin(pid, reason, publish, conv, wait=600):
             f"continuing with {name}, then end this answer. RISE starts the next turn automatically.")
 
 
-async def run(history, session=None, conv="", voice=False, model="", who=None, log=True, effort=EFFORT, take=None, extra="", folder="", look=False):
+async def run(history, session=None, conv="", voice=False, model="", who=None, log=True, effort=EFFORT, take=None, extra="", folder="", look=False, steps=STEPS):
     """history: [{role: user|assistant, content: str}]. 화면에 보낼 이벤트를 하나씩 내보냄.
     War Room에서는 model·who(정체)를 바꾸고, 앞 대화를 담은 글 하나를 history로 넘김 (log=False: 일지는 정리만 남김).
-    take: 답하는 중 보낸 글을 꺼내는 함수 (chats가 줌). 도구 한 번이 끝날 때마다 다음 걸음 앞에 넣음."""
+    take: 답하는 중 보낸 글을 꺼내는 함수 (chats가 줌). 도구 한 번이 끝날 때마다 다음 걸음 앞에 넣음.
+    steps: 한 번에 할 수 있는 걸음 수 (사용량 안전장치). None이면 끝날 때까지 (코딩: 큰 일은 40걸음을 넘음)."""
     # look: 읽기만 (Council). 바꾸는 도구는 주지 않고, 남은 도구도 look_ok가 부를 때마다 확인함 (승인 카드도 띄우지 않음)
     question = history[-1]["content"]
     resume = session if has_session(session) else None
@@ -1105,7 +1124,7 @@ async def run(history, session=None, conv="", voice=False, model="", who=None, l
         # 기억 폴더는 추가 폴더로 계속 열려 있고, 그 밖도 막지 않음 (읽기는 자유, 바꾸기는 승인)
         cwd=folder or str(VAULT), add_dirs=[str(VAULT)] if folder else [],
         setting_sources=["user", "project"], skills="all",  # RISE 스킬: RISE/skills → ~/.claude/skills, 사용자가 만든 스킬: vault/.claude/skills
-        include_partial_messages=True, max_turns=40, resume=resume,
+        include_partial_messages=True, max_turns=steps, resume=resume,
         max_buffer_size=32 * 1024 * 1024,  # 화면 캡처(PNG) 한 장이 기본 한도 1MB를 넘으면 SDK가 읽다 멈춰 답이 끊김
         thinking={"type": "adaptive", "display": "summarized"},  # 생각 과정 글을 받음 (Opus 4.7+는 기본이 숨김)
         env={"RISE_CHAT": conv} if conv else {},   # 명령(agent-browser 등)이 어느 대화 것인지: 대화마다 자기 브라우저 탭 (vmrun.py)
@@ -1121,6 +1140,9 @@ async def run(history, session=None, conv="", voice=False, model="", who=None, l
             async for m in query(prompt=prompt + (VOICE if voice else ""), options=opts):
                 note_usage(m)
                 await events.put(m)
+        except ResultError as e:   # 끝나며 낸 오류: 까닭은 바로 앞의 ResultMessage로 이미 보냄 (같은 오류를 두 번 보이지 않게)
+            if not failed:
+                await events.put(e)
         except Exception as e:
             await events.put(e)
         finally:
@@ -1128,14 +1150,19 @@ async def run(history, session=None, conv="", voice=False, model="", who=None, l
                 prompt_file.unlink(missing_ok=True)
             await events.put(None)
 
+    answer, failed = "", []
     task = asyncio.create_task(consume())
-    answer = ""
     try:
         while (m := await events.get()) is not None:
             if isinstance(m, Exception):
                 raise m
             if isinstance(m, dict):
                 yield m
+            elif isinstance(m, SystemMessage):
+                if m.subtype == "init" and m.data.get("session_id"):   # 시작할 때 세션 번호를 알림: 도중에 멈춰도 같은 세션에서 이어 말하게
+                    if conv in FACTS:
+                        FACTS[conv][0] = m.data["session_id"]
+                    yield {"type": "session", "id": m.data["session_id"]}
             elif isinstance(m, StreamEvent):
                 e = m.event
                 if e.get("type") == "content_block_delta" and e["delta"].get("type") == "text_delta":
@@ -1155,10 +1182,14 @@ async def run(history, session=None, conv="", voice=False, model="", who=None, l
                         yield {"type": "tool_result", "id": b.tool_use_id, "v": out[:4000], "error": bool(b.is_error)}
             elif isinstance(m, ResultMessage):
                 if m.is_error:
-                    why = m.result or m.subtype or ""
+                    failed.append(m)
+                    why = m.result or "; ".join(m.errors or []) or m.subtype or ""
                     if "Not logged in" in why or "/login" in why:   # 로그인이 풀림: 터미널 명령 대신 어디서 하는지 알려 줌
                         why = "Claude 로그인이 필요해요. 설정 › 두뇌에서 로그인하세요."
-                    yield {"type": "error", "v": why}
+                    if m.subtype == "error_max_turns":
+                        yield {"type": "error", "v": f"한 번에 하는 {steps}단계를 다 씀", "why": "limit"}
+                    else:
+                        yield {"type": "error", "v": why}
                 else:
                     answer = m.result or answer
                 if m.usage and conv != "wiki":   # in: 읽은 것 전부, cached: 그중 캐시에서 싸게 읽은 것 (정가의 10분의 1)

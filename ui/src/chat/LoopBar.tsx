@@ -1,6 +1,7 @@
 // Under a coding chat's box. Alone: the model, and "Split roles". Split: lead → code → review → verify and how often it may go
-// round; each role picks its own model. While it runs, the role at work is marked. A change made then counts from the next message.
-// States: alone · split · split without review or verify · running (which role, which round).
+// round, or until the goal is reached; each role picks its own model. The role at work is marked, and stays marked when it is stopped there:
+// "Continue" starts at that role. A change made while it runs counts from the next message.
+// States: alone · split · split without review or verify · running (which role, which round) · stopped at a role.
 import * as stylex from '@stylexjs/stylex';
 import { Button } from '@astryxdesign/core/Button';
 import { IconButton } from '@astryxdesign/core/IconButton';
@@ -18,7 +19,7 @@ import { brandOf, defaultEffort, effortFor, effortName, modelName, type ModelCat
 import { jobName, loopAt } from './loop';
 
 export const REVIEWERS = 3;   // loop.py REVIEWERS
-const ROUNDS = [1, 2, 3, 4, 5];   // loop.py TOP
+const ROUNDS = [1, 2, 3, 4, 5, 0];   // loop.py TOP. 0 = until the goal is reached
 
 const s = stylex.create({
   flow: { display: 'contents' },   // split: the roles and the folder chip share the lines under the box
@@ -73,7 +74,8 @@ export function LoopBar({ conv, cat }: { conv: Conversation; cat: ModelCatalog }
   const rounds = chats.useStore(x => chatOf(x, x.current).rounds ?? 3);
   const running = chats.useStore(x => chatOf(x, x.current).running);
   const events = chats.useStore(x => chatOf(x, x.current).events);
-  const at = running ? loopAt(events) : null;
+  const stopped = chats.useStore(x => chatOf(x, x.current).at);
+  const at = (running ? loopAt(events) : null) ?? stopped ?? null;
   const step = at?.step === 'report' ? 'lead' : at?.step;
   const lead = <RoleChip job="lead" model={conv.model} effort={conv.effort} cat={cat} now={step === 'lead'} onPick={(m, k) => void setConversationModel(conv.id, m, k)} />;
 
@@ -145,11 +147,11 @@ export function LoopBar({ conv, cat }: { conv: Conversation; cat: ModelCatalog }
       })}
       <span {...stylex.props(s.unit)}>
         <Menu
-          items={[{ title: pick('통과할 때까지 최대', 'Until it passes, at most'), items: ROUNDS.map(n => ({ label: pickf('{n}바퀴', n > 1 ? '{n} rounds' : '{n} round', { n }), hint: n === rounds ? '✓' : undefined, onSelect: () => void patchWarRoom({ rounds: n }) })) }]}
+          items={[{ title: pick('통과할 때까지 최대', 'Until it passes, at most'), items: ROUNDS.map(n => ({ label: n ? pickf('{n}바퀴', n > 1 ? '{n} rounds' : '{n} round', { n }) : pick('목표를 달성할 때까지', 'No limit: until the goal is reached'), hint: n === rounds ? '✓' : undefined, onSelect: () => void patchWarRoom({ rounds: n }) })) }]}
           placement="above"
           renderTrigger={p => (
-            <Button {...p} label={pickf('최대 {n}바퀴', 'At most {n} rounds', { n: rounds })} variant="ghost" size="sm" xstyle={s.chip}>
-              <span {...stylex.props(s.in, s.soft)}><Icon name="icon_retry" size={13} />{at && at.round > 0 ? `${at.round}/${at.rounds}` : pickf('최대 {n}바퀴', 'Max {n}', { n: rounds })}</span>
+            <Button {...p} label={rounds ? pickf('최대 {n}바퀴', 'At most {n} rounds', { n: rounds }) : pick('목표를 달성할 때까지', 'No limit: until the goal is reached')} variant="ghost" size="sm" xstyle={s.chip}>
+              <span {...stylex.props(s.in, s.soft)}><Icon name="icon_retry" size={13} />{at && at.round > 0 ? (rounds ? `${at.round}/${rounds}` : `${at.round} · ${pick('목표까지', 'Until done')}`) : rounds ? pickf('최대 {n}바퀴', 'Max {n}', { n: rounds }) : pick('목표까지', 'Until done')}</span>
             </Button>
           )}
         />

@@ -5,6 +5,7 @@
 // · import → progress · done → the result, Close · error → the reason, Try again · nothing found → a line.
 import * as stylex from '@stylexjs/stylex';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { drop, useKept } from '../../lib/kept';
 import { Button } from '@astryxdesign/core/Button';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
@@ -145,19 +146,24 @@ function Bar({ label, st }: { label: string; st: ImportState }) {
   );
 }
 
+// The window was closed: a result that was seen is put away, work that still runs goes on.
+export const closeImport = (): Promise<ImportState> => getImport().then(x => (x.phase === 'done' || x.phase === 'error' ? runImport('reset') : x));
+
 export function ImportPanel({ onClose, preview }: { onClose?: () => void; preview?: boolean }) {
   const [st, setSt] = useState<ImportState | null>(null);
   const [err, setErr] = useState('');
-  const [on, setOn] = useState<Set<string>>(new Set());
+  const [picked, setOn] = useKept<Set<string> | null>('import:picked', null);   // null: nothing changed yet, the usual choice
   const busy = st?.phase === 'scan' || st?.phase === 'import';
   const groups = useMemo(() => (st?.phase === 'ready' ? groupsOf(st) : []), [st]);
+  const on = useMemo(() => picked ?? initial(groups), [picked, groups]);
 
   const act = async (what: 'scan' | 'run' | 'reset', body: Record<string, unknown> = {}) => {
     setErr('');
+    drop('import:picked');
     try { setSt(await runImport(what, body)); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   };
-  useEffect(() => {   // a finished result from last time is not shown again
-    getImport().then(x => (x.phase === 'done' || x.phase === 'error' ? runImport('reset') : x)).then(setSt).catch(e => setErr(e instanceof Error ? e.message : String(e)));
+  useEffect(() => {   // also a result that came while this was closed: it is put away when it is closed (closeImport)
+    getImport().then(setSt).catch(e => setErr(e instanceof Error ? e.message : String(e)));
   }, []);
   useEffect(() => {   // only while the brain works on it
     if (!busy) return;
@@ -165,7 +171,6 @@ export function ImportPanel({ onClose, preview }: { onClose?: () => void; previe
     return () => clearInterval(i);
   }, [busy]);
   useEffect(() => {
-    if (st?.phase === 'ready') setOn(initial(groupsOf(st)));
     if (st?.phase === 'done') { void refreshList(); void refreshSettings(); }
   }, [st?.phase]);
 

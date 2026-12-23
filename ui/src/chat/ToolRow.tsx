@@ -1,10 +1,11 @@
 // One tool call: a head line (label and detail) that opens the input and the result. Edit and Write show the file
 // with +N −M and open to a line diff. Port of classic toolHtml (L877-885) and fileChange rows (L861-867).
 import * as stylex from '@stylexjs/stylex';
-import { useState } from 'react';
+import { useId } from 'react';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { CodeBlock } from '@astryxdesign/core/CodeBlock';
 import { t } from '../i18n';
+import { useKept } from '../lib/kept';
 import { LABEL_KO } from '../i18n/dictionary';
 import { isWinApp } from '../config';
 import { fileChange, parseArgs, type DiffRow, type FileChange } from './diff';
@@ -99,10 +100,12 @@ export interface ToolRowProps {
   args: string;
   out?: string;       // undefined while running
   running?: boolean;
+  fold?: string;      // name of this row: a log opened here is still open after a visit to another tab
 }
 
-export function ToolRow({ name, args, out, running = false }: ToolRowProps) {
-  const [open, setOpen] = useState(false);
+export function ToolRow({ name, args, out, running = false, fold }: ToolRowProps) {
+  const own = useId();
+  const [open, setOpen] = useKept(`fold:${fold ?? own}`, false);
   const a = parseArgs(args);
   const change: FileChange | null = fileChange(name, a);
   const result = out === undefined ? '…' : (out || t('(출력 없음)'));

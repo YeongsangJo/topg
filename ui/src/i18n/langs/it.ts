@@ -937,4 +937,12 @@ export const IT: Record<string, string> = {
   "Round {n}": "Giro {n}",
   "War Room": "Sala operativa",
   "Council": "Consiglio",
+  "No limit: until the goal is reached": "Senza limite: fino all'obiettivo",
+  "Until done": "Fino alla fine",
+  "Goal reached": "Obiettivo raggiunto",
+  "Stopped here: it used all the steps it may take in one go": "Si è fermato qui: ha usato tutti i passaggi consentiti in una volta",
+  "Stopped here because the app closed": "Si è fermato qui perché l'app è stata chiusa",
+  "Stopped here": "Si è fermato qui",
+  "Start a new one": "Iniziane una nuova",
+  "Nothing to continue": "Niente da continuare",
 };

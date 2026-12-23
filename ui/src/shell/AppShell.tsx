@@ -3,6 +3,7 @@
 // open as a window over the app (Antigravity), with the current chat left in place behind it.
 import * as stylex from '@stylexjs/stylex';
 import { Sidebar } from './Sidebar';
+import { SideGrip } from '../panels/Grip';
 import { Header } from './Header';
 import { ChatView } from '../chat/ChatView';
 import { CouncilView } from '../chat/CouncilView';
@@ -104,6 +105,7 @@ export function AppShell() {
   return (
     <div {...stylex.props(styles.root)}>
       <Sidebar />
+      {sideOpen && <SideGrip />}
       {sideOpen && window.innerWidth <= NARROW_MAX && <div {...stylex.props(styles.scrim)} onClick={closeSideIfNarrow} aria-label={t('목록 닫기')} role="presentation" />}
       <div data-rise-col {...stylex.props(styles.col)}>
         <Header />
