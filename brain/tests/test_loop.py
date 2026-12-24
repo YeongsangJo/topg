@@ -169,7 +169,7 @@ async def test_continue():
     for step in after:
         for again in ("button", "typed", "restart"):
             c = room(**{**fine, step: ["HALF"] + fine[step]}); chats.start(c, "Change it", False)
-            await until(lambda: step in jobs() and (step == "review" or any(e.get("v") == "Now I fix" for e in c.events)), step)
+            await until(lambda: step in jobs() and (len(SAY["review"]) == 1 if step == "review" else any(e.get("v") == "Now I fix" for e in c.events)), step)
             assert c.detail()["at"] == {"step": step, "round": 0 if step == "lead" else 1, "rounds": 3} and [m["role"] for m in c.detail()["messages"]] == ["user"]
             half = SEEN[-1]; await asyncio.sleep(0.05); await stop(c)
             if step != "review":   # 검토는 끝난 것만 보여 줌
@@ -204,7 +204,7 @@ async def test_error_waits():
 async def test_reviewers_continue():
     """검토 셋 중 하나만 끝났을 때 멈춤: 이어서 하면 못 끝낸 둘만."""
     c = room(reviewers=3, review=["bad\nVERDICT: FIX", "HANG", "HANG", "ok\nVERDICT: OK"], lead=["B\nVERDICT: CODE", "again\nVERDICT: CODE", "Report"], code=["write:one x", "write:two x"])
-    chats.start(c, "x", False); await until(lambda: any(m.get("job") == "review" for m in c.messages)); await stop(c)
+    chats.start(c, "x", False); await until(lambda: any(m.get("job") == "review" for m in c.messages) and len(SAY["review"]) == 1); await stop(c)   # 둘이 멈춰 있기 시작한 뒤에 (느린 PC에서는 아직 시작 전일 수 있음)
     m = await on(c); assert jobs()[:4] == ["review", "review", "lead", "code"] and m["loop"] == {"result": "pass", "rounds": 2}, (jobs(), m)
 
 
