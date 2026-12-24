@@ -1,4 +1,4 @@
-// Sidebar colour (Settings › General): '' follows the theme, else any #rrggbb. Saved as localStorage `rise-side-color`.
+// Sidebar colour (Settings › General): '' is the colour of the chat card, else any #rrggbb. Saved as localStorage `rise-side-color`.
 import type { CSSProperties } from 'react';
 import { createStore } from '../state/store';
 import { contrast, isHex, mix, readable } from './color';
@@ -26,14 +26,16 @@ export function setSideColor(value: string): void {
 }
 
 // Tokens for the sidebar only. color-scheme turns every light-dark() token inside it to the side that reads on the colour.
-export function sideStyle(bg: string, accent: string): CSSProperties | undefined {
-  if (!bg) return undefined;
+// Without a colour it is the same card in the chat card's own colour: in the window's colour its shape could not be seen (owner, 2026-12-23).
+export function sideStyle(bg: string, accent: string): CSSProperties {
+  if (!bg) return { '--color-background-body': 'var(--color-background-surface)' } as CSSProperties;
   const dark = contrast('#ffffff', bg) >= contrast('#111113', bg);
   const ink = dark ? '#ffffff' : '#111113';
   const soft = readable(mix(ink, bg, 0.3), bg, ink, 4.5);
   return {
     colorScheme: dark ? 'dark' : 'light',
     color: ink,
+    borderColor: bg,
     '--color-background-body': bg,
     '--color-text-primary': ink,
     '--color-icon-primary': ink,

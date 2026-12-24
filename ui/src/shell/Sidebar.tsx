@@ -136,7 +136,10 @@ const styles = stylex.create({
     overflow: 'hidden',
     display: 'flex',
     flexDirection: 'column',
-    backgroundColor: 'var(--color-background-body)',
+    backgroundColor: 'var(--color-background-body)',   // sideStyle sets it for the sidebar
+    borderWidth: { default: 1, '@media (max-width: 640px)': 0 },
+    borderStyle: 'solid',
+    borderColor: 'var(--color-border)',   // the edge of the chat card; a coloured sidebar takes its own colour
     zIndex: 30,
     minHeight: 0,
     lineHeight: 1.7,   // classic body line-height: a 14 px row is 40 px tall, a chat row 38 px
