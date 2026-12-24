@@ -2,9 +2,9 @@
 // Bridge check: the native shells and the page must agree on every global and every message kind.
 //
 //   Shell -> page   every window.riseX the Mac app (TOPG.swift) and the Windows app (app-win/*.cs, pagetools.js)
-//                   call, and every name the classic page exposes, must be defined in ui/src (bridge/globals.ts).
-//   Page -> shell   every kind the classic page posts must be in PageMessage (bridge/native.ts), and the new source
-//                   must not post a kind the classic page never posted. Each kind must also have a case in the shells.
+//                   call must be defined in ui/src (bridge/globals.ts).
+//   Page -> shell   every kind ui/src posts must be in PageMessage (bridge/native.ts), and every kind there must have a
+//                   case in both shells.
 //
 // Exit code 1 when anything is missing. Run: npm run check:bridge  (from ui/)
 import fs from 'node:fs';
@@ -14,7 +14,6 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const MAC_SHELL = path.join(ROOT, 'app', 'TOPG.swift');
 const WIN_DIR = path.join(ROOT, 'app-win');
-const CLASSIC = path.join(ROOT, 'brain', 'topg', 'index.html');
 const NEW_SRC = path.join(ROOT, 'ui', 'src');
 const NATIVE_TS = path.join(NEW_SRC, 'bridge', 'native.ts');
 
@@ -48,9 +47,8 @@ for (const f of winFiles) {
 // Dynamic call sites are listed, not checked: TOPG.swift codexAsk passes the name in (window.\(js)).
 const dynamic = macLines.filter(l => /window\.\\\(js\)/.test(l)).length;
 
-// Names the classic page exposes (window.riseX = ...). The new page must expose all of them too.
-const classicSrc = read(CLASSIC);
-const classicExposed = new Set([...classicSrc.matchAll(/window\.(rise[A-Z][A-Za-z]*)\s*=(?!=)/g)].map(m => m[1]));
+// Names called in a way the search above cannot see: by a name built at run time (TOPG.swift), or by the Files page (files.html).
+const alsoCalled = ['riseAttachPath', 'riseCookies', 'riseCookiesDone', 'riseFiles', 'riseVM'];
 // Names the shells read at load (no call).
 const readAtLoad = ['riseOS', 'riseHotkey', 'riseHotkeys'];
 
@@ -68,25 +66,18 @@ const readInSrc = new Set();
 for (const [, s] of srcText) for (const n of readAtLoad) if (new RegExp(`window\\.${n}\\b`).test(s)) readInSrc.add(n);
 
 const identRows = [];
-const allNames = new Set([...shellCalls.keys(), ...classicExposed]);
+const allNames = new Set([...shellCalls.keys(), ...alsoCalled]);
 for (const name of [...allNames].sort()) {
   const where = [...(shellCalls.get(name) ?? [])];
   const ok = defined.has(name);
-  identRows.push({ name, shell: where.slice(0, 2).join(', ') + (where.length > 2 ? ` +${where.length - 2}` : '') || '-', classic: classicExposed.has(name) ? 'yes' : '-', src: ok ? defined.get(name) : 'MISSING' });
-  if (!ok) fail(`global ${name} is called by a shell (${where[0]}) or exposed by classic, but ui/src does not define it`);
+  identRows.push({ name, shell: where.slice(0, 2).join(', ') + (where.length > 2 ? ` +${where.length - 2}` : '') || '-', src: ok ? defined.get(name) : 'MISSING' });
+  if (!ok) fail(`global ${name} is called (${where[0] ?? 'at run time'}), but ui/src does not define it`);
 }
 for (const n of readAtLoad) {
   if (!readInSrc.has(n)) fail(`${n} is set by the shells before load and must be read in ui/src`);
 }
 
 // ---- 2. message kinds the page posts ------------------------------------------------------------------------
-const classicKinds = new Set();
-classicSrc.split('\n').forEach(l => {
-  if (/postMessage/.test(l) || /const note = \{ kind:/.test(l)) for (const m of l.matchAll(/kind:\s*"(\w+)"/g)) classicKinds.add(m[1]);
-});
-// macRun posts the event type itself: kinds mac, browser, codex (classic onEvent L2212-2215).
-if (/kind:e\.type/.test(classicSrc)) ['mac', 'browser', 'codex'].forEach(k => classicKinds.add(k));
-
 const nativeText = read(NATIVE_TS);
 const unionBlock = nativeText.match(/export type PageMessage\s*=([\s\S]*?);\s*\n/);
 const newKinds = new Set(unionBlock ? [...unionBlock[1].matchAll(/kind:\s*'(\w+)'|kind:\s*'(\w+)'\s*\|/g)].flatMap(m => (m[1] ?? m[2] ? [m[1] ?? m[2]] : [])) : []);
@@ -105,24 +96,20 @@ for (const [k, where] of postedBySrc) if (!newKinds.has(k)) fail(`${where} posts
 
 // Shell handling: Mac switch cases and Windows switch cases (explicit), plus default branches.
 const macCases = new Set([...read(MAC_SHELL).matchAll(/case "(\w+)"/g)].map(m => m[1]));
-const macHasDefault = /default:\s*notify\(d\)/.test(read(MAC_SHELL));
 const winMainCases = new Set();
 const winMain = path.join(WIN_DIR, 'MainForm.cs');
 if (fs.existsSync(winMain)) for (const m of read(winMain).matchAll(/case "(\w+)"/g)) winMainCases.add(m[1]);
 
+const WIN_DEFAULT = ['notify'];   // the default branch in MainForm.cs
 const kindRows = [];
-const kinds = new Set([...classicKinds, ...newKinds]);
-for (const k of [...kinds].sort()) {
-  const inClassic = classicKinds.has(k), inSrc = newKinds.has(k);
-  const mac = macCases.has(k) ? 'case' : (macHasDefault && inClassic ? 'default' : '-');
-  const win = winMainCases.has(k) ? 'case' : '-';
-  kindRows.push({ kind: k, classic: inClassic ? 'posts' : '-', src: inSrc ? 'declared' : 'MISSING', mac, win });
-  if (inClassic && !inSrc) fail(`classic page posts kind '${k}' and ui/src/bridge/native.ts does not declare it`);
-  // A kind only the new screens post (no classic page for it) must have an explicit case in both shells.
-  if (!inClassic && inSrc && !(macCases.has(k) && winMainCases.has(k))) fail(`ui/src declares kind '${k}' that the classic page never posts and a shell does not handle`);
-  if (inClassic && mac === '-') fail(`kind '${k}' has no handler in the Mac shell`);
+for (const k of [...newKinds].sort()) {
+  const mac = macCases.has(k) ? 'case' : '-';
+  const win = winMainCases.has(k) ? 'case' : WIN_DEFAULT.includes(k) ? 'default' : '-';
+  kindRows.push({ kind: k, mac, win });
+  if (mac === '-' || win === '-') fail(`ui/src declares kind '${k}' that the ${mac === '-' ? 'Mac' : 'Windows'} shell does not handle`);
 }
-const shellOnlyKinds = [...winMainCases].filter(k => !classicKinds.has(k)).sort();
+if (!newKinds.size) fail('no message kinds found in PageMessage (bridge/native.ts)');
+const shellOnlyKinds = [...winMainCases].filter(k => !newKinds.has(k)).sort();
 
 // ---- report ---------------------------------------------------------------------------------------------------
 const table = (rows, cols) => {
@@ -132,13 +119,12 @@ const table = (rows, cols) => {
   return [head, ...w.map(n => '-'.repeat(n)).join('  ').split('\n'), ...body].join('\n');
 };
 console.log('check-bridge: shell globals and page message kinds vs ui/src\n');
-console.log('Globals (shell-called or classic-exposed):');
-console.log(table(identRows, ['name', 'shell', 'classic', 'src']));
+console.log('Globals the shells call:');
+console.log(table(identRows, ['name', 'shell', 'src']));
 console.log(`\n(${dynamic} dynamic call site(s) in TOPG.swift codexAsk are not checked by name.)`);
 console.log('\nPage message kinds (page -> shell):');
-console.log(table(kindRows, ['kind', 'classic', 'src', 'mac', 'win']));
-console.log(`\nWindows handles kinds the classic page never posts (informational): ${shellOnlyKinds.join(', ') || '-'}`);
-console.log(`Mac default branch (notify) handles unmatched kinds: ${macHasDefault ? 'yes' : 'no'}`);
+console.log(table(kindRows, ['kind', 'mac', 'win']));
+console.log(`\nWindows handles kinds the page never posts (informational): ${shellOnlyKinds.join(', ') || '-'}`);
 if (failures.length) {
   console.log('\nFAIL');
   for (const f of failures) console.log(' - ' + f);

@@ -339,23 +339,16 @@ def phone_rings():
 # 화면의 프로그램 이름 (배포용: TOP G). 화면 코드에서 기술용 이름은 'RISE' 대문자를 쓰지 않음 (X-Rise 헤더 등)
 LANG = "en"  # 처음 화면 언어는 누가 열든 영어. 한국어는 처음 화면 위의 한국어 버튼이나 설정에서 (이 브라우저·앱에 기억됨)
 BOOT = uuid.uuid4().hex[:12]  # 서버가 새로 뜰 때마다 바뀜: 화면이 보고 스스로 새로 고침 (옛 화면이 남지 않게)
-PAGE = (Path(__file__).parent / "index.html").read_text(encoding="utf-8").replace("RISE", plugins.BRAND).replace("__BOOT__", BOOT).replace("__LANG__", LANG)
 SKILLS = Path(os.environ.get("RISE_SKILLS", str(Path.home() / ".claude" / "skills")))
 
 
-UI = Path(__file__).parent / "ui-dist"   # 새 화면 (ui/ 를 빌드한 것: Astryx). 없으면 기존 화면(index.html)
+UI = Path(__file__).parent / "ui-dist"   # 화면 (ui/ 를 빌드한 것: Astryx)
 
 
 @app.get("/")
 def index():  # 앱(WKWebView)이 옛 화면을 기억해 두지 않게: 새로 고치면 늘 새 화면
-    f = UI / "index.html"
-    page = f.read_text(encoding="utf-8").replace("__BRAND__", plugins.BRAND).replace("__BOOT__", BOOT).replace("__LANG__", LANG) if f.is_file() else PAGE
+    page = (UI / "index.html").read_text(encoding="utf-8").replace("__BRAND__", plugins.BRAND).replace("__BOOT__", BOOT).replace("__LANG__", LANG)
     return HTMLResponse(page, headers={"Cache-Control": "no-store"})
-
-
-@app.get("/classic")
-def classic():  # 기존 화면 (새 화면과 나란히 비교용)
-    return HTMLResponse(PAGE, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/ui/{name:path}")
@@ -1322,7 +1315,7 @@ def storage():
 
 @app.get("/api/agents")
 async def agent_catalog():
-    """Claude 모델 이름 (이 계정 목록, 못 받으면 기본 목록). 예전 화면(/classic)이 씀."""
+    """Claude 모델 이름 (이 계정 목록, 못 받으면 기본 목록)."""
     own = [{"provider": "claude", "model": m["model"], "name": m["displayName"]} for m in await brain_models("claude")]
     return (own or [k for k in chats.CATALOG if k["provider"] == "claude"]) + [k for k in chats.CATALOG if k["provider"] != "claude"]
 
@@ -2115,7 +2108,7 @@ async def vm_control(req: Request):
     return {"user": agent.VM_USER["on"]}
 
 
-@app.get("/files")  # 오른쪽 Files 패널 (index.html 안의 iframe)
+@app.get("/files")  # 오른쪽 Files 패널 (화면 안의 iframe)
 def files_page():
     return HTMLResponse((Path(__file__).parent / "files.html").read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
 

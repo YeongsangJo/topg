@@ -1,7 +1,7 @@
 # RISE UI architecture (React + Astryx)
 
-Status: foundation phase. The classic page (`brain/topg/index.html`) is still the product until this UI reaches parity.
-Read `ui/PARITY.md` for the feature checklist and the work packages. This file is the rulebook.
+This UI is the product. The page it replaced (`brain/topg/index.html`) and the porting checklist (`ui/PARITY.md`) were removed on
+2026-12-23. Comments that say "classic L123" or "PARITY F5" point to those two files: `git show 391dbba:brain/topg/index.html`.
 
 ## 1. Build, run, check
 
@@ -93,7 +93,6 @@ Dependency direction: `components`, `pages`, `shell`, `chat`, `panels` may impor
 7. **Copy.** Korean UI copy is informal 반말 (-다, -해라), never 존댓말. English is the default. No explanatory sentences: labels and states only. One Connect button per plugin.
 8. **Narrow screens.** Behave like the web layout: one line, shrink text, never hide. Check 375, 420, 768 and 1280 with no horizontal page scroll.
 9. **Display font.** Latin text that classic sets in "RISE Porsche" uses that family (`global.css` declares it). Korean text uses the system font. No Korean web font, no italics.
-10. **Ownership.** Work packages own the files listed in `PARITY.md`. Shared files (see PARITY section 3) are changed in one small commit with the owner's sign-off.
 
 ## 4. API client and wire formats
 
@@ -102,7 +101,7 @@ Dependency direction: `components`, `pages`, `shell`, `chat`, `panels` may impor
 - Errors: `ApiError(status, message)`. The message is FastAPI `detail` when present.
 - `GET /api/chats` returns `X-Rise-Boot`. When it differs from `BOOT` (a brain restart), the page reloads, unless the composer has text (`state/draft.ts`).
 - Event stream: `GET /api/chats/{id}/events?from=N[&mac=1]`, NDJSON. `api/events.ts` keeps one stream per room. `from` is the number of events already held, so a dropped stream resumes without loss. A room that is not on screen keeps its stream.
-- Event types: see `types.ts` `ChatEvent` and PARITY section 1.3. `done` ends the turn: the room reloads its detail and the list refreshes.
+- Event types: see `types.ts` `ChatEvent`. `done` ends the turn: the room reloads its detail and the list refreshes.
 
 ## 5. State
 
@@ -128,7 +127,7 @@ Two directions. The contract is fixed by the shells (`app/TOPG.swift`, `TOP G/ap
 **Shell to page** (`bridge/globals.ts` and `bridge/bus.ts`). The shells call `window.riseX(...)`. `globals.ts` installs each name and forwards the payload to the bus. Screens subscribe with `useShellEvent('riseVoice', fn)`. Event names and payload types are in `ShellEvents`.
 Globals installed: `riseKey`, `riseVoiceLevel`, `riseVoiceState`, `riseDictation`, `riseVoice`, `riseMacPerm`, `riseMyPhone`, `riseCodexUsage`, `risePanel`, `riseHotkeyChanged`, `riseToast`, `riseVM`, `riseFiles`, `riseAttachPath`, and the `riseHotkey` accessor. Read at load: `riseOS`, `riseHotkey`, `riseHotkeys`.
 
-**Check.** `npm run check:bridge` reads the shell sources and the classic page and fails when: a name the shells call (or the classic page exposes) is not defined in `src/`; a kind the classic page posts is not declared in `native.ts`; `src/` declares or posts a kind the classic page never posted; a posted kind has no case in the Mac shell. Run it after any bridge change and paste its output in the report.
+**Check.** `npm run check:bridge` reads the shell sources and fails when: a name the shells call is not defined in `src/`; `src/` posts a kind that `PageMessage` does not declare; or a declared kind has no case in a shell.
 
 Shell-only behaviour that is not a page message (Windows `usage`, `codexModels`, `start`, `done`, `address`, `reload` and the zoom keys) is listed as informational by the check.
 
@@ -152,14 +151,13 @@ Shell-only behaviour that is not a page message (Windows `usage`, `codexModels`,
 
 ## 9. How to add a screen (page or panel)
 
-1. Find the rows in `PARITY.md` for your package and read the classic lines named there.
+1. Look for a screen like it and reuse its parts (section 12).
 2. Add the endpoint functions to `api/endpoints.ts` (and types to `api/types.ts`).
 3. Add state to `state/` only if several screens share it. Otherwise keep it in the component.
 4. Build the screen in `pages/` (full page) or `panels/` (right side). Route it in `shell/AppShell.tsx` (the overlay test) or the panel slot, replacing the placeholder.
 5. Add strings through `t()`; add missing English to `i18n/extra.ts`.
 6. Add native calls through `bridge/native.ts` helpers, and native events through `useShellEvent`.
 7. `npm run build`, `npm run check:bridge`, then test in the browser (section 10).
-8. Update the checklist in `PARITY.md` (`[ ]` → `[x]`) and list any shared file you touched.
 
 ## 10. Testing
 
@@ -173,9 +171,9 @@ Shell-only behaviour that is not a page message (Windows `usage`, `codexModels`,
 
 ## 11. Known gaps (foundation)
 
-- Classic polls: the sidebar every 5 s (`setInterval(refreshList, 5000)`), phone rings every 15 s, Mac permission every 2 s during onboarding, phone sign-in wait every 4 s. The owner's rule is no timers. The new UI refreshes on connect and on focus only. Live changes from other windows (a chat started in a browser) show up on the next focus or send. A push channel from the brain would fix that; see the backend note in `PARITY.md` section 5.
+- Classic polls: the sidebar every 5 s (`setInterval(refreshList, 5000)`), phone rings every 15 s, Mac permission every 2 s during onboarding, phone sign-in wait every 4 s. The owner's rule is no timers. The new UI refreshes on connect and on focus only. Live changes from other windows (a chat started in a browser) show up on the next focus or send. A push channel from the brain would fix that.
 - Notification permission: classic asks for browser notification permission on the first send (L2221). The new UI does not ask, to match the owner's "no permission prompts at launch" rule. Confirm before shipping.
-- Toast position: Astryx ToastViewport supports bottom-start/end only; classic centres its toast 110 px above the input. Lead to fix under foundation item F13 in PARITY.md.
+- Toast position: Astryx ToastViewport supports bottom-start/end only; classic centres its toast 110 px above the input.
 - Build: one JS chunk of about 0.9 MB (minified). Split later with dynamic imports for the heavy pages.
 - Korean display font (Tmon Monsori) is not in the preview copy (`brain/topg/fonts/` has only the Porscha files).
 
