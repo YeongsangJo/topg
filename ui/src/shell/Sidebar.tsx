@@ -33,6 +33,7 @@ import { update } from '../state/update';
 import { sideColor, sideStyle } from '../theme/sidebarColor';
 import { openSearch, SearchModal } from './Search';
 import { UsagePopover } from './Usage';
+import { BrandMark } from '../components/BrandMark';
 
 // ---- sidebar state: collapsed groups and the row being renamed ----
 const SIDE_KEY = 'rise-side';
@@ -162,7 +163,6 @@ const styles = stylex.create({
     fontSize: 16,      // classic .side .top .brand (the header brand is 17)
     minWidth: 0,
   },
-  brandLogo: { width: 26, height: 26, borderRadius: '50%' },
   iconBtn: { width: 36, height: 36, flex: 'none' },
   // Button padding and margin are zeroed by Astryx's reset layer, so the spacing lives on the wrapper and on inner spans.
   rowsWrap: { paddingInline: 8, display: 'flex', flexDirection: 'column' },
@@ -430,7 +430,7 @@ export function Sidebar() {
     <aside {...stylex.props(styles.side, styles.overlay, !sideOpen && styles.hidden)} style={sideStyle(tint, hl)} aria-label={name} data-rise-side>
         <div {...stylex.props(styles.top)}>
           <div {...stylex.props(styles.brand)}>
-            <img src="/logo.png" alt="" {...stylex.props(styles.brandLogo)} />
+            <BrandMark width={34} />
             {name}
           </div>
           <IconButton

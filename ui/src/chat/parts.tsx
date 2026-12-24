@@ -7,6 +7,7 @@ import { ChatSystemMessage } from '@astryxdesign/core/Chat';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Link } from '@astryxdesign/core/Link';
 import { pick } from '../i18n';
+import { BrandMark } from '../components/BrandMark';
 
 // Classic `@keyframes shimmer` (L173). The pulsing dot is a StatusDot.
 const shimmer = stylex.keyframes({
@@ -31,7 +32,7 @@ const s = stylex.create({
     overflow: 'hidden',
     color: 'var(--color-text-primary)',   // the mark alone, nothing behind it (owner rule, 2026-12-22)
   },
-  avatarImg: { objectFit: 'cover' },
+  avatarBrand: { borderRadius: 0, overflow: 'visible' },   // the mark is wider than the circle: do not cut its tips
   note: { color: 'var(--color-text-secondary)', fontSize: 13 },
   thinking: { display: 'flex', alignItems: 'center', gap: 10, color: 'var(--color-text-secondary)', fontSize: 15 },
   thinkingText: {
@@ -47,9 +48,9 @@ const s = stylex.create({
   },
 });
 
-// Avatar: RISE logo, or the provider mark. The mark stands alone, in the text colour.
+// Avatar: the TOP G mark, or the provider mark. The mark stands alone, in the text colour.
 export function Avatar({ provider }: { provider: string }) {
-  if (provider === 'rise') return <img src="/logo.png" alt="" {...stylex.props(s.avatar, s.avatarImg)} />;
+  if (provider === 'rise') return <span {...stylex.props(s.avatar, s.avatarBrand)}><BrandMark width={24} /></span>;
   const icon = provider === 'gpt' ? 'openai' : provider === 'gemini' ? 'gemini' : 'claude';
   return (
     <span {...stylex.props(s.avatar)}>

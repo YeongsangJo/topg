@@ -9,6 +9,7 @@ import { SelectableCard } from '@astryxdesign/core/SelectableCard';
 import { Icon } from '../../components/Icon';
 import { KO, LANGS, LANG_NAMES, type Lang } from '../../config';
 import { t } from '../../i18n';
+import { BrandMark } from '../../components/BrandMark';
 
 export const DISPLAY = '"TopG Display", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif';
 
@@ -101,8 +102,8 @@ const s = stylex.create({
   err: { color: 'var(--color-error)', fontSize: 13 },
   steps: { marginTop: 14, paddingLeft: 20, color: 'var(--color-text-secondary)', fontSize: 13, lineHeight: 1.9 },
   stepsLi: { color: 'var(--color-text-secondary)' },
-  logo: { width: 88, height: 88, borderRadius: '50%', marginBottom: 28, display: 'block' },
-  logoSmall: { width: 56, height: 56, borderRadius: '50%', marginBottom: 18, display: 'block' },
+  logo: { marginBottom: 28 },
+  logoSmall: { marginBottom: 18 },
   // Seven languages: on a narrow screen the row wraps onto more lines instead of running off the left edge.
   langRow: { position: 'fixed', top: 22, right: 24, left: 24, display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 2, '@media (max-width: 640px)': { top: 12, right: 12, left: 12 } },
   langBtn: {
@@ -285,7 +286,7 @@ export function LangSwitch({ value, onPick }: { value: Lang; onPick: (v: Lang) =
 }
 
 export function Logo({ small = false }: { small?: boolean }) {
-  return <img src="/logo.png" alt="" {...stylex.props(small ? s.logoSmall : s.logo)} />;
+  return <div {...stylex.props(small ? s.logoSmall : s.logo)}><BrandMark width={small ? 84 : 132} /></div>;
 }
 
 export const whoStyle = s.who;

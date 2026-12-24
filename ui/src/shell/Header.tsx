@@ -14,6 +14,7 @@ import { BRAND } from '../config';
 import { settings } from '../state/settings';
 import { HeaderActions, headerActions, headerStyles } from './headerActions';
 import { fitOneLine } from '../lib/fitText';
+import { BrandMark } from '../components/BrandMark';
 
 // Classic body:not(.noside) header .brand: the name is hidden while a wide screen shows the list (L96), not on narrow ones.
 // Decided in script, not by a StyleX media rule: Astryx's precompiled display:flex sits in a higher layer and would win.
@@ -57,7 +58,6 @@ const styles = stylex.create({
     fontSize: 15,
     minWidth: 0,
   },
-  logo: { width: 22, height: 22, borderRadius: '50%' },
   // Breadcrumb: "Project / Chat title" in plain text, the chat part brighter (Antigravity title strip).
   crumbs: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: '0 1 auto', marginLeft: 8, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden' },
   crumbProject: {
@@ -147,7 +147,7 @@ export function Header() {
         />
       </div>
       <div ref={brandRef} {...stylex.props(styles.brand, sideOpen && wide && styles.hidden)}>
-        <img src="/logo.png" alt="" {...stylex.props(styles.logo)} />
+        <BrandMark width={30} />
         {name}
       </div>
       {/* The chat's place in the strip only while the list shows the name: with the name in the strip there is no room. */}

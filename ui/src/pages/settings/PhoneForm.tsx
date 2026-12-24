@@ -19,6 +19,7 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { Icon } from '../../components/Icon';
 import { PhoneNumberField, type PhoneStatus } from './PhoneNumber';
 import { drop, useKept } from '../../lib/kept';
+import { BrandMark } from '../../components/BrandMark';
 
 const BLAND_PLAN = 'https://app.bland.ai/dashboard/pay?tab=plan';
 
@@ -43,7 +44,6 @@ const styles = stylex.create({
     boxShadow: 'inset 0 0 0 1px var(--color-text-primary)',
   },
   optRow: { display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, textAlign: 'start', color: 'var(--color-text-primary)' },
-  optImg: { width: 30, height: 30, borderRadius: 4, flex: 'none', objectFit: 'cover' },
   optNone: { width: 30, height: 30, borderRadius: 4, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-secondary)' },
   // classic .pl-ic.bland: the Bland mark alone, no tile
   optBland: { width: 30, height: 30, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' },
@@ -246,7 +246,7 @@ export const PhoneForm = forwardRef<PhoneFormHandle, PhoneFormProps>(function Ph
 
   const optionIcon = (id: string) => {
     if (id === 'bland') return <span {...stylex.props(styles.optBland)}><ServiceLogo id="bland" size={26} /></span>;
-    if (id === 'app') return <img src="/logo.png" alt="" {...stylex.props(styles.optImg)} />;
+    if (id === 'app') return <span {...stylex.props(styles.optBland)}><BrandMark width={30} /></span>;
     return <span {...stylex.props(styles.optNone)} aria-hidden="true"><Icon name="x" /></span>;
   };
 
