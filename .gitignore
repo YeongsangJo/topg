@@ -35,3 +35,5 @@ share/
 # 주인의 로그인 앱 정보 (공개판에는 없음: 사용자마다 자기 Google·Slack 앱)
 brain/topg/apps.json
 .private-words
+# loop.c 로 만든 것 (app/build.sh)
+brain/topg/noca/loop.dylib

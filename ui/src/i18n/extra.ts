@@ -421,4 +421,9 @@ export const EN_EXTRA: Readonly<Record<string, string>> = {
   "할 일 추가": "Add task",
   "할 일 갱신": "Update task",
   "할 일 보기": "See tasks",
+  "NOCA가 이 Mac을 쓰는 동안에는 허용할 수 없어요. 끝난 뒤에 누르거나, NOCA를 먼저 멈춰 주세요": "This cannot be allowed while NOCA is using this Mac. Press it when NOCA is done, or stop NOCA first",
+  "Claude 연결이 필요해요": "Claude has to be connected",
+  "이 Mac을 직접 조작해 일을 끝내는 에이전트": "An agent that works on this Mac itself and finishes jobs for you",
+  "NOCA를 쓸 준비가 안 됐어요. 플러그인에서 확인해 주세요": "NOCA is not ready. Check it in Plugins",
+  "NOCA가 다른 일을 하는 중이에요": "NOCA is busy with another job",
 };

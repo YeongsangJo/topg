@@ -7,7 +7,11 @@ export interface ShellEvents {
   riseVoiceState: 'idle' | 'listening' | 'transcribing';
   riseDictation: { text: string; sendNow: boolean };            // insert dictated text; send if sendNow
   riseVoice: string;                                            // send dictated text immediately
+  riseEndTalk: undefined;                                       // the Mac window was closed: end the English talk call
   riseMacPerm: boolean;                                         // accessibility permission (onboarding Mac step)
+  riseNocaPerm: { screen: boolean; access: boolean };           // which macOS permissions TOP G has now (NOCA's card)
+  riseBar: boolean;                                             // the NOCA bar was shown or put away (told to both pages)
+  riseGo: string;                                               // open this page (the NOCA bar's Open chat)
   riseMyPhone: { number: string; ok: boolean };                 // Contacts "my card" number; ok=false: no permission
   riseCodexUsage: unknown;                                      // Codex usage push ({rateLimits} or the rateLimits object)
   risePanel: { tab: string; open: boolean };                    // native browser/terminal panel state

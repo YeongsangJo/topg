@@ -8,6 +8,7 @@ import base64, json, os, sys, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # 두뇌 코드가 있는 곳 (컨테이너: /app)
 VM_URL = os.environ.get("VM_URL", "")
 CHAT = os.environ.get("RISE_CHAT", "") or "cli"
+NOCA = os.environ.get("RISE_NOCA") == "1"   # NOCA를 켤 수 있는 Mac: 일을 통째로 맡기는 도구
 LOOK = os.environ.get("RISE_LOOK") == "1"   # 읽기만 하는 대화(Council): 연결된 플러그인의 도구만 내줌 (바꾸는 것은 물어볼 대화가 없어 두뇌가 거절)
 BRAIN = "http://127.0.0.1:" + (os.environ.get("RISE_BRAIN_PORT") or "8765")   # 컨테이너 안은 늘 8765, Docker 없는 판은 앱이 고른 포트
 
@@ -147,6 +148,7 @@ def main():
                                    "freq": {"type": "string", "enum": ["hourly", "daily", "weekdays", "weekly"]}, "time": {"type": "string"},
                                    "days": {"type": "array", "items": {"type": "integer"}}, "mode": {"type": "string", "enum": ["new", "same"]}},
                                    "required": ["name", "prompt", "freq"]}}]
+                               + ([{"name": "noca", **brain("/api/noca/tool")}] if NOCA else [])
                                + plugin_tools()})
         elif method == "tools/call":
             p = m.get("params", {})
@@ -158,6 +160,11 @@ def main():
                     back = brain("/api/vm/help", {"chat": CHAT, "reason": a.get("reason", ""), "target": a.get("target", "linux")}, timeout=660).get("back")
                     reply(i, {"content": [{"type": "text", "text": "The user handed the computer back. Take a screenshot and continue." if back
                                            else "The user did not hand the computer back in 10 minutes. Tell them it is waiting for them."}]})
+                    continue
+                if p.get("name") == "noca":   # 일을 맡기고 끝날 때까지 (승인 카드도 두뇌가). 오래 걸리면 14분마다 돌아와 이어서 부르게 함
+                    r = brain("/api/noca/work", {"chat": CHAT, **{k: str(a.get(k) or "") for k in ("text", "task", "reply")}}, timeout=1500)
+                    reply(i, {"content": [{"type": "text", "text": r["text"]}] + ([{"type": "image", "data": r["image"], "mimeType": "image/jpeg"}] if r.get("image") else []),
+                              "isError": bool(r.get("error"))})
                     continue
                 if p.get("name") == "connect_plugin":   # 대화 속 연결 카드: 두뇌가 카드를 띄우고 연결될 때까지 기다림
                     r = brain(f"/api/chats/{CHAT}/connect-plugin", {"plugin": a.get("plugin", ""), "reason": a.get("reason", "")}, timeout=660)

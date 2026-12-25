@@ -10,6 +10,7 @@ import { nativeHotkeys, nativeHotkeyLabel, nativeSetHotkey } from '../../bridge/
 import { showToast } from '../../components/Toast';
 import { Card, Row, SaveButton, SettingsTitle, errText } from './shared';
 import { fieldStyles } from '../plugins/fields';
+import { TalkCard } from './TalkCard';
 
 // Same default list as the classic page (index.html L1880).
 const DEFAULT_HOTKEYS = ['⌃⌥ Space', '⇧⌥ Space', '⌥ R', '⌥ Space'];
@@ -62,6 +63,7 @@ export function VoiceTab() {
         </Row>
       </Card>
       <SaveButton onSave={onSave} />
+      <TalkCard />
     </div>
   );
 }

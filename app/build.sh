@@ -20,6 +20,7 @@ prog="$out/Contents/Resources/program"   # 설치할 프로그램 (앱을 처음
 mkdir -p "$prog"
 (cd .. && git ls-files -co --exclude-standard | grep -v -E '^(app/|app-win/|dist/|make-zips\.sh|make-public\.sh|README\.md|INSTALL\.md|RELEASING\.md|\.private-words|SHARE-PLAN\.md|install/(windows|README|topg\.ico))' \
   | while IFS= read -r f; do [ -e "$f" ] && echo "$f"; done | rsync -a --files-from=- ./ "app/$prog/")
+clang -dynamiclib -arch arm64 -mmacosx-version-min=14.0 -framework CoreGraphics -O2 -o "$prog/brain/topg/noca/loop.dylib" "$prog/brain/topg/noca/loop.c"   # NOCA의 조작 프로그램을 이 Mac 안에서만 열리게, 화면은 Claude가 줄이지 않는 크기로 찍게 (Apple 칩만)
 if [ -n "${RUNTIME:-}" ]; then
   # Docker 없는 판 (RUNTIME=runtime/build-mac.sh 가 만든 폴더): 실행 환경을 앱 안에 넣음. 프로그램은 앱 안에서 바로 돎
   # (설치 폴더로 풀지 않으므로 .js 를 묶지 않음. 이 크기는 메일로 못 보내서 메일 규칙도 상관없음)

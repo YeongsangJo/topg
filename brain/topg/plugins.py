@@ -7,7 +7,7 @@ Google(Gmail·Drive·캘린더·문서·시트·슬라이드·연락처·할 일
 Claude 앱·Codex 앱에 연결한 도구와는 따로임."""
 import base64, hashlib, json, os, re, secrets, shutil, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
-from . import nbrowser
+from . import nbrowser, noca
 
 BRAND = os.environ.get("RISE_BRAND") or "TOP G"  # 사용자에게 보이는 프로그램 이름
 STORE = Path.home() / ".claude" / "rise-plugins.json"
@@ -78,6 +78,8 @@ CATALOG = [
     {"id": "linkedin", "name": "LinkedIn", "desc": "사람·채용 찾기, 읽기", "site": "https://www.linkedin.com/login"},
     {"id": "instagram", "name": "Instagram", "desc": "프로필·게시물 읽기", "site": "https://www.instagram.com/accounts/login/"},
     {"id": "facebook", "name": "Facebook", "desc": "글·페이지 읽기", "site": "https://www.facebook.com/login"},
+    # NOCA: 로그인이 아니라 이 Mac에 설치하는 것 (noca/). "연결됨" = 설치되고 macOS의 허락도 있음. 화면은 자기 카드로 그림 (상태는 /api/noca)
+    {"id": "noca", "name": "NOCA", "desc": "이 Mac을 직접 조작해 일을 끝내는 에이전트", "noca": True},
 ]
 # 설치마다 따로 두는 원격 MCP 플러그인 (extra_plugins.json: RISE와 배포본이 각자 자기 파일을 가짐, 서로 덮어쓰지 않음): id·name·desc·url, 필요하면 localhost(127.0.0.1 대신),
 # upload(파일 올리기 도구 이름·인자), note(연결됐을 때 에이전트에게 주는 안내)
@@ -225,6 +227,10 @@ def status():
     d = load()
     out = []
     for p in CATALOG:
+        if p.get("noca"):
+            if noca.OK:
+                out.append({k: p[k] for k in ("id", "name", "desc", "noca")} | {"connected": noca.usable(), "accounts": [], "account": ""})
+            continue
         if p.get("site"):
             if VM_URL or nbrowser.OK:
                 out.append({k: p.get(k) for k in ("id", "name", "desc")} | {"site": True, "connected": bool(site_logins().get(p["id"])), "accounts": [], "account": ""})
@@ -258,6 +264,8 @@ def is_connected(pid):
     p = BY_ID.get(pid)
     if not p:
         return False
+    if p.get("noca"):
+        return noca.usable()
     if p.get("site"):
         return bool((VM_URL or nbrowser.OK) and site_logins(fresh=True).get(pid))
     if p.get("gh"):
@@ -269,6 +277,8 @@ def is_connected(pid):
 def start(pid, client_id="", client_secret="", url="", reset=False):
     """로그인 주소를 만듦. 자동 등록이 되면 RISE를 등록하고, 아니면 받은 앱 정보를 씀."""
     p = BY_ID[pid]
+    if p.get("noca"):
+        return {"noca": True}
     if p.get("site"):  # 에이전트 컴퓨터의 브라우저에 로그인 화면을 띄움 → 화면이 Computer 패널을 열고 사용자가 넘겨받아 직접 로그인
         if nbrowser.OK:   # Docker 없는 판: 로그인 화면을 이 컴퓨터의 전용 브라우저 창으로 띄움 (사용자가 직접 로그인, 확인되면 창이 닫힘)
             nbrowser.want(pid)
@@ -395,6 +405,8 @@ def finish(state, code, iss=""):
 
 def disconnect(pid, account=""):
     """이 컴퓨터에서 지우고 서비스 쪽 토큰도 취소. 서비스 쪽까지 끊겼으면 True (화면이 False일 때 알려 줌)."""
+    if BY_ID[pid].get("noca"):   # 지우기는 자기 카드에서 (/api/noca/remove)
+        return True
     if BY_ID[pid].get("gh"):
         return gh_logout()
     if BY_ID[pid].get("site"):  # 그 브라우저에서 이 사이트의 쿠키를 지움. 사이트 쪽 로그인 기록은 사이트에서 로그아웃해야 끝나므로 False
@@ -719,7 +731,7 @@ def detail(pid):
     p = BY_ID[pid]
     out = {"account": "", "title": "", "items": []}
     try:
-        if p.get("site"):
+        if p.get("site") or p.get("noca"):
             return out
         if p.get("paste"):
             u = load().get(pid, {}).get("url", "")

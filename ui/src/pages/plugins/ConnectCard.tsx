@@ -8,6 +8,7 @@ import { usePlugins } from '../../state/resources';
 import { navigate } from '../../state/route';
 import { t } from '../../i18n';
 import { PluginLogo, PasteRow } from './PluginCard';
+import { NocaConnect } from './NocaCard';
 import { pillFont, pillXs } from './pill';
 import { pluginFlow, connectPlugin } from './flow';
 import { pluginCardSkip } from '../../api/endpoints';
@@ -62,6 +63,8 @@ export function ConnectCard({ plugin, reason, card, wait, state }: ConnectCardPr
     body = <div {...stylex.props(s.done)}>✓ {t('연결됨')}</div>;
   } else if (state === 'skip') {
     body = <div {...stylex.props(s.note)}>{t('나중에')}</div>;
+  } else if (info?.noca) {   // installed here, not signed in to
+    body = <NocaConnect live={live} onSkip={skip} />;
   } else if (ask) {
     body = <PasteRow id={plugin} />;
   } else {

@@ -17,7 +17,7 @@ import type { PluginDetail, PluginInfo } from './types';
 import { drop, useKept } from '../../lib/kept';
 
 // Official logos (icons/SOURCES.txt). Other plugins show the plug icon (classic PL_LOGOS, L1310).
-const PL_LOGOS = ['notion', 'slack', 'google', 'github', 'bland', 'home', 'x', 'reddit', 'instagram', 'facebook', 'linkedin'];
+const PL_LOGOS = ['notion', 'slack', 'google', 'github', 'bland', 'home', 'x', 'reddit', 'instagram', 'facebook', 'linkedin', 'noca'];
 
 // Google account label (classic acctLabel L1303): the id for gmail.com, the company name for a work account.
 export function acctLabel(email: string): string {

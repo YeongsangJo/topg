@@ -134,7 +134,7 @@ export type ChatEvent =
   | { type: 'tool'; id: string; name: string; args: string }
   | { type: 'tool_result'; id: string; v?: string; error?: string }
   | { type: 'approve'; id: string; tool: string; input?: unknown; always?: boolean; who?: string }
-  | { type: 'decided'; id: string; v: 'allow' | 'always' | 'deny' | 'timeout' }
+  | { type: 'decided'; id: string; v: 'allow' | 'always' | 'deny' | 'timeout' | 'stopped' }
   | { type: 'error'; v: string; why?: 'limit' }   // limit: used all the steps it may take in one go
   | { type: 'stopped' }
   | { type: 'user'; id: string; v: string }   // sent while a turn runs (queued until picked)
@@ -203,6 +203,47 @@ export interface VmInfo {
   user: boolean;
   view?: string;
   mac: { available: boolean; view?: string };
+}
+
+// GET /api/noca (noca/__init__.py view()): an optional agent that works on this Mac itself.
+export interface NocaInfo {
+  supported: boolean;
+  state: 'off' | 'partial' | 'installing' | 'failed' | 'locked' | 'asleep' | 'starting' | 'on' | 'working' | 'asking' | 'stopping' | 'removing';
+  step: string;        // tools, engine, controls, agent, check; remove: the state failed is about deleting
+  need: ('screen' | 'access')[];   // macOS permissions TOP G still lacks (state locked; step check: being looked at again)
+  job: boolean;        // it has a job (also while it is turning on for one): Stop is shown
+  pct: number;
+  error: string;
+  download: number;    // bytes
+  disk: number;
+  installed: boolean;
+  claude: boolean;     // it thinks with the user's Claude subscription
+}
+
+// GET /api/noca/bar: what the NOCA bar shows. The job that runs now (whichever chat gave it), else the last one of `chat`.
+export interface NocaBar extends NocaInfo {
+  chat: string;
+  running: boolean;
+  text: string;        // what the user asked for
+  steps: { id: string; label: string; done: boolean; bad: boolean; ask: boolean; out: string }[];
+  ask: { id: string; ask?: string; cut?: boolean } & Record<string, unknown> | null;   // ask: a question answered in words; otherwise a card with Allow and Deny
+  wait: boolean;       // another chat's job goes first
+  answer: string;
+  failed: string;
+  stopped: boolean;
+}
+
+// GET /api/talk (talk/__init__.py view()): English talk with PersonaPlex.
+export interface TalkInfo {
+  supported: boolean;
+  small: boolean;      // this Mac has too little memory
+  state: 'off' | 'partial' | 'installing' | 'failed' | 'ready' | 'loading' | 'talking' | 'removing';
+  done: number;
+  size: number;
+  error: string;
+  installed: boolean;
+  voices: string[];
+  styles: string[];
 }
 
 // GET /api/projects (projects.py). GET /api/projects/{id} adds files and the project's chats.

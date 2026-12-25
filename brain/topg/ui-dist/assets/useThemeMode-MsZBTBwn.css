@@ -99,6 +99,10 @@
     padding: 24px;
   }
 
+  .xopqwtz {
+    padding: 30px 26px 22px;
+  }
+
   .xw5nz3n {
     padding: 5px 12px;
   }
@@ -111,8 +115,20 @@
     padding: 6px;
   }
 
+  .x10j55lm {
+    padding: 7px 0;
+  }
+
+  .x2lkgqm {
+    padding: 7px 10px;
+  }
+
   .xhrpmxf {
     padding: 7px 12px;
+  }
+
+  .x1160tuk {
+    padding: 8px 10px;
   }
 
   .x153ncpu {
@@ -141,6 +157,10 @@
 
   .x14i3s5s {
     border-color: var(--color-border);
+  }
+
+  .x16m2moy {
+    border-color: var(--color-success);
   }
 
   .xqcx1ss {
@@ -225,6 +245,10 @@
 
   .xc342km {
     border-width: 0;
+  }
+
+  .xvndefy {
+    border-width: 1.5px;
   }
 
   .xmkeg23 {
@@ -744,6 +768,10 @@
     background-color: var(--rise-danger);
   }
 
+  .xw8xqv3 {
+    background-color: var(--rise-ok);
+  }
+
   .x1c5r3tk {
     background-color: var(--rise-scrim);
   }
@@ -758,6 +786,10 @@
 
   .x177gq7u {
     background-color: var(--rise-vm-bg);
+  }
+
+  .xp7xlvd {
+    background-color: var(--rise-warn);
   }
 
   .xhk5b5g {
@@ -1068,6 +1100,10 @@
     font-size: 16px;
   }
 
+  .x19d36u7 {
+    font-size: 17px;
+  }
+
   .xosj86m {
     font-size: 18px;
   }
@@ -1228,6 +1264,10 @@
     line-height: 1.5;
   }
 
+  .x1jjo3f5 {
+    line-height: 1.55;
+  }
+
   .x1dbl2gt {
     line-height: 1.6;
   }
@@ -1254,6 +1294,10 @@
 
   .x1fc57z9 {
     line-height: 20px;
+  }
+
+  .x19v9tvf {
+    line-height: 22px;
   }
 
   .x1rdjs3n {
@@ -1433,12 +1477,28 @@
     transform: translateY(-50%);
   }
 
+  .x19w6rv {
+    transform-origin: 0;
+  }
+
+  .x6bc4kz {
+    transition-duration: 90ms;
+  }
+
   .xx6bhzk {
     transition-duration: .15s;
   }
 
   .x19991ni {
     transition-property: opacity;
+  }
+
+  .x11xpdln {
+    transition-property: transform;
+  }
+
+  .xcj1dhv {
+    transition-timing-function: linear;
   }
 
   .xvrbanz {
@@ -1811,8 +1871,16 @@
     height: 100%;
   }
 
+  .x19swzb4 {
+    height: 112px;
+  }
+
   .x1kpxq89 {
     height: 12px;
+  }
+
+  .x1h5wmu3 {
+    height: 132px;
   }
 
   .xlup9mm {
@@ -1895,8 +1963,16 @@
     height: 48px;
   }
 
+  .xqu0tyb {
+    height: 4px;
+  }
+
   .xnnlda6 {
     height: 56px;
+  }
+
+  .x1hagigm {
+    height: 7px;
   }
 
   .xjp8j0k {
@@ -2015,6 +2091,10 @@
     margin-left: 22px;
   }
 
+  .x1eaahee {
+    margin-left: 36px;
+  }
+
   .x1czzo2b {
     margin-left: 44px;
   }
@@ -2111,6 +2191,10 @@
     max-height: 100%;
   }
 
+  .xfptfgx {
+    max-height: 146px;
+  }
+
   .x19aweqf {
     max-height: 180px;
   }
@@ -2177,6 +2261,10 @@
 
   .x1va8c73 {
     max-width: 320px;
+  }
+
+  .x1dt7z5j {
+    max-width: 380px;
   }
 
   .x7ep2pv {
@@ -2503,6 +2591,10 @@
     padding-top: 9px;
   }
 
+  .xzkxjte {
+    right: -4px;
+  }
+
   .x3m8u43 {
     right: 0;
   }
@@ -2517,6 +2609,10 @@
 
   .x1pzoy33 {
     right: 4px;
+  }
+
+  .x1e0gzzx {
+    top: -3px;
   }
 
   .x13vifvy {
@@ -2553,6 +2649,10 @@
 
   .xh8yej3 {
     width: 100%;
+  }
+
+  .xj35x94 {
+    width: 112px;
   }
 
   .xygnafs {
@@ -2633,6 +2733,10 @@
 
   .x1g8rjiy {
     width: 3px;
+  }
+
+  .x187nhsf {
+    width: 44px;
   }
 
   .x15yg21f {

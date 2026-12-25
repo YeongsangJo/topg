@@ -55,6 +55,34 @@ Claude or Gemini sign-in downloads them from Anthropic or Google and checks the 
 
 The voice model (Qwen3-TTS, Apache-2.0) is downloaded from Hugging Face the first time the app speaks.
 
+### Only for people who turn them on (Mac)
+
+**NOCA** (Plugins › NOCA) downloads these from their makers, at fixed versions with fixed checksums, into `~/.topg-noca`:
+
+| Component | License | Where the license is |
+|---|---|---|
+| NOCA 0.0.2 (NVIDIA): CLI, agent image and Mac controllers | Apache-2.0, and the licenses of its parts (some GPL and LGPL programs in the controllers) | `~/.topg-noca/NOCA-LICENSE`, `NOCA-NOTICE`, `NOCA-THIRD-PARTY.txt` |
+| OpenShell 0.1.4 (NVIDIA), downloaded by NOCA | Apache-2.0 | https://github.com/NVIDIA/OpenShell |
+| Lima 2.3.2 | Apache-2.0 | https://github.com/lima-vm/lima |
+| Colima 0.10.3 | MIT | https://github.com/abiosoft/colima |
+| Docker CLI 29.10.2 | Apache-2.0 | https://github.com/docker/cli |
+| cosign 3.1.3 | Apache-2.0 | https://github.com/sigstore/cosign |
+
+TOP G changes two settings of NOCA's agent on your Mac after the download: it clears old screenshots, and starts at 18 MB
+instead of 20 MB (`brain/topg/noca/__init__.py`, `CLEAR` and `CLEAR_AT`). The programs that control the Mac are run with a small
+library of TOP G (`brain/topg/noca/loop.c`) that keeps them reachable from this Mac only and sets the size of their screenshots.
+
+**English talk** (Settings › Voice) downloads into the `talk` folder of TOP G:
+
+| Component | License | Where the license is |
+|---|---|---|
+| PersonaPlex-7B-v1 (NVIDIA), packed to 4 bits by [samttran](https://huggingface.co/samttran/personaplex-7b-v1-mlx-q4) | **Licensed by NVIDIA Corporation under the NVIDIA Open Model License**; built on Kyutai's Moshi (CC-BY-4.0) | `talk/LICENSE-NVIDIA-Open-Model-License.txt`, `talk/NOTICE` |
+| MLX, NumPy, rustymimi, SentencePiece | MIT, BSD-3-Clause, MIT/Apache-2.0, Apache-2.0 | each package's `*.dist-info/` folder in `talk/site` |
+
+The code that runs it (`brain/topg/talk/engine.py`, `model/`, parts of `server.py`, `ui/src/talk/worklets.js`) is from
+[Goyaah](https://github.com/rawheel/goyaah) by Raheel Siddiqui, MIT, which adapts Kyutai's moshi_mlx, Apple's mlx-examples
+and NVIDIA's PersonaPlex (all MIT): `brain/topg/talk/LICENSE-goyaah`.
+
 ## Bundled skills (`skills/`)
 
 - Skills by Anthropic: Apache-2.0, `LICENSE.txt` in each folder; notices in `skills/THIRD_PARTY_NOTICES-anthropics.md`.

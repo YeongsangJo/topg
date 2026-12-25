@@ -1,7 +1,7 @@
 // Every endpoint the classic page calls (grep of brain/topg/index.html `fetch(`), one typed function each.
 // Add a function here before calling a new route from a screen. Paths and bodies match brain/topg/app.py.
 import { api, delHeader, qs } from './client';
-import type { ChatDetail, ChatListItem, ChatMessage, MemoryPage, ProjectDetail, ProjectFile, ProjectListItem, QueueState, Settings, SkillItem, VmInfo } from './types';
+import type { ChatDetail, ChatListItem, ChatMessage, MemoryPage, ProjectDetail, ProjectFile, ProjectListItem, QueueState, Settings, SkillItem, NocaBar, NocaInfo, TalkInfo, VmInfo } from './types';
 
 // ---- chats ----
 export const listChats = () => api.get<ChatListItem[]>('/api/chats');            // X-Rise-Boot header is read in state/chats.ts
@@ -38,7 +38,7 @@ export const updateAct = (act: 'check' | 'install' | 'seen') => api.post<UpdateI
 export const purgeChats = () => api.post<{ ok: boolean }>('/api/chats/purge');
 export const searchChats = (q: string) => api.get<Array<ChatListItem & { snippet?: string }>>(`/api/search${qs({ q })}`);
 export const eventsUrl = (id: string, from: number, native: boolean) => `/api/chats/${id}/events${qs({ from, mac: native ? 1 : undefined })}`;
-export const approve = (id: string, decision: 'allow' | 'always' | 'deny') => api.post<{ ok: boolean }>('/api/approve', { id, decision });
+export const approve = (id: string, decision: 'allow' | 'always' | 'deny', text?: string) => api.post<{ ok: boolean }>('/api/approve', { id, decision, ...(text ? { text } : {}) });
 export const macResult = (id: string, text: string, error = false) => api.post<{ ok: boolean }>('/api/mac-result', { id, text, error });
 
 // ---- settings, info, models, agents ----
@@ -113,6 +113,15 @@ export const fsRawUrl = (path: string) => `/api/fs/raw${qs({ path })}`;
 export const fsText = (path: string) => api.get<{ kind: string; text?: string; cut?: boolean }>(`/api/fs/text${qs({ path })}`, { rise: true });
 export const getVm = () => api.get<VmInfo>('/api/vm', { rise: true });
 export const setVmControl = (user: boolean) => api.post<{ user: boolean }>('/api/vm/control', { user }, { rise: true });
+
+// ---- optional parts (NOCA, English talk) ----
+export const getNoca = () => api.get<NocaInfo>('/api/noca');
+export type NocaAct = 'install' | 'cancel' | 'remove' | 'start' | 'stop' | 'check' | 'halt';
+export const nocaAct = (act: NocaAct) => api.post<NocaInfo>(`/api/noca/${act}`, {}, { rise: true });
+export const nocaBar = (chat: string) => api.get<NocaBar>(`/api/noca/bar${qs({ chat })}`);
+export const nocaAsk = (text: string, chat: string) => api.post<NocaBar>('/api/noca/ask', { text, chat }, { rise: true });
+export const getTalk = () => api.get<TalkInfo>('/api/talk');
+export const talkAct = (act: 'install' | 'cancel' | 'remove') => api.post<TalkInfo>(`/api/talk/${act}`, {}, { rise: true });
 
 // ---- war room agents ----
 export const warAgentsPatch = (id: string, agents: Array<string | { id: string }>) => patchChat(id, { agents });

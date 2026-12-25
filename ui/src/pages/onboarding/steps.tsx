@@ -253,7 +253,7 @@ function Tools({ nav }: { nav: Nav }) {
     <>
       <ObTitle>{t('쓰는 도구를 모두 연결하세요.')}</ObTitle>
       <div {...stylex.props(optsStyle)}>
-        {plugins.map(p => <PluginCard key={p.id} plugin={p} />)}
+        {plugins.filter(p => !p.noca).map(p => <PluginCard key={p.id} plugin={p} />)}
       </div>
       {nav({ next: t('다음') })}
     </>

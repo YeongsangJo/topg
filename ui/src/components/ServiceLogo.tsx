@@ -1,7 +1,7 @@
 // A service's logo from /icons, drawn alone: no tile, circle or ring behind it (owner rule, 2026-12-22).
 // One-colour black logos would vanish on the dark theme, so they are drawn as a mask in the text colour; the others keep
 // their own colours.
-const MONO = ['github', 'x', 'klutch'];
+const MONO = ['github', 'x', 'klutch', 'noca'];
 
 export function ServiceLogo({ id, size }: { id: string; size: number }) {
   const url = `/icons/${id}.svg`;

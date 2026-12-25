@@ -71,6 +71,7 @@ PEEKABOO_WIN = (
     "- Scroll: [\"scroll\",\"--direction\",\"down\",\"--amount\",\"5\",\"--app\",\"Chrome\"]. Drag: [\"drag\",\"--from\",\"B1\",\"--to\",\"300,200\"].\n"
     "Unsure of options: [\"--help\"]. Work in a loop: see, act, see again. Windows blocks input to apps running as administrator: "
     "then ask the user. A web page is easier with the browser tool when the user only needs the page, not their own browser.")
+NOCA_TOOL = "mcp__mac__noca"   # NOCA에게 일을 맡김: 맡길 때와 NOCA의 물음에 답할 때 승인 카드 (noca.work). 보내기·지우기 앞에서 묻는 것은 NOCA에게 한 부탁 (noca.RULES)
 VM_TOOL = "mcp__mac__computer"   # 에이전트 전용 컴퓨터 (따로 도는 Linux 데스크톱). 보기는 승인 없이, 조작·명령은 승인
 VM_URL = os.environ.get("VM_URL", "")
 VM_USER = {"on": False}
@@ -78,6 +79,15 @@ PLUGIN_WAIT: dict = {}   # 대화 속 연결 카드 id → '나중에'를 누르
 RESUME: dict = {}        # 대화 id → 카드에서 연결한 플러그인 이름: 이 차례가 끝나면 이어서 함 (chats.after_turn)
 VM_BACK: list = []   # 사용자가 "돌려주기"를 누르면 깨울 기다림들 (hand_to_user 도구)
 BY_NAME = {p["id"]: p["name"] for p in plugins.CATALOG}
+NOCA_DESC = ("Hand a whole job to NOCA, an agent that works on this Mac itself: it moves the user's real mouse and types on their real keyboard, uses their open apps "
+             "and files, a terminal, and a separate Chrome of its own. It plans, does the job and checks its own work. The user cannot use the Mac well meanwhile and "
+             "can stop it at any time (Esc, or Stop at the top of the screen). Use it when a job takes many steps across apps, windows or websites. Do not use it for "
+             "what you can do faster yourself: reading a page, a file, code, one or two clicks (peekaboo). text = the complete job in plain words with everything NOCA "
+             "needs to know (it cannot see this chat): the goal, addresses, limits, where to save files, and which sending, posting, buying, deleting or changing the "
+             "user clearly asked for. Never add such a permission yourself: NOCA is told to stop and ask before those. The user sees the exact text on a card and must allow it. "
+             "If NOCA asks something, it returns with a task id: call again with task and reply; that reply is also shown to the user first. If it says it is still working, "
+             "call again at once with only task.")
+NOCA_SCHEMA = {"type": "object", "properties": {"text": {"type": "string"}, "task": {"type": "string"}, "reply": {"type": "string"}}}
 
 
 def _mac_up():
@@ -578,6 +588,12 @@ def _system_prompt(who, extra, facts, folder=""):
             + ". Read those sites as the user with agent-browser. " if any(plugins.site_logins().values()) else "")
          + "Never type the user's passwords or payment details into it; to log in to a site there, the user connects it in Plugins. "
          if plugins.nbrowser.OK else "") +
+        # NOCA: 켠 사람에게만 자세히. 안 켠 사람에게는 정말 필요할 때 카드로 권할 수 있다는 것만
+        (("NOCA is set up: with the noca tool you hand a whole job to an agent that works on this Mac with the real mouse and keyboard (see the tool). "
+          "The user can also give it jobs directly, without you, with the NOCA button beside their name at the bottom of the sidebar (Mac app). "
+          if plugins.noca.installed() else
+          "NOCA (the noca tool) is an optional agent that works on this Mac by itself with the real mouse and keyboard; the user has not turned it on. Only when a "
+          "request really needs many steps across apps, windows or websites, offer it with connect_plugin(\"noca\"): it downloads 1.4 GB. Otherwise do not mention it. ") if plugins.noca.OK else "") +
         # Docker 없는 판(Mac·Windows가 같음)에 든 것만 말함: 없는 도구를 있다고 하면 헛돌음
         ("Also installed here: rise-recall (search your memory vault: `rise-recall \"words\"`), rise-stocks (market data for "
          "tickers), agent-reach (read and search YouTube transcripts, Reddit, X, GitHub, RSS and web pages; `agent-reach --help`), "
@@ -785,7 +801,7 @@ async def wait_plugin(pid, reason, publish, conv, wait=600):
     state = "timeout"
     try:
         end = time.time() + wait
-        while time.time() < end:
+        while time.time() < end or (p.get("noca") and plugins.noca.NOW["state"] == "installing"):   # NOCA: 받아서 설치하는 동안은 계속 기다림
             try:
                 state = await asyncio.wait_for(asyncio.shield(fut), 3)
                 break
@@ -800,7 +816,7 @@ async def wait_plugin(pid, reason, publish, conv, wait=600):
     if state != "connected":
         return (f"The user did not connect {name} now. Do what you can without it, and say in one line what needs {name}."
                 if state == "skip" else f"{name} was not connected within 10 minutes. Do what you can without it.")
-    if p.get("google") or p.get("gh") or p.get("site") or pid == "slack":
+    if p.get("google") or p.get("gh") or p.get("site") or p.get("noca") or pid == "slack":
         return f"The user connected {name}. Use it now and continue the task."
     RESUME[conv] = name
     return (f"The user connected {name}. Its tools load at the start of the next turn: say in one short line that you are "
@@ -842,6 +858,8 @@ async def run(history, session=None, conv="", voice=False, model="", who=None, l
             return PermissionResultAllow()  # 화면 보기
         if tool == VM_TOOL and inp.get("action") == "screenshot":
             return PermissionResultAllow()  # 에이전트 컴퓨터 화면 보기
+        if tool == NOCA_TOOL:
+            return PermissionResultAllow()  # 카드는 noca.work가 직접 띄움: 실제로 넘길 글 그대로, 답할 때도
         if tool == BROWSER_TOOL and inp.get("action") in BROWSER_FREE:
             return PermissionResultAllow()  # 인앱 브라우저 보기
         if conv == "wiki":  # 뒤에서 도는 위키 정리·점검: 물어볼 사람이 없으니 기다리지 않고 건너뜀
@@ -1012,6 +1030,12 @@ async def run(history, session=None, conv="", voice=False, model="", who=None, l
             return {"content": [{"type": "text", "text": "The user did not hand the computer back in 10 minutes. Tell them it is waiting for them."}]}
         return {"content": [{"type": "text", "text": "The user handed the computer back. Take a screenshot and continue."}]}
 
+    @tool("noca", NOCA_DESC, NOCA_SCHEMA)
+    async def noca(a):
+        r = await plugins.noca.work(conv, str(a.get("text") or ""), str(a.get("task") or ""), str(a.get("reply") or ""), on=events.put_nowait)
+        return {"content": [{"type": "text", "text": r["text"]}] + ([{"type": "image", "data": r["image"], "mimeType": "image/jpeg"}] if r.get("image") else []),
+                "is_error": r["error"]}
+
     @tool("call_user", "Phone the user (only their own registered number) to tell them something and talk briefly: e.g. a long task "
           "finished, something urgent, or they asked you to call. message = the first thing you say on the call, in the call language (see Phone above). Only works when "
           "phone calls are set up (Settings > Phone).", {"type": "object", "properties": {"message": {"type": "string"}}, "required": ["message"]})
@@ -1116,7 +1140,7 @@ async def run(history, session=None, conv="", voice=False, model="", who=None, l
         # 수십만 토큰이 들고 (2026-12-22: "ok" 한마디에 69만), TOP G의 플러그인 화면에 없는 서비스가 끼어듦
         # 코딩은 Claude Code 공식 지침 그대로 (CLI에 든 것을 씀: CLI를 올리면 지침도 같이 최신), 그 뒤에 RISE 지침을 덧붙임
         system_prompt={"type": "preset", "preset": "claude_code", **({} if winos.WIN else {"append": prompt})}, tools=(LOOK_TOOLS if look else TOOLS) + team, allowed_tools=AUTO + team,
-        mcp_servers={"mac": create_sdk_mcp_server("mac", tools=([google] if look else [peekaboo, browser, computer, connect_plugin, schedule_task, google, plugin_file, plugin_upload, hand_to_user, call_user, schedule_call, connect_phone])
+        mcp_servers={"mac": create_sdk_mcp_server("mac", tools=([google] if look else [peekaboo, browser, computer, connect_plugin, schedule_task, google, plugin_file, plugin_upload, hand_to_user, call_user, schedule_call, connect_phone] + ([noca] if plugins.noca.OK and conv else []))
                                                   + ([slack] if plugins.SLACK_DIRECT else [])), **({} if look else custom_mcp()), **connected},
         permission_mode="default", can_use_tool=approve,
         hooks={"PreToolUse": [HookMatcher(hooks=[guarded])], **({"PostToolUse": [HookMatcher(hooks=[queued])]} if take else {})},

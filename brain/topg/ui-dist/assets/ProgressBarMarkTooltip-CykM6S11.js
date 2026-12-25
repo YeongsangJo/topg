@@ -1,0 +1,1 @@
+import{ft as e,gc as t}from"./useThemeMode-Da7k7tTd.js";var n=t();function r({content:t,children:r}){return n.jsx(e,{content:t,placement:`above`,focusTrigger:`always`,children:r})}export{r as default};

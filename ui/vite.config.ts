@@ -15,6 +15,7 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     assetsDir: 'assets',
+    rollupOptions: { input: { index: 'index.html', bar: 'bar.html' } },   // bar: the NOCA bar, a small page of its own (src/noca)
   },
   // Dev: `npm run dev` serves the UI at http://127.0.0.1:5173/ui/ and forwards the brain's routes to the preview brain.
   server: {

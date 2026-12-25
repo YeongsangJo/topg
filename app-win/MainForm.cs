@@ -376,7 +376,7 @@ namespace TopG
                 case "uninstall": Uninstall(d.Get("action", "status"), d.Get("data") == "True" || d.Get("data") == "true"); break;   // 설정 › 데이터 › TOP G 삭제
                 case "place": Place(d.Get("action", "status")); break;   // 처음 안내: TOP G 폴더·Obsidian vault 위치 보기·바꾸기
                 case "panelClose": ClosePanel(); break;   // 화면이 파일 패널을 열 때: 오른쪽 패널은 하나씩
-                case "macvm": case "cookies": case "logins": break;   // Mac 앱만 하는 일: Windows에서는 아무 일도 안 함 (빈 알림을 띄우지 않음)
+                case "macvm": case "cookies": case "logins": case "nocaPerm": case "bar": break;   // Mac 앱만 하는 일: Windows에서는 아무 일도 안 함 (빈 알림을 띄우지 않음)
                 default: if (d.Get("title", "") != "" || d.Get("body", "") != "") Notify(d.Get("title", Tr.APP), d.Get("body")); break;   // 모르는 종류에 내용이 없으면 알림을 띄우지 않음
             }
         }

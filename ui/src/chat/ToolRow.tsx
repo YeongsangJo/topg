@@ -4,7 +4,7 @@ import * as stylex from '@stylexjs/stylex';
 import { useId } from 'react';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { CodeBlock } from '@astryxdesign/core/CodeBlock';
-import { t } from '../i18n';
+import { pick, t } from '../i18n';
 import { useKept } from '../lib/kept';
 import { LABEL_KO } from '../i18n/dictionary';
 import { isWinApp } from '../config';
@@ -66,6 +66,8 @@ const s = stylex.create({
 // Label for a tool name (classic LABEL_KO through t()). The Mac screen tool says "PC 화면" on Windows.
 export function toolLabel(name: string): string {
   if (name === 'mcp__mac__peekaboo') return t(isWinApp ? 'PC 화면' : 'Mac 화면');
+  if (name === 'mcp__mac__noca' || name === 'mcp__rise__noca' || name === 'noca_step') return 'NOCA';
+  if (name === 'noca_ask') return pick('NOCA의 질문', 'NOCA asks');
   const ko = (LABEL_KO as Record<string, string>)[name];
   return ko ? t(ko) : name;
 }
@@ -110,7 +112,7 @@ export function ToolRow({ name, args, out, running = false, fold }: ToolRowProps
   const change: FileChange | null = fileChange(name, a);
   const result = out === undefined ? '…' : (out || t('(출력 없음)'));
   const label = toolLabel(name);
-  const detail = change ? change.path : toolDetail(a);
+  const detail = change ? change.path : name.endsWith('__noca') ? (a.text || a.reply || '') : toolDetail(a);
   const title = change ? `${label} · ${change.path}` : detail ? `${label} · ${detail.slice(0, 140)}` : label;
   const input = change ? '' : (a.command || (Object.keys(a).length ? JSON.stringify(a, null, 2) : args));
 

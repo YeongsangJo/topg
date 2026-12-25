@@ -1,6 +1,6 @@
 """RISE 웹: 화면 한 장 + 대화 API."""
 import urllib.parse, platform, sys
-import asyncio, uuid, json, mimetypes, os, re, shlex, shutil, signal, socket, struct, time, subprocess, unicodedata
+import asyncio, contextlib, uuid, json, mimetypes, os, re, shlex, shutil, signal, socket, struct, time, subprocess, unicodedata
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -11,7 +11,8 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket,
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from topg import agent, chats, clis, council, loop, memory, phone, plugins, macvm, projects, seat, selfupdate, winos, work
+from topg import agent, chats, clis, council, loop, memory, noca, phone, plugins, macvm, projects, seat, selfupdate, talk, winos, work
+from topg.noca import model as noca_model
 
 if not winos.WIN:
     import fcntl, pty, termios
@@ -70,6 +71,11 @@ async def lifespan(_):
     if plugins.nbrowser.OK:   # 지난번에 못 끄고 남은 전용 브라우저 (창 없이 떠 있음)
         await asyncio.to_thread(plugins.nbrowser.stop)
     tasks.append(asyncio.create_task(prefetch_clis()))
+    if noca.OK:
+        noca.PORT[0] = int(os.environ.get("RISE_BRAIN_PORT") or os.environ.get("RISE_PORT") or 8765)
+        noca.CHANGED[0], noca.MODELS[0], noca.ASK[0], noca.WORDS[0] = lambda: chats.notify("noca"), noca_models, ask_card, ask_words
+        tasks.append(asyncio.create_task(noca.keep()))
+        talk.CHANGED[0] = lambda: chats.notify("talk")
     if agent.NATIVE:
         await asyncio.to_thread(selfupdate.tidy)
         tasks.append(asyncio.create_task(cli_upkeep()))
@@ -81,6 +87,12 @@ async def lifespan(_):
         await asyncio.wait(busy, timeout=2)
     for t in tasks:
         t.cancel()
+    if noca.OK:   # NOCA와 영어 수다 모델도 같이 끔. 받던 중이면 멈춤: 다음에 이어서
+        noca.bye()
+        talk.STOP[0] = True
+        talk.quit()
+        with contextlib.suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(noca_model.close_all(), 1)
     if plugins.nbrowser.OK:   # 앱을 끄면 전용 브라우저도 같이 끔
         await asyncio.to_thread(plugins.nbrowser.stop)
 
@@ -345,10 +357,19 @@ SKILLS = Path(os.environ.get("RISE_SKILLS", str(Path.home() / ".claude" / "skill
 UI = Path(__file__).parent / "ui-dist"   # 화면 (ui/ 를 빌드한 것: Astryx)
 
 
-@app.get("/")
-def index():  # 앱(WKWebView)이 옛 화면을 기억해 두지 않게: 새로 고치면 늘 새 화면
-    page = (UI / "index.html").read_text(encoding="utf-8").replace("__BRAND__", plugins.BRAND).replace("__BOOT__", BOOT).replace("__LANG__", LANG)
+def screen(name):   # 앱(WKWebView)이 옛 화면을 기억해 두지 않게: 새로 고치면 늘 새 화면
+    page = (UI / name).read_text(encoding="utf-8").replace("__BRAND__", plugins.BRAND).replace("__BOOT__", BOOT).replace("__LANG__", LANG)
     return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/")
+def index():
+    return screen("index.html")
+
+
+@app.get("/noca-bar")
+def noca_bar_page():   # NOCA 막대: Mac 앱이 다른 앱들 위에 띄우는 작은 창의 화면 (ui/src/noca)
+    return screen("bar.html")
 
 
 @app.get("/ui/{name:path}")
@@ -479,6 +500,13 @@ def import_state():
     own = importer.untouched()
     return {"available": agent.NATIVE, **{"phase": "idle", **importer.STATE}, "imported": len(own), "mcpOn": sorted(importer.custom_mcp()),
             "own": importer.instructions()}
+
+
+def by_person(req):
+    """허락과 권한은 사람이 눌러야 함. NOCA가 이 Mac의 마우스를 쥐고 있는 동안에는 누른 것이 사람인지 NOCA인지 알 수 없어 받지 않음
+    (화면이 보낸 요청에는 Origin이 붙음. 거부와 멈추기는 언제나 됨)."""
+    if noca.hands.loose() and req.headers.get("origin"):
+        raise HTTPException(409, "NOCA가 이 Mac을 쓰는 동안에는 허용할 수 없어요. 끝난 뒤에 누르거나, NOCA를 먼저 멈춰 주세요")
 
 
 def rise_screen(req):
@@ -752,6 +780,8 @@ async def settings_set(req: Request):
     if isinstance(c := body.get("chat"), dict):
         d["chat"] = {"model": c["model"] if chats.valid_model(str(c.get("model") or "")) else "",
                      "effort": c["effort"] if chats.effort_known(str(c.get("model") or ""), c.get("effort")) else "medium", "full": bool(c.get("full"))}
+    if any(isinstance(body.get(k), dict) and body[k].get("full") for k in ("chat", "war", "code")):
+        by_person(req)
     if isinstance(w := body.get("war"), dict):
         d["war"] = {"agents": [{"model": a["model"], "effort": a["effort"], "name": a["base"]} for a in chats.make_agents((w.get("agents") or [])[:8])],
                     "full": bool(w.get("full"))}
@@ -1307,6 +1337,12 @@ def storage():
     if not agent.NATIVE:   # Docker 없는 판(TOP G Mac)에는 리눅스 에이전트 컴퓨터가 없음
         out.append({"id": "linux", "ko": "에이전트 컴퓨터 (Linux) 디스크", "en": "Agent computer (Linux) disk", "path": f"Docker · {project}_desk-home",
                     "noteKo": "공유 폴더 밖에 저장한 파일·브라우저 로그인. 파인더에는 안 보임", "noteEn": "Files saved outside the shared folder and browser logins. Not in Finder", "open": False})
+    if noca.OK and noca.ROOT.exists():
+        out.append({"id": "noca", "ko": "NOCA", "en": "NOCA", "path": str(noca.ROOT),
+                    "noteKo": "플러그인 › NOCA에서 지움 (약 4.5GB)", "noteEn": "Remove it in Plugins › NOCA (about 4.5 GB)", "open": True})
+    if talk.OK and talk.ROOT.exists():
+        out.append({"id": "talk", "ko": "영어 수다", "en": "English talk", "path": str(talk.ROOT),
+                    "noteKo": "설정 › 음성에서 지움 (약 6GB)", "noteEn": "Remove it in Settings › Voice (about 6 GB)", "open": True})
     if not win:
         out.append({"id": "mac", "ko": "Mac 가상 머신", "en": "Mac virtual machine", "path": (os.environ.get("HOST_HOME") or "~") + "/.agent-mac",
                     "noteKo": "Mac 켜기를 한 번 누르면 생김 (약 24GB)", "noteEn": "Created the first time you turn on the Mac (about 24 GB)", "open": True})
@@ -1504,6 +1540,8 @@ async def chat_rename(cid: str, req: Request):
             a["name"] = base + (f" ({n + 1})" if n else "")
         c.agents = council.number(new) if c.kind == "council" else new
     if "full" in body and c.kind != "council":   # Council은 늘 읽기만
+        if body["full"]:
+            by_person(req)
         (agent.FULL.add if body["full"] else agent.FULL.discard)(c.id)
     m = str(body.get("model") or "")
     if chats.valid_model(m):
@@ -1951,25 +1989,47 @@ async def vm_ask(req: Request):
     return await ask_card(str(body.get("chat") or ""), agent.VM_TOOL, body.get("input") or {})
 
 
-async def ask_card(cid, tool, inp):
+async def ask_card(cid, tool, inp, must=False):
     """GPT·Gemini 도구(mcp_computer.py)를 쓰기 전 승인 카드: Claude의 승인과 같은 카드를 이 대화에 띄우고 답을 기다림.
-    전체 허용 대화는 묻지 않음. 대화가 없으면(물어볼 곳이 없음) 거절."""
+    전체 허용 대화는 묻지 않음 (must: 그래도 물음). 대화가 없으면(물어볼 곳이 없음) 거절."""
     chat = chats.CHATS.get(cid)
-    if cid in agent.FULL or not chat:
-        return {"ok": cid in agent.FULL}
+    if not chat or cid in agent.FULL and not must:
+        return {"ok": bool(chat), "answer": "deny"}
     rid = uuid.uuid4().hex
     agent.PENDING[rid] = asyncio.get_running_loop().create_future()
-    chat.publish({"type": "approve", "id": rid, "tool": tool, "input": inp, "always": True})
+    chat.publish({"type": "approve", "id": rid, "tool": tool, "input": inp, "always": not must})
     try:
         answer = await asyncio.wait_for(agent.PENDING[rid], 600)
     except asyncio.TimeoutError:
         answer = "timeout"
+    except asyncio.CancelledError:   # 기다리던 쪽이 그만둠: 누를 수 없는 카드가 남지 않게
+        chat.publish({"type": "decided", "id": rid, "v": "stopped"})
+        raise
     finally:
         agent.PENDING.pop(rid, None)
     chat.publish({"type": "decided", "id": rid, "v": answer})
     if answer == "always":
         agent.FULL.add(cid)
     return {"ok": answer in ("allow", "always"), "answer": answer}
+
+
+SPOKEN = {}   # 글로 답하는 카드 id → 답한 글
+
+
+async def ask_words(cid, question, cut=False):
+    """막대에서 맡긴 일의 도중에 NOCA가 묻는 것: 글로 답하는 카드를 그 대화와 막대에 띄움. 답한 글, 그만두면 None. 답을 재촉하지 않음 (한 시간이 지나면 noca.keep 이 일을 접음)."""
+    chat, rid = chats.CHATS[cid], uuid.uuid4().hex
+    agent.PENDING[rid], SPOKEN[rid] = asyncio.get_running_loop().create_future(), ""
+    chat.publish({"type": "approve", "id": rid, "tool": agent.NOCA_TOOL, "input": {"ask": question, "cut": cut}, "always": False})
+    try:
+        answer = await agent.PENDING[rid]
+        chat.publish({"type": "decided", "id": rid, "v": answer})
+        return SPOKEN[rid] if answer != "deny" else None
+    except asyncio.CancelledError:
+        chat.publish({"type": "decided", "id": rid, "v": "stopped"})
+        raise
+    finally:
+        agent.PENDING.pop(rid, None), SPOKEN.pop(rid, None)
 
 
 def tool_text(text, error=True):
@@ -2106,6 +2166,171 @@ async def vm_control(req: Request):
                 f.set_result(True)
         agent.VM_BACK.clear()
     return {"user": agent.VM_USER["on"]}
+
+
+# ---------- NOCA (noca/): 이 Mac을 직접 조작하는 에이전트. 플러그인 카드에서 켜고, 채팅의 비서가 일을 맡김 ----------
+def noca_models():
+    """(계획·검사, 실행). 계획은 이 계정의 추천 모델, 화면 조작은 걸음이 많아 가장 새 Sonnet (없으면 추천 모델)."""
+    sonnet = [m["model"] for m in chats.LISTS["claude"] if "-sonnet-" in m["model"]]
+    best = agent.BEST["main"]
+    return best, max(sonnet, key=lambda i: [int(x) for x in re.findall(r"(?<=-)\d{1,2}(?=-|$)", i)], default=best)
+
+
+async def noca_view():
+    return {**noca.view(), "claude": "claude" in chats.connected()}   # NOCA는 Claude 구독으로 생각함
+
+
+@app.get("/api/noca")
+async def noca_state():
+    return await noca_view()
+
+
+@app.get("/api/noca/tool")
+def noca_tool():
+    """GPT·Gemini에게 보여 줄 도구 설명 (mcp_computer.py)."""
+    return {"description": agent.NOCA_DESC, "inputSchema": agent.NOCA_SCHEMA}
+
+
+@app.post("/api/noca/work")
+async def noca_work(req: Request):
+    """GPT·Gemini가 맡기는 일 (mcp_computer.py). Claude의 noca 도구와 같음. 그 차례가 끝나면(멈춤·시간 초과) 이 일도 끝남 (noca.leave)."""
+    need_json(req)
+    body = await req.json()
+    cid, a = str(body.get("chat") or ""), {k: str(body.get(k) or "") for k in ("text", "task", "reply")}
+    chat = chats.CHATS.get(cid)
+    if not chat:
+        raise HTTPException(404)
+    t = asyncio.create_task(noca.work(cid, **a, on=chat.publish, limit=780))   # Codex는 15분까지 기다림
+    noca.JOBS.setdefault(cid, set()).add(t)
+    try:
+        return await t
+    except asyncio.CancelledError:
+        if not t.cancelled():
+            raise
+        return {"text": "stopped", "error": True}
+    finally:
+        noca.JOBS[cid].discard(t)
+
+
+NOCA_BAR = [""]   # 막대가 마지막으로 맡긴 대화
+
+
+def bar_job():
+    """막대가 맡겨 지금 도는 대화의 id. 맡기자마자 (NOCA가 일을 적기 전)와 막대를 새로 열었을 때도 알게."""
+    c = chats.CHATS.get(NOCA_BAR[0])
+    return c.id if c and c.running else ""
+
+
+@app.get("/api/noca/bar")
+async def noca_bar(chat: str = ""):
+    """막대(프로필 옆 단추로 여는 작은 창)에 보일 것. 하는 일이 있으면 어느 대화가 맡겼든 그것, 없으면 막대가 맡긴 대화(chat)의 마지막 일."""
+    c = chats.CHATS.get(noca.ACTIVE.get("chat") or bar_job() or chat)
+    out = {**await noca_view(), "chat": c.id if c else "", "running": bool(c and c.running), "text": "", "steps": [], "ask": None, "wait": False, "answer": "", "failed": "", "stopped": False}
+    if not c or not c.messages:
+        return out
+    out["text"] = next((m["content"] for m in reversed(c.messages) if m["role"] == "user"), "")
+    last = c.messages[-1]
+    if c.running:
+        st = chats.Steps()
+        for e in c.events:
+            st.add(e)
+        tools, done = st.tools, {e["id"] for e in c.events if e["type"] == "decided"}
+        ended = {e["id"] for e in c.events if e["type"] == "tool_result"}
+        out["ask"] = next(({"id": e["id"], **(e.get("input") or {})} for e in c.events if e["type"] == "approve" and e["tool"] == agent.NOCA_TOOL and e["id"] not in done), None)
+        out["wait"] = bool(c.events) and c.events[-1]["type"] == "wait"   # 다른 대화의 일이 끝나기를 기다림
+    else:
+        tools, ended = last.get("tools") or [], None
+        if last["role"] == "assistant":
+            out.update(answer="" if last.get("cut") else last["content"], failed=last.get("error") or "", stopped=last.get("cut") in ("stopped", "closed"))
+        else:   # 아무것도 하기 전에 멈춤: 답도 끊긴 말도 남지 않음
+            out["stopped"] = True
+    out["steps"] = [{"id": t["id"], "label": str(json.loads(t["args"]).get("query") or ""), "done": ended is None or t["id"] in ended, "bad": bool(t.get("err")), "ask": t["name"] == "noca_ask", "out": t["out"] if t["name"] == "noca_ask" else ""}
+                    for t in tools if t["name"] in ("noca_step", "noca_ask")]
+    return out
+
+
+@app.post("/api/noca/ask")
+async def noca_ask(req: Request):
+    """막대에서 사용자가 직접 맡김: 방금 쓴 글이 곧 허락이라 카드를 띄우지 않음. chat: 이어서 맡기는 대화 (없으면 새 대화)."""
+    rise_screen(req)
+    need_json(req)
+    by_person(req)
+    body = await req.json()
+    text, c = str(body.get("text") or "").strip(), chats.CHATS.get(str(body.get("chat") or ""))
+    if not text:
+        raise HTTPException(400, "빈 메시지")
+    if not noca.usable():
+        raise HTTPException(409, "NOCA를 쓸 준비가 안 됐어요. 플러그인에서 확인해 주세요")
+    if "claude" not in chats.connected():
+        raise HTTPException(409, "Claude 연결이 필요해요")
+    if noca.ACTIVE or bar_job() or c and c.running or noca.NOW["state"] in ("installing", "removing"):
+        raise HTTPException(409, "NOCA가 다른 일을 하는 중이에요")
+    c = c or chats.get(str(uuid.uuid4()), create=True)
+    NOCA_BAR[0] = c.id
+    chats.start(c, text, False, by=chats.noca_turn)
+    return await noca_bar(c.id)
+
+
+@app.post("/api/noca/{act}")
+async def noca_do(act: str, req: Request):
+    """install · cancel · remove · start · stop · check(macOS의 허락을 다시 봄) · halt(지금 하는 일만 멈춤). 오래 걸리는 것은 시작만 하고 바로 돌아옴 (진행은 GET /api/noca)."""
+    rise_screen(req)
+    if not noca.OK or act not in ("install", "cancel", "remove", "start", "stop", "check", "halt"):
+        raise HTTPException(404)
+    if act == "install":
+        if "claude" not in chats.connected():
+            raise HTTPException(409, "Claude 연결이 필요해요")
+        noca.install()
+    elif act == "cancel":
+        await noca.cancel()
+    elif act == "halt":   # 손은 바로 거두고, 나머지 뒷정리는 뒤에서
+        NOCA_JOBS[:] = [t for t in NOCA_JOBS if not t.done()] + [asyncio.create_task(noca.halt())]
+        await asyncio.sleep(0.05)
+    else:
+        if act in ("remove", "stop"):
+            await noca.halt()
+
+        async def go():
+            with contextlib.suppress(noca.Problem):   # 까닭은 상태의 error 에 남음
+                await {"remove": noca.remove, "start": noca.up, "stop": noca.down, "check": noca.check}[act]()
+        NOCA_JOBS.append(asyncio.create_task(go()))
+        await asyncio.sleep(0.05)   # 상태가 바뀐 모습으로 답하게
+        NOCA_JOBS[:] = [t for t in NOCA_JOBS if not t.done()]
+    return await noca_view()
+
+
+# ---------- 영어 수다 (talk/): PersonaPlex. 설정 › 음성에서 받고 시작 ----------
+@app.get("/api/talk")
+def talk_state():
+    return talk.view()
+
+
+@app.post("/api/talk/{act}")
+async def talk_do(act: str, req: Request):
+    rise_screen(req)
+    if not talk.OK or act not in ("install", "cancel", "remove"):
+        raise HTTPException(404)
+    if act == "install":
+        talk.install()
+    else:
+        await getattr(talk, act)()
+    return talk.view()
+
+
+@app.websocket("/api/talk/ws")
+async def talk_ws(ws: WebSocket, voice: str = "", style: str = ""):
+    if urlparse(ws.headers.get("origin", "")).netloc != ws.headers.get("host", "") or not talk.OK:
+        await ws.close(code=1008)   # 이 화면만: 다른 웹사이트가 마이크 소리를 보내거나 듣지 못하게
+        return
+    await ws.accept()
+    with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+        await talk.bridge(ws, voice, style)
+        await ws.close()
+
+
+NOCA_JOBS = []
+if noca.OK:
+    app.mount("/noca", noca_model.make_app(lambda: noca.key("bridge_key", 24) if noca.ROOT.exists() else uuid.uuid4().hex, str(noca.ROOT), lambda: bool(noca.ACTIVE) or noca.NOW["state"] in ("installing", "starting")))   # NOCA의 모델 요청: 이 설치만의 열쇠가 있어야 하고, 일이 있을 때만 (NOCA의 라우터는 이 Mac의 아무 프로그램이나 받아 줌)
 
 
 @app.get("/files")  # 오른쪽 Files 패널 (화면 안의 iframe)
@@ -2338,8 +2563,14 @@ async def approve(req: Request):
         raise HTTPException(415, "application/json only")
     body = await req.json()
     fut = agent.PENDING.get(str(body.get("id")))
+    if body.get("decision") != "deny":
+        by_person(req)
     if body.get("decision") not in ("allow", "always", "deny") or not fut or fut.done():
         raise HTTPException(404, "기다리는 승인이 없음")
+    if (rid := str(body["id"])) in SPOKEN and body["decision"] != "deny":
+        SPOKEN[rid] = str(body.get("text") or "").strip()[:8000]
+        if not SPOKEN[rid]:
+            raise HTTPException(400, "빈 메시지")
     fut.set_result(body["decision"])
     return {"ok": True}
 

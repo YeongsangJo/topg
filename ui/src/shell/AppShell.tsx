@@ -23,10 +23,13 @@ import { ConfirmHost } from '../components/Confirm';
 import { ClientSetupHost } from '../pages/plugins/ClientSetup';
 import { CookiePicker } from '../panels/CookiePicker';
 import { SavedLogins } from '../panels/SavedLogins';
-import { routes } from '../state/route';
+import { TalkWindow } from '../talk/TalkWindow';
+import { navigate, routes } from '../state/route';
+import { useShellEvent } from '../bridge/useShellEvent';
 import { chats, chatOf } from '../state/chats';
 import { ui, closeSideIfNarrow, NARROW_MAX } from '../state/ui';
 import { useShortcuts } from './shortcuts';
+import { useNocaWatch } from '../state/addons';
 import { t } from '../i18n';
 
 const styles = stylex.create({
@@ -86,6 +89,8 @@ export function AppShell() {
   const route = routes.useStore(s => s.route);
   const sideOpen = ui.useStore(s => s.sideOpen);
   useShortcuts();
+  useNocaWatch();
+  useShellEvent('riseGo', navigate);
   const page = route.split('/')[0];
   const settings = page === 'settings';
   const overlay = page === 'plugins' || page === 'archive' || page === 'tasks' || page === 'projects';
@@ -100,6 +105,7 @@ export function AppShell() {
       <SavedLogins />
       <ConfirmHost />
       <ClientSetupHost />
+      <TalkWindow />
     </>
   );
   return (

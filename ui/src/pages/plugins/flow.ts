@@ -7,6 +7,7 @@ import * as ep from '../../api/endpoints';
 import { takeOver } from '../../panels/actions';
 import { showToast } from '../../components/Toast';
 import { copyText } from '../../lib/copy';
+import { navigate } from '../../state/route';
 import { t } from '../../i18n';
 import type { ConnectResult, PluginInfo } from './types';
 
@@ -62,6 +63,7 @@ async function connectOnce(id: string, name: string, body: Record<string, string
     failToast(e);
     return false;
   }
+  if (r.noca) { navigate('plugins'); return false; }   // NOCA is turned on from its card
   if (r.needUrl) {                                   // paste-URL plugin: the card shows its address field
     pluginFlow.set({ ask: id });
     return false;

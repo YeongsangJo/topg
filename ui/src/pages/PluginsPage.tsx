@@ -10,6 +10,7 @@ import { usePlugins, refreshPlugins } from '../state/resources';
 import { t, pick } from '../i18n';
 import { pageStyles as P } from './pageStyles';
 import { PluginCard } from './plugins/PluginCard';
+import { NocaCard } from './plugins/NocaCard';
 import type { PluginInfo } from './plugins/types';
 
 // Antigravity "Customizations": title left with an All / Connected switch on the right, a full-width pill search,
@@ -55,7 +56,7 @@ export function PluginsPage() {
           />
         </div>
         <div {...stylex.props(styles.list)}>
-          {shown.map(p => <PluginCard key={p.id} plugin={p} flat />)}
+          {shown.map(p => (p.noca ? <NocaCard key={p.id} desc={p.desc} /> : <PluginCard key={p.id} plugin={p} flat />))}
         </div>
         {plugins.loaded && shown.length === 0 && <div {...stylex.props(P.empty)}>{t('아무것도 없음')}</div>}
       </div>

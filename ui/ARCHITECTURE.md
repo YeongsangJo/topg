@@ -40,8 +40,12 @@ ui/
       route.ts            hash routes and history (#/c/<id>, #/plugins, #/archive, #/settings/<tab>)
       settings.ts         settings snapshot and the language sync with the server
       ui.ts               layout state (sidebar open)
+      addons.ts           optional parts: NOCA and English talk (state, install, delete)
       draft.ts            unsent composer text (checked before a reload)
       brainLogin.ts       signing in to a brain: runs outside the screens, so opening another tab does not end it
+    noca/                 the NOCA bar: a page of its own (bar.html, GET /noca-bar) that the Mac app floats over every app (Popout in TOPG.swift)
+      main.tsx            its entry: no sidebar, composer or dictation into a chat
+      Bar.tsx             the box, what NOCA does now, its questions, the result
     lib/
       kept.ts             useKept(): useState that outlives its screen (typed text, opened logs). Use it for anything a page must not lose
     bridge/

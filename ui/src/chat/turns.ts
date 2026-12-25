@@ -7,7 +7,7 @@ export type TurnRow =
   | { kind: 'text'; text: string }
   | { kind: 'think'; text: string }
   | { kind: 'tool'; id: string; name: string; args: string; out?: string; err?: string; running: boolean }
-  | { kind: 'approve'; id: string; tool: string; input?: unknown; always?: boolean; who?: string; decided?: 'allow' | 'always' | 'deny' | 'timeout' }
+  | { kind: 'approve'; id: string; tool: string; input?: unknown; always?: boolean; who?: string; decided?: 'allow' | 'always' | 'deny' | 'timeout' | 'stopped' }
   | { kind: 'plugin'; plugin: string; reason?: string; card?: string; wait?: boolean; state?: 'connected' | 'skip' | 'timeout' }
   | { kind: 'speaker'; name: string; provider: string; job?: LoopJob; verdict?: LoopVerdict }
   | { kind: 'spoke' }

@@ -7,3 +7,4 @@ bland.svg   Bland 공식 앱 아이콘 모양: 공식 글자 로고(www.bland.ai
 github.svg  Simple Icons의 공식 마크 (https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/github.svg, CC0). 바탕 없음 (화면이 글자색으로 그림: ui/src/components/ServiceLogo.tsx)
 x.svg · reddit.svg · instagram.svg · facebook.svg · home.svg(Home Assistant)  Simple Icons의 공식 단색 마크 (https://cdn.jsdelivr.net/npm/simple-icons@15.22.0/icons/<이름>.svg, CC0). 2026-11-11 받음. 각 회사의 공식 색을 채움 (X는 바탕 없이, 화면이 글자색으로 그림)
 linkedin.svg  Simple Icons v11.0.0의 공식 마크 (https://cdn.jsdelivr.net/npm/simple-icons@11.0.0/icons/linkedin.svg, CC0). 단색 #0A66C2 (파란 네모 안의 "in"은 뚫린 모양). 이후 Simple Icons에서 빠져 v11 것을 받음. 2026-11-11 받음
+noca.svg    TOP G가 직접 그림 (화면과 커서). NVIDIA의 상표가 아님

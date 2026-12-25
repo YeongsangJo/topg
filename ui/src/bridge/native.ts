@@ -8,7 +8,7 @@ export type VoiceAction = 'start' | 'done' | 'cancel';
 
 export type PageMessage =
   | { kind: 'speak'; text: string }
-  | { kind: 'notify'; title: string; body: string }
+  | { kind: 'notify'; title: string; body: string; chat?: string }
   | { kind: 'keepAwake'; on: boolean }   // prevent system sleep while an answer runs (setting keepAwake)
   | { kind: 'mac' | 'browser' | 'codex'; id: string; args: unknown }   // result comes back via POST /api/mac-result
   | { kind: 'obsidian'; path: string }
@@ -16,6 +16,12 @@ export type PageMessage =
   | { kind: 'theme'; value: 'light' | 'dark' | 'system' }
   | { kind: 'hotkey'; index: number }
   | { kind: 'macPerm'; action: 'open' | 'check' }
+  | { kind: 'nocaPerm'; need: 'screen' | 'access' | 'status' }   // open the macOS setting NOCA needs, or only ask what is on; answer: riseNocaPerm (Mac app)
+  | { kind: 'bar'; action: 'toggle' | 'show' | 'hide' | 'aside' | 'drag' }   // the NOCA bar (Mac app): the panel over every app; aside: hide TOP G's windows but not the bar. Shown or not comes back as riseBar
+  | { kind: 'bar'; action: 'size'; height: number }
+  | { kind: 'bar'; action: 'busy'; on: boolean }        // busy: the panel takes no keys
+  | { kind: 'bar'; action: 'chat'; chat: string }       // the chat whose job it shows: no notification for that one while the bar is up
+  | { kind: 'bar'; action: 'open'; route: string }      // bring TOP G to the front at this page (riseGo) and put the bar away
   | { kind: 'myPhone' }
   | { kind: 'call'; text: string }
   | { kind: 'panel'; tab: 'browser' | 'terminal'; cwd?: string; url?: string }   // cwd: a terminal in that folder; url: a preview of this computer's address
@@ -40,13 +46,15 @@ export function postNative(message: PageMessage): boolean {
 
 // Typed helpers. Screens call these, not postNative, so each message has one place to change.
 export const nativeSpeak = (text: string) => postNative({ kind: 'speak', text });
-export const nativeNotify = (title: string, body: string) => postNative({ kind: 'notify', title, body });
+export const nativeNotify = (title: string, body: string, chat?: string) => postNative({ kind: 'notify', title, body, chat });
 export const nativeKeepAwake = (on: boolean) => postNative({ kind: 'keepAwake', on });
 export const nativeOpenObsidian = (path: string) => postNative({ kind: 'obsidian', path });
 export const nativeSetLang = (value: Lang) => postNative({ kind: 'lang', value });
 export const nativeSetTheme = (value: 'light' | 'dark' | 'system') => postNative({ kind: 'theme', value });
 export const nativeSetHotkey = (index: number) => postNative({ kind: 'hotkey', index });
 export const nativeMacPerm = (action: 'open' | 'check') => postNative({ kind: 'macPerm', action });
+export const nativeNocaPerm = (need: 'screen' | 'access' | 'status') => postNative({ kind: 'nocaPerm', need });
+export const nativeBar = (m: { action: 'toggle' | 'show' | 'hide' | 'aside' | 'drag' } | { action: 'size'; height: number } | { action: 'busy'; on: boolean } | { action: 'chat'; chat: string } | { action: 'open'; route: string }) => postNative({ kind: 'bar', ...m });
 export const nativeAskMyPhone = () => postNative({ kind: 'myPhone' });
 export const nativeCall = (text: string) => postNative({ kind: 'call', text });
 export const nativePanel = (tab: 'browser' | 'terminal') => postNative({ kind: 'panel', tab });

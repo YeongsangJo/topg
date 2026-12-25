@@ -38,6 +38,17 @@ one file or everything, commit and push.
 - **Plugins.** Google, Slack, Notion, GitHub, X, Reddit, LinkedIn, Instagram, Facebook, Home Assistant and more.
 - **Voice.** Hold or press a hotkey and talk. It hears which language you speak, and the recording is turned into text on your
   own computer. The first time, it downloads the speech model (about 600 MB).
+- **NOCA (optional, Mac with an Apple chip).** Hand over a whole job, and [NVIDIA's NOCA](https://github.com/NVIDIA/NOCA) does
+  it on your Mac itself, with the real mouse and keyboard: it plans, works and checks the result. You cannot use the Mac well
+  meanwhile; Esc or Stop at the top of the screen ends it at once. Press its button next to your name at the bottom of the
+  sidebar: a small bar opens over whatever app you are in, and you write or say the job there. The assistant can hand it jobs
+  from a chat too; then you allow each new job on a card that shows exactly what NOCA is given (not in chats set to always
+  allow), and you see every answer it gets before it gets it. It is told to ask before it sends, buys, deletes or changes
+  something you did not clearly ask for, but nothing forces it to, so stay near. It thinks with your Claude subscription, no API
+  key, so what is on your screen goes to Claude while it works. Install it once in Plugins (1.4 GB to download, about 4.5 GB on
+  disk). It needs Screen Recording and Accessibility for TOP G.
+- **English talk (optional, Mac with 16 GB of memory).** A spoken conversation in English that you can interrupt, with
+  [NVIDIA PersonaPlex](https://github.com/NVIDIA/personaplex) running on your Mac. Settings › Voice (5.7 GB).
 - **Phone.** Let the assistant call you.
 - **Scheduled tasks.** Hourly, daily, on weekdays or weekly.
 - **Bring your chats.** Import chats, instructions and skills from Claude Code, Codex, Gemini CLI and Antigravity. The originals

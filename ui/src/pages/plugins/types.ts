@@ -18,6 +18,7 @@ export interface PluginInfo {
   hasClient?: boolean;
   ownApp?: boolean;          // Google or Slack with the user's own login app: it can be re-entered ("앱 다시 넣기")
   repos?: Array<[string, string]>;
+  noca?: boolean;            // NOCA: installed on this Mac, not signed in to (NocaCard draws it)
   logo?: boolean;   // has its own icon (icons/<id>.svg): plugins only this install has
 }
 
@@ -29,6 +30,7 @@ export interface PluginDetail {
 
 // POST /api/plugins/{id}/connect answers. Exactly one shape per call.
 export interface ConnectResult {
+  noca?: boolean;            // NOCA: its own card does the rest
   url?: string;              // open in the default browser
   code?: string;             // GitHub device code
   needUrl?: boolean;         // paste-URL plugin: ask for the address

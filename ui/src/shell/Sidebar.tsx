@@ -22,6 +22,7 @@ import { Menu, type MenuEntry } from '../components/Menu';
 import { showToast } from '../components/Toast';
 import { BRAND } from '../config';
 import { settings } from '../state/settings';
+import { NocaButton } from './NocaButton';
 import { Me } from './Me';
 import { sidebarGroups, type GroupKey, type SideGroup } from './chatOrder';
 import { seen, markRead, markUnread, adopt, isUnread } from './unread';
@@ -240,8 +241,9 @@ const styles = stylex.create({
     fontFamily: 'inherit',
     height: 30,
   },
-  foot: { flex: 'none', padding: 8, borderTopWidth: 1, borderTopStyle: 'solid', borderTopColor: 'var(--color-border)' },
+  foot: { flex: 'none', display: 'flex', alignItems: 'center', gap: 4, padding: 8, borderTopWidth: 1, borderTopStyle: 'solid', borderTopColor: 'var(--color-border)' },
   // Classic .side .foot button: radius 10 (not squared like the rows), padding 8px 10px.
+  accountBox: { flex: 1, minWidth: 0 },
   account: {
     width: '100%',
     height: 44,        // the 28 px photo and its 8 px above and below: at the button's own 32 px they hung out of it
@@ -464,6 +466,7 @@ export function Sidebar() {
         </div>
 
         <div {...stylex.props(styles.foot)}>
+          <div {...stylex.props(styles.accountBox)}>
           <Button label={t('설정')} variant="ghost" xstyle={styles.account} onClick={() => { navigate(newer ? 'settings/about' : 'settings/general'); closeSideIfNarrow(); }}>
             <span {...stylex.props(styles.accountInner)}>
               <span {...stylex.props(styles.meName)}>
@@ -473,6 +476,8 @@ export function Sidebar() {
               <span aria-hidden="true" {...stylex.props(styles.gear)} dangerouslySetInnerHTML={{ __html: GEAR }} />
             </span>
           </Button>
+          </div>
+          <NocaButton />
         </div>
     </aside>
       <SearchModal />

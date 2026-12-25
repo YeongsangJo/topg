@@ -34,6 +34,7 @@ let enUI: [String: String] = [
     "TOP G 삭제됨": "TOP G deleted", "휴지통으로 옮김": "Moved to the Trash", "지우지 못함: ": "Couldn't delete: ", "옮기는 중": "Moving",
     "옮기지 못함: ": "Couldn't move: ", "같은 이름의 폴더가 이미 있음": "A folder with that name already exists", "이 폴더는 고를 수 없음": "This folder can't be used", "여기에 쓸 수 없음": "Can't write here",
     "RISE 시작 중…": "Starting RISE…", "첨부": "Attach", "선택": "Choose", "홈 폴더 안의 폴더를 골라 주세요": "Choose a folder inside your home folder", "Obsidian 기억 그래프": "Obsidian Memory Graph", "RISE 시작 중… Docker가 켜지면 자동으로 열림": "Waking RISE… it opens once Docker is up.", "Docker를 찾을 수 없음": "Docker not found",
+    "NOCA가 이 Mac을 쓰는 중": "NOCA is using this Mac", "멈추기 (esc)": "Stop (esc)",
     "[셸 종료됨. 아무 키나 누르면 새로 열기]": "[Shell exited. Press any key to start a new one]",
 ]
 /// 보이는 프로그램 이름: Info.plist의 이름 (원본 RISE, 배포용 TOP G). 글자 속 'RISE'는 이 이름으로 바꿔 보여 줌
@@ -96,6 +97,7 @@ func post(_ path: String, _ obj: [String: Any]) {
     var req = URLRequest(url: riseURL.appendingPathComponent(path))
     req.httpMethod = "POST"
     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.setValue("1", forHTTPHeaderField: "X-Rise")   // 이 앱이 보낸 것
     req.httpBody = try? JSONSerialization.data(withJSONObject: obj)
     URLSession.shared.dataTask(with: req).resume()
 }
@@ -220,6 +222,195 @@ final class HUD {
     func hide(after delay: Double = 0) {
         let t = token
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { if self.token == t { self.panel.orderOut(nil) } }
+    }
+}
+
+/// NOCA가 이 Mac의 마우스와 키보드를 쓰는 동안 화면 맨 위에 떠 있는 표시와 멈추기 단추. 어느 앱을 보고 있든 esc로도 멈춤.
+/// hands: NOCA의 조작 프로그램들의 프로세스 묶음. 그것이 만든 입력은 사람 것이 아니므로 esc로 치지 않고, TOP G 자신의 창에는 닿지 않게 버림
+/// (NOCA가 자기에게 온 허락 카드를 스스로 누르지 못하게).
+final class HandsBar: NSObject {
+    let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 330, height: 40), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+    let label = NSTextField(labelWithString: "")
+    let button = NSButton(title: "", target: nil, action: nil)
+    var hands: Set<pid_t> = [], ended: Set<pid_t> = [], monitors: [Any] = [], timer: Timer?
+    let halt: () -> Void
+    let covered: () -> Bool   // NOCA의 막대가 떠 있음: 멈추기가 거기 있으므로 이 표시는 내지 않음 (esc는 그대로)
+
+    init(halt: @escaping () -> Void, covered: @escaping () -> Bool = { false }) {
+        self.halt = halt
+        self.covered = covered
+        super.init()
+        panel.level = .statusBar
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.isMovableByWindowBackground = true
+        panel.sharingType = .none   // NOCA가 보는 화면에는 나오지 않게
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        let bg = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 330, height: 40))
+        bg.material = .hudWindow
+        bg.appearance = NSAppearance(named: .vibrantDark)
+        bg.state = .active
+        let mask = NSImage(size: NSSize(width: 41, height: 41), flipped: false) { NSColor.black.setFill(); NSBezierPath(roundedRect: $0, xRadius: 20, yRadius: 20).fill(); return true }
+        mask.capInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+        mask.resizingMode = .stretch
+        bg.maskImage = mask
+        label.textColor = .white
+        label.font = .systemFont(ofSize: 13, weight: .medium)
+        button.target = self
+        button.action = #selector(stop)
+        button.controlSize = .small
+        button.bezelStyle = .rounded
+        let row = NSStackView(views: [label, button])
+        row.spacing = 14
+        row.translatesAutoresizingMaskIntoConstraints = false
+        bg.addSubview(row)
+        NSLayoutConstraint.activate([row.centerXAnchor.constraint(equalTo: bg.centerXAnchor), row.centerYAnchor.constraint(equalTo: bg.centerYAnchor)])
+        panel.contentView = bg
+    }
+
+    /// 두뇌가 적어 두는 파일을 1초마다 봄: 화면(웹)이 다시 불러오는 중이거나 멎어 있어도 표시와 esc는 있어야 함
+    func watch(_ file: String) {
+        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let pids = FileManager.default.contents(atPath: file).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Int] } ?? []
+            self.show(pids.filter { !self.ended.contains(pid_t($0)) && getpgid(pid_t($0)) == pid_t($0) })
+        }
+        t.tolerance = 0.3
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    /// 손을 여기서 바로 끝내고(두뇌가 멎어 있어도 멈추게) 두뇌에도 알림
+    @objc func stop() {
+        hands.forEach { killpg($0, SIGTERM) }
+        ended.formUnion(hands)
+        show([])
+        halt()
+    }
+
+    /// 이 입력을 NOCA가 만들었는가. 사람의 마우스와 키보드에서 온 것은 만든 프로세스가 없음(0)
+    func fromHands(_ e: NSEvent) -> Bool {
+        guard let pid = e.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID), pid > 0 else { return false }
+        return hands.contains(pid_t(pid)) || hands.contains(getpgid(pid_t(pid)))
+    }
+
+    /// 빈 목록이면 거둠
+    func show(_ pids: [Int]) {
+        hands = Set(pids.map { pid_t($0) })
+        let up = !hands.isEmpty && !covered()
+        if up && !panel.isVisible {
+            label.stringValue = tr("NOCA가 이 Mac을 쓰는 중")
+            button.title = tr("멈추기 (esc)")
+            if let f = NSScreen.main?.visibleFrame { panel.setFrameOrigin(NSPoint(x: f.midX - 165, y: f.maxY - 48)) }
+            panel.orderFrontRegardless()
+        } else if !up && panel.isVisible { panel.orderOut(nil) }
+        guard !hands.isEmpty else {
+            monitors.forEach(NSEvent.removeMonitor)
+            monitors = []
+            return
+        }
+        guard monitors.isEmpty else { return }
+        let esc: (NSEvent) -> Bool = { [weak self] e in
+            guard let self, e.type == .keyDown, e.keyCode == UInt16(kVK_Escape), !self.fromHands(e) else { return false }
+            self.stop()
+            return true
+        }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: { _ = esc($0) }) { monitors.append(m) }   // 다른 앱을 보고 있을 때
+        if let m = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .otherMouseDown, .scrollWheel],
+                                                    handler: { [weak self] e in self?.fromHands(e) == true || esc(e) ? nil : e }) { monitors.append(m) }
+    }
+}
+
+/// NOCA의 막대: 목록 맨 아래 프로필 옆 단추로 여는 작은 창. 다른 앱 위에 떠 있고, 여기에 쓰거나 말하면 NOCA가 이 Mac에서 바로 일함.
+/// 보이는 것과 상태는 안의 웹 화면(ui/src/noca/Bar.tsx)이 맡고, 여기서는 띄우기·크기·글자 입력만 맡음.
+class Popout: NSPanel, WKNavigationDelegate {
+    /// 다른 앱을 쓰다가 막대를 누르면 그 첫 클릭부터 통하게. 보통은 첫 클릭이 창을 고르는 데만 쓰여, 입력칸을 두 번 눌러야 했음 (2026-12-24 실제 화면에서 확인)
+    final class Page: WKWebView { override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true } }
+    var pressed: NSEvent?   // 마지막으로 누른 것: 화면이 "끌기"라고 알려 올 때는 이미 다른 이벤트가 지나가 있을 수 있음
+    override func sendEvent(_ e: NSEvent) {
+        if e.type == .leftMouseDown { pressed = e }
+        super.sendEvent(e)
+    }
+    var held = { NSEvent.pressedMouseButtons & 1 == 1 }   // 마우스 단추를 지금 누르고 있는가
+    func drag() { if let e = pressed, held() { performDrag(with: e) } }
+    static let width: CGFloat = 480
+    let web: WKWebView, page: URL
+    var changed: (Bool) -> Void = { _ in }   // 뜨거나 거둠
+    var chat = ""   // 지금 보이는 일의 대화
+    var busy = false   // NOCA가 일하는 중: 글자를 받지 않음. NOCA가 치는 글자는 일하는 앱으로 가야 하는데, 이 창이 받고 있으면 여기로 옴
+    override var canBecomeKey: Bool { !busy }
+
+    init(page: URL, handler: WKScriptMessageHandler & WKUIDelegate) {
+        let c = WKWebViewConfiguration()
+        c.userContentController.add(handler, name: "rise")
+        self.page = page
+        let r = NSRect(x: 0, y: 0, width: Popout.width, height: 78)
+        web = Page(frame: r, configuration: c)
+        super.init(contentRect: r, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+        level = .statusBar
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        hidesOnDeactivate = false
+        canHide = false   // TOP G의 창이 비켜도 (aside) 막대는 남음
+        isReleasedWhenClosed = false
+        sharingType = .none   // NOCA가 보는 화면에는 나오지 않게
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        title = "NOCA"
+        let box = NSView(frame: r)
+        box.wantsLayer = true
+        box.layer?.cornerRadius = 18
+        box.layer?.masksToBounds = true
+        web.autoresizingMask = [.width, .height]
+        web.navigationDelegate = self
+        web.uiDelegate = handler
+        box.addSubview(web)
+        contentView = box
+        web.load(URLRequest(url: page))
+    }
+
+    /// focus: 바로 글자를 칠 수 있게 (사용자가 단추로 열었을 때). 물음이나 결과로 저절로 다시 뜰 때는 쓰던 앱의 입력을 뺏지 않음
+    func show(focus: Bool) {
+        if !isVisible, let f = NSScreen.main?.visibleFrame { setFrameOrigin(NSPoint(x: f.midX - frame.width / 2, y: f.maxY - 10 - frame.height)) }
+        orderFrontRegardless()
+        if focus && !busy {
+            makeKey()
+            makeFirstResponder(web)
+        }
+        changed(true)
+    }
+
+    func putAway() {
+        orderOut(nil)
+        changed(false)
+    }
+
+    /// 윗변은 그 자리에 두고 아래로 늘고 줆. 화면 아래로는 나가지 않음
+    func resize(_ height: CGFloat) {
+        let top = frame.maxY, room = top - (screen?.visibleFrame.minY ?? 0) - 10
+        let h = min(max(56, height), max(56, room))
+        guard h != frame.height else { return }
+        setFrame(NSRect(x: frame.minX, y: top - h, width: frame.width, height: h), display: true)
+        invalidateShadow()
+    }
+
+    func work(_ on: Bool) {
+        busy = on
+        if on && isKeyWindow {   // 글자 입력을 놓음: 한 번 거두면 쓰던 앱의 창이 다시 받음
+            orderOut(nil)
+            orderFrontRegardless()
+        }
+    }
+
+    // 두뇌가 다시 켜지는 중이면 뜰 때까지 다시. 이 화면 밖의 주소로는 가지 않음 (답의 링크는 기본 브라우저로)
+    func webView(_ w: WKWebView, didFailProvisionalNavigation nav: WKNavigation!, withError error: Error) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { w.load(URLRequest(url: self.page)) }
+    }
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { w.load(URLRequest(url: page)) }
+    func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler d: @escaping (WKNavigationActionPolicy) -> Void) {
+        d(a.request.url?.host == page.host && a.request.url?.port == page.port ? .allow : .cancel)
     }
 }
 
@@ -1521,6 +1712,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     var hotKey: EventHotKeyRef?
     var escKey: EventHotKeyRef?  // 듣는 동안만 잡는 esc (취소)
     var enterKey: EventHotKeyRef?  // 듣는 동안만 잡는 Enter (받아써서 바로 보내기)
+    weak var ear: WKWebView?   // 받아쓴 글을 받을 화면: 대화 화면 또는 NOCA의 막대
     var sendAfter = false  // Enter로 끝냈으면 받아쓰기 버튼으로 시작했어도 바로 보냄
     var pressedAt = Date()  // 단축키로 듣기 시작한 때 (길게 눌렀다 떼면 바로 보냄)
     let speech = AVSpeechSynthesizer()  // 목소리 서버가 안 될 때만 씀
@@ -1577,6 +1769,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         web.load(URLRequest(url: riseURL))
         DispatchQueue.global(qos: .utility).async { _ = self.peekaboo() }   // 화면 조작 도구가 없으면 미리 받아 둠
+        handsBar.watch(NSHomeDirectory() + "/.topg-noca/acting.json")   // NOCA가 이 Mac을 쓰는 동안 (brain/topg/noca acting)
         registerHotKey()
         meter = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.tick() }
     }
@@ -1748,7 +1941,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         if let db {
             let v = max(0, (db + 50) / 50)
             hud.wave.push(CGFloat(v))
-            if recorder != nil { web.evaluateJavaScript("window.riseVoiceLevel && window.riseVoiceLevel(\(v))") }
+            if recorder != nil { (ear ?? web).evaluateJavaScript("window.riseVoiceLevel && window.riseVoiceLevel(\(v))") }
         } else {
             phase += 0.3
             hud.wave.push(CGFloat(0.22 + 0.16 * sin(phase)))
@@ -1756,7 +1949,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     }
 
     func setVoiceState(_ s: String) {  // 화면의 마이크 버튼과 입력창 파형 (listening / transcribing / idle)
-        web.evaluateJavaScript("window.riseVoiceState && window.riseVoiceState('\(s)')")
+        (ear ?? web).evaluateJavaScript("window.riseVoiceState && window.riseVoiceState('\(s)')")
     }
 
     // 상태 알림: RISE 창을 보고 있으면 입력창 애니메이션으로 충분, 다른 앱을 보고 있으면 화면 위 작은 창
@@ -1779,14 +1972,20 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             sender.toggleFullScreen(nil)
             return false
         }
-        sender.orderOut(nil)
+        hideWindow(sender)
         return false
+    }
+
+    /// 창을 닫으면 숨기기만 함 (다시 열면 그대로). 화면은 살아 있으므로 영어 수다는 끝내라고 알림: 마이크가 켜진 채 남지 않게
+    func hideWindow(_ w: NSWindow?) {
+        w?.orderOut(nil)
+        web.evaluateJavaScript("window.riseEndTalk && riseEndTalk()")
     }
 
     func windowDidExitFullScreen(_ n: Notification) {
         if hideAfterFullScreen {
             hideAfterFullScreen = false
-            (n.object as? NSWindow)?.orderOut(nil)
+            hideWindow(n.object as? NSWindow)
         }
     }
 
@@ -1864,8 +2063,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         case "mac": runPeekaboo(id: d["id"] as? String ?? "", args: d["args"] as? [String] ?? [])
         case "usage": codexUsage()
         case "codexModels": codexModels()
-        case "lang": applyLang(d["value"] as? String ?? "ko")
-        case "theme": applyTheme(d["value"] as? String ?? "system")
+        case "lang": applyLang(d["value"] as? String ?? "ko"); popout?.web.reload()   // 막대도 새 언어와 색으로
+        case "theme": applyTheme(d["value"] as? String ?? "system"); popout?.web.reload()
         case "hotkey": setHotkey((d["index"] as? NSNumber)?.intValue ?? 0)
         case "codex": runCodex(id: d["id"] as? String ?? "", args: d["args"] as? [String: Any] ?? [:])
         case "browser": runBrowser(id: d["id"] as? String ?? "", args: d["args"] as? [String: Any] ?? [:])
@@ -1925,9 +2124,22 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
             }
             web.evaluateJavaScript("window.riseMacPerm && riseMacPerm(\(AXIsProcessTrusted()))")
+        case "nocaPerm":  // NOCA의 카드: 빠진 허락의 설정 화면을 엶(screen·access), 지금 켜졌는지 알려 줌(늘. status면 그것만). 조작 프로그램은 두뇌가 켜므로 macOS는 TOP G의 허락으로 봄
+            let need = d["need"] as? String, screen = need == "screen"
+            web.evaluateJavaScript("window.riseNocaPerm && riseNocaPerm({screen: \(CGPreflightScreenCaptureAccess()), access: \(AXIsProcessTrusted())})")
+            if need != "screen" && need != "access" { break }
+            if screen {
+                if !CGPreflightScreenCaptureAccess() { dropStalePermission("ScreenCapture") }
+                _ = CGRequestScreenCaptureAccess()
+            } else {
+                if !AXIsProcessTrusted() { dropStalePermission("Accessibility") }
+                _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
+            }
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + (screen ? "ScreenCapture" : "Accessibility"))!)
+        case "bar": bar(d)
         case "voice":  // 화면의 마이크 버튼: 시작 / 완료(받아쓰기) / 취소
             switch d["action"] as? String {
-            case "start": startListening(fromApp: true)
+            case "start": if recorder == nil { ear = m.webView; startListening(fromApp: true) }
             case "done": sendAfter = true; stopListening()  // 보내기 모양 버튼: 받아쓰고 바로 보냄
             default: stopListening(transcribe: false)
             }
@@ -1943,7 +2155,40 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         }
     }
 
+    lazy var handsBar = HandsBar(halt: { post("api/noca/halt", [:]) }, covered: { [weak self] in self?.popout?.isVisible == true })
+
+    // ---------- NOCA의 막대 ----------
+    var popout: Popout?
+    func bar(_ d: [String: Any]) {
+        if popout == nil && (d["action"] as? String) == "toggle" {   // 처음 누를 때 만듦
+            let p = Popout(page: riseURL.appendingPathComponent("noca-bar"), handler: self)
+            p.changed = { [weak self, weak p] on in for w in [self?.web, p?.web] { w?.evaluateJavaScript("window.riseBar && riseBar(\(on))") } }
+            popout = p
+        }
+        guard let p = popout else { return }
+        switch d["action"] as? String {
+        case "toggle": p.isVisible ? p.putAway() : p.show(focus: true)
+        case "show": if !p.isVisible { p.show(focus: false) }
+        case "hide": p.putAway()
+        case "size": p.resize(CGFloat((d["height"] as? NSNumber)?.doubleValue ?? 0))
+        case "busy": p.work((d["on"] as? Bool) == true)
+        case "chat": p.chat = d["chat"] as? String ?? ""
+        case "drag": p.drag()
+        case "aside": if NSApp.isActive { NSApp.hide(nil) }   // TOP G의 창을 비킴: 그 아래의 앱에서 일하게
+        case "open":   // TOP G를 앞으로 가져와 그 화면을 보임
+            let route = d["route"] as? String ?? ""
+            guard route.range(of: "^(c/[0-9a-f-]{36}|plugins|settings/brains)$", options: .regularExpression) != nil else { return }
+            p.putAway()
+            NSApp.unhide(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            web.evaluateJavaScript("window.riseGo && riseGo('\(route)')")
+        default: break
+        }
+    }
+
     func notify(_ d: [String: Any]) {
+        if let c = d["chat"] as? String, !c.isEmpty, let p = popout, p.isVisible, p.chat == c { return }   // 막대가 눈앞에서 보여 주는 일
         let content = UNMutableNotificationContent()
         content.title = d["title"] as? String ?? APP
         content.body = d["body"] as? String ?? ""
@@ -2116,7 +2361,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     // ---------- TOP G 삭제 (설정 › 데이터) ----------
     // status: 지울 크기를 알림 → riseUninstall({app, data}). run: 두뇌·받아쓰기·Mac 가상 머신을 끄고 휴지통으로 옮긴 뒤 앱을 닫음.
-    // 늘 지움: 앱, 앱의 화면 저장소(WebKit·캐시), Mac 가상 머신(~/.agent-mac). data 이면 TOP G 폴더(대화·로그인·기억)와 앱 설정도.
+    // 늘 지움: 앱, 앱의 화면 저장소(WebKit·캐시), Mac 가상 머신(~/.agent-mac), NOCA(~/.topg-noca). data 이면 TOP G 폴더(대화·로그인·기억)와 앱 설정도.
     // 사용자가 TOP G 밖에 고른 Obsidian vault는 남김 (원래 자기 노트가 섞여 있을 수 있음). Docker 판(원본 RISE)은 답하지 않음
     var uninstalling = false
     var appLeftovers: [String] {
@@ -2145,7 +2390,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         guard bundledRuntime != nil else { return }
         if action == "status" {
             DispatchQueue.global(qos: .userInitiated).async {
-                let app = self.diskBytes(self.appLeftovers + [NSHomeDirectory() + "/.agent-mac"])
+                let app = self.diskBytes(self.appLeftovers + [NSHomeDirectory() + "/.agent-mac", NSHomeDirectory() + "/.topg-noca"])
                 self.uninstallReply(["app": app, "data": self.diskBytes([riseHome])])
             }
             return
@@ -2164,6 +2409,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             if fm.fileExists(atPath: NSHomeDirectory() + "/.agent-mac") {   // 받던 설치도 멈추고 지움 (컴퓨터 패널의 Mac 삭제와 같은 스크립트)
                 let r = capture("/bin/bash", [self.programDir + "/macvm/delete.sh"], env: ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "RISE_PORT": String(riseURL.port ?? 8765)], timeout: 300)
                 if !r.0.contains("DONE") { failed.append("~/.agent-mac") }
+            }
+            if fm.fileExists(atPath: NSHomeDirectory() + "/.topg-noca"), let rt = bundledRuntime {   // NOCA: 돌던 엔진을 멈추고 등록해 둔 서비스까지 지움 (brain/topg/noca)
+                let r = capture(rt + "/bin/python3", ["-m", "topg.noca", "remove"], env: ["HOME": home + "/home", "HOST_HOME": NSHomeDirectory(), "RISE_HOME": home, "RISE_NATIVE": "1",
+                    "RISE_PROG": bundledProgram, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": NSTemporaryDirectory()], timeout: 300)
+                if !r.0.contains("DONE") { failed.append("~/.topg-noca") }
             }
             var trash = self.appLeftovers.filter { $0 != Bundle.main.bundlePath }
             if data { trash.insert(home, at: 0) }
@@ -2613,6 +2863,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         chooseFiles(p, w.window, done)
     }
 
+    // 영어 수다(설정 › 음성)는 화면이 직접 마이크를 씀: 이 앱의 화면에만 허락함. macOS가 이 앱에 처음 한 번 묻는 마이크 권한은 그대로 따로 있음
+    @available(macOS 12.0, *)
+    func webView(_ w: WKWebView, requestMediaCapturePermissionFor o: WKSecurityOrigin, initiatedByFrame f: WKFrameInfo,
+                 type: WKMediaCaptureType, decisionHandler d: @escaping (WKPermissionDecision) -> Void) {
+        d(w === web && f.isMainFrame && type == .microphone && o.host == riseURL.host && o.port == (riseURL.port ?? 80) ? .grant : .deny)
+    }
+
     // 답에 있는 링크는 기본 브라우저로
     func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration, for a: WKNavigationAction,
                  windowFeatures f: WKWindowFeatures) -> WKWebView? {
@@ -2632,6 +2889,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         }
         if pressed {
             if recorder == nil {
+                ear = nil   // 단축키로 한 말은 대화로
                 startListening()
                 pressedAt = Date()
             } else {
@@ -2781,7 +3039,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
                 let js = String(data: try! JSONSerialization.data(withJSONObject: text, options: .fragmentsAllowed),
                                 encoding: .utf8)!
                 if self.fromApp {  // 마이크 버튼: 받아쓴 글을 입력창에 넣고 사용자가 보냄
-                    self.web.evaluateJavaScript("window.riseDictation(\(js), \(self.sendAfter))")  // Enter로 끝냈으면 바로 보냄
+                    (self.ear ?? self.web).evaluateJavaScript("window.riseDictation && window.riseDictation(\(js), \(self.sendAfter))")  // Enter로 끝냈으면 바로 보냄
                 } else {  // 단축키: 바로 묻고, 답을 소리로
                     self.status("“\(text)”", hideAfter: 4)  // 받아쓴 말을 잠깐 보여 줌 (소리로 답하기를 켜면 답할 때 다시 뜸)
                     self.web.evaluateJavaScript("window.riseVoice(\(js))")

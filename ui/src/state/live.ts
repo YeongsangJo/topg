@@ -10,10 +10,10 @@ import { isNativeApp } from '../config';
 import { nativeNotify } from '../bridge/native';
 import { pick } from '../i18n';
 
-export type LiveType = 'chats' | 'ring' | 'task' | 'models';
+export type LiveType = 'chats' | 'ring' | 'task' | 'models' | 'noca' | 'talk';
 type Listener = () => void;
 
-const listeners: Record<LiveType, Set<Listener>> = { chats: new Set(), ring: new Set(), task: new Set(), models: new Set() };
+const listeners: Record<LiveType, Set<Listener>> = { chats: new Set(), ring: new Set(), task: new Set(), models: new Set(), noca: new Set(), talk: new Set() };
 const RETRY_MS = [1000, 2000, 4000, 8000, 16000];
 
 let source: EventSource | null = null;
@@ -39,12 +39,15 @@ function open(): void {
     retryAt = 0;
     void refreshList();   // anything missed while the stream was down
     emit('ring');         // the ring queue may hold calls from that gap (fetch it on use)
+    emit('noca');
+    emit('talk');
   };
   es.onmessage = ev => {
     let msg: { type?: string };
     try { msg = JSON.parse(ev.data) as { type?: string }; } catch { return; }
     if (msg.type === 'chats') void refreshList();
     else if (msg.type === 'ring') emit('ring');
+    else if (msg.type === 'noca' || msg.type === 'talk') emit(msg.type);   // an optional part was installed, turned on or off
     else if (msg.type === 'models') emit('models');   // a company's program or the model list changed, or a new TOP G was looked for
     else if (msg.type === 'task') { emit('task'); void refreshList(); taskDone(msg as { name?: string; chat?: string }); }
   };

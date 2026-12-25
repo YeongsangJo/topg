@@ -477,7 +477,8 @@ def make_agents(models):
 GO_ON = "Continue exactly where you stopped. Everything done so far is still in place: check where it stands, then do only what is left. Do not start over."
 
 
-def start(chat, text, voice, auto=False, go=False):
+def start(chat, text, voice, auto=False, go=False, by=None):
+    # by: 이 차례를 비서 대신 맡는 것 (noca_turn)
     # auto: 사용자가 친 글이 아니라 RISE가 이어서 하라고 넣은 것 (대화 중 플러그인을 연결한 뒤, 이어서 하기). 화면은 작은 알림 줄로 보여 줌
     # go: '이어서 하기'를 누름. 새 부탁이 아니라 멈춘 자리에서 계속
     if text:
@@ -488,7 +489,9 @@ def start(chat, text, voice, auto=False, go=False):
     chat.updated = time.time()
     chat.save()
     chat.begin()
-    if chat.kind == "council":
+    if by:
+        chat.task = asyncio.create_task(by(chat))
+    elif chat.kind == "council":
         from topg import council  # council이 chats를 불러오므로 쓸 때 불러옴
         chat.task = asyncio.create_task(council.turn(chat))
     elif chat.kind == "code" and chat.agents:   # 코딩: 역할을 나눴으면 루프, 아니면 고른 모델 혼자
@@ -803,7 +806,10 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
              + [t["name"] for t in await asyncio.to_thread(agent.plugins.proxy_tools)]) if provider != "gpt" and (agent.VM_URL or chat_id) else []
     if any("__" in n for n in allow) and not look:
         allow += ["plugin_file", "plugin_upload"]
-    win_env = (',PYTHONUTF8="1"' if winos.WIN else "") + (',RISE_LOOK="1"' if look else "")
+    if provider != "gpt" and agent.plugins.noca.OK and chat_id and not look:
+        allow.append("noca")
+    nocable = agent.plugins.noca.OK and bool(chat_id) and not look
+    win_env = (',PYTHONUTF8="1"' if winos.WIN else "") + (',RISE_LOOK="1"' if look else "") + (',RISE_NOCA="1"' if nocable else "")
     # Windows의 명령 한 줄은 32,767자까지, Linux는 글 하나가 128KB까지: 긴 글은 표준 입력(Codex)이나 파일(agy)로
     long = len(prompt.encode("utf-8")) > 100_000
     if provider == "gpt":
@@ -853,7 +859,7 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
                                                          stdin=asyncio.subprocess.PIPE if feed else asyncio.subprocess.DEVNULL,
                                                          stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
                                                          limit=32 * 1024 * 1024,   # 명령 출력이 든 JSON 한 줄이 길 수 있음
-                                                         env={**os.environ, "RISE_CHAT": chat_id, **({"RISE_LOOK": "1"} if look else {})})
+                                                         env={**os.environ, "RISE_CHAT": chat_id, **({"RISE_LOOK": "1"} if look else {}), **({"RISE_NOCA": "1"} if nocable else {})})
                 try:
                     if on and not gemini:
                         raw = await codex_stream(p, feed, on)
@@ -873,6 +879,7 @@ async def cli_ask(provider, prompt, model, effort, write=False, full=False, chat
         out.unlink(missing_ok=True)
         if chat_id:
             seat.release(chat_id)   # 이 대화가 잡은 에이전트 컴퓨터 자리를 내놓음
+            agent.plugins.noca.leave(chat_id)   # 그 CLI가 맡기고 기다리던 NOCA의 일도 끝냄
     log = raw.decode("utf-8", errors="replace").strip()
     if late:
         return {"gpt": "ChatGPT(Codex)", "gemini": "Gemini(Antigravity)"}[provider] + " 응답 없음 (15분)", True
@@ -913,6 +920,34 @@ async def cli_turn(chat, provider, model, effort):
     chat.session = ""   # Claude 세션은 이 차례를 모름: 다음에 Claude가 답할 때 앞 대화를 글로 넘겨받게
     await asyncio.to_thread(agent.log_turn, chat.messages[-1]["content"], text)
     return text, st.did()
+
+
+async def noca_turn(chat):
+    """NOCA 막대에서 맡긴 일: 비서를 거치지 않고 바로 NOCA에게. 맡긴 글·걸음·결과는 보통 대화로 남아, 나중에 이 대화에서 비서와 이어 갈 수 있음."""
+    t0, answer, st, text = time.time(), "", Steps(), chat.messages[-1]["content"]
+
+    def on(e):
+        st.add(e)
+        chat.publish(e)
+    past = "\n".join(f"- {'They asked' if m['role'] == 'user' else 'What came of it'}: {agent.told(m)[:1500]}" for m in chat.messages[-7:-1])   # NOCA는 앞의 일을 기억하지 못함
+    try:
+        r = await agent.plugins.noca.job(chat.id, text + (f"\n\nFor context only, what came before in this conversation (already dealt with; do not do it again):\n{past}" if past else ""), on)
+        if r.get("stopped"):
+            raise asyncio.CancelledError
+        if r.get("problem"):
+            raise Broken(r["problem"])
+        answer = r.get("text") or ""
+        chat.publish({"type": "text", "v": answer})
+        chat.session = ""   # Claude 세션은 이 차례를 모름: 다음에 비서가 답할 때 앞 대화를 글로 넘겨받게
+        chat.said({"role": "assistant", "content": answer, "secs": round(time.time() - t0), **st.did()})
+        with contextlib.suppress(OSError):
+            await asyncio.to_thread(agent.log_turn, text, answer)
+    except (asyncio.CancelledError, Exception) as ex:
+        halt(chat, ex)
+    finally:
+        seat.release(chat.id)
+    unsend(chat)   # NOCA는 도중에 온 메시지를 받지 않음: 입력창으로 돌려줌
+    finish(chat, answer)
 
 
 # ---------- War Room ----------
