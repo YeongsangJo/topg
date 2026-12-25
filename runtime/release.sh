@@ -17,7 +17,8 @@ cd "$W/topg"
 v=$(python3 runtime/next-version.py "$last"); say "$v 만들기 (지난 판 $last)"
 
 pids=()
-for t in council importer update work loop; do uv run -q --project brain --frozen --with httpx --python 3.12 python "brain/tests/test_$t.py" > "$W/$t.log" 2>&1 & pids+=("$!:$t"); done
+for t in council importer update work loop noca noca_model noca_bar talk; do uv run -q --project brain --frozen --with httpx --with playwright --python 3.12 python "brain/tests/test_$t.py" > "$W/$t.log" 2>&1 & pids+=("$!:$t"); done
+./app/test.sh > "$W/app.log" 2>&1 & pids+=("$!:app")   # 실제 화면에서 하는 시험(./app/test.sh screen)은 여기서 돌지 않음: 손을 떼고 있어야 해서 따로
 nice ./runtime/build-mac.sh arm64 > "$W/mac.log" 2>&1 & pids+=("$!:mac")
 nice ./runtime/build-win.sh > "$W/win.log" 2>&1 & pids+=("$!:win")
 bad=""; for p in "${pids[@]}"; do wait "${p%%:*}" || { bad="$bad ${p#*:}"; tail -20 "$W/${p#*:}.log"; }; done
